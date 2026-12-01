@@ -1,0 +1,56 @@
+      <!-- WEBSITE CONTENT TAB -->
+      <!-- ==================================================== -->
+      <div class="tab-pane fade" id="website-content" role="tabpanel">
+        <div class="container-fluid">
+
+          <!-- Page Header -->
+          <div class="section-header">
+            <h1 class="section-title">
+              <i class="bi bi-window me-2"></i>Website Content
+            </h1>
+            <p class="section-subtitle">Manage copy, SEO and site-wide details shown on the public website.</p>
+          </div>
+
+          <!-- Website Content Sub-Navigation -->
+          <ul class="nav nav-tabs mb-4" id="websiteContentSubTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#website-content-sitewide" type="button" role="tab" title="Company details, social links, footer links and navigation labels">
+                <i class="bi bi-globe me-2"></i>Site-Wide
+                <span class="d-block small fw-normal opacity-75" style="font-size:0.65rem;margin-top:1px;">Company, social &amp; nav</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#website-content-seo" type="button" role="tab" title="Page titles and meta descriptions">
+                <i class="bi bi-search me-2"></i>Page SEO
+                <span class="d-block small fw-normal opacity-75" style="font-size:0.65rem;margin-top:1px;">Titles &amp; descriptions</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#website-content-forms" type="button" role="tab" title="Entry and nomination form content">
+                <i class="bi bi-ui-checks-grid me-2"></i>Form Content
+                <span class="d-block small fw-normal opacity-75" style="font-size:0.65rem;margin-top:1px;">Entry &amp; nomination forms</span>
+              </button>
+            </li>
+          </ul>
+
+          <div class="tab-content" id="websiteContentSubTabContent">
+
+          <!-- Site-Wide: Sponsors toggle, Company Details, Social Links, Footer Links, Nav Labels -->
+          <div class="tab-pane fade show active" id="website-content-sitewide" role="tabpanel">
+            <div id="wcSiteWideContainer"></div>
+          </div><!-- /tab-pane: website-content-sitewide -->
+
+          <!-- Page SEO -->
+          <div class="tab-pane fade" id="website-content-seo" role="tabpanel">
+            <div id="wcPageSeoContainer"></div>
+          </div><!-- /tab-pane: website-content-seo -->
+
+          <!-- Form Content -->
+          <div class="tab-pane fade" id="website-content-forms" role="tabpanel">
+            <div id="wcFormContentContainer"></div>
+          </div><!-- /tab-pane: website-content-forms -->
+
+          </div><!-- /tab-content: websiteContentSubTabContent -->
+
+        </div>
+      </div>

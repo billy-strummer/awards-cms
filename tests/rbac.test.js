@@ -249,6 +249,22 @@ describe('RBAC Module - Role Definitions', () => {
     expect(mkt.modules).not.toContain('crm');
   });
 
+  test('website-content module is accessible to admin, super_admin and marketing, but not other roles', () => {
+    expect(rbacModule.ROLES.super_admin.modules).toContain('website-content');
+    expect(rbacModule.ROLES.admin.modules).toContain('website-content');
+    expect(rbacModule.ROLES.marketing.modules).toContain('website-content');
+    expect(rbacModule.ROLES.editor.modules).not.toContain('website-content');
+    expect(rbacModule.ROLES.viewer.modules).not.toContain('website-content');
+    expect(rbacModule.ROLES.judge.modules).not.toContain('website-content');
+    expect(rbacModule.ROLES.finance.modules).not.toContain('website-content');
+  });
+
+  test('marketing can access the Website Content module despite lacking Settings', () => {
+    rbacModule.permissions = rbacModule.ROLES.marketing;
+    expect(rbacModule.canAccess('website-content')).toBe(true);
+    expect(rbacModule.canAccess('settings')).toBe(false);
+  });
+
   test('finance role has access only to payments and reports', () => {
     const fin = rbacModule.ROLES.finance;
     expect(fin.modules).toContain('dashboard');

@@ -2077,6 +2077,126 @@ describe('Data Proxy API', () => {
     );
   });
 
+  // --- Website Content module: cms_config key allowlist for `marketing` ---
+  // marketing was granted table-level write access to cms_config so it can
+  // use the new Website Content admin module, but that table also holds
+  // API secrets (resend_api_key, etc.) and other system config -- the
+  // getCmsConfigKeyViolation() guard is what actually keeps marketing
+  // confined to the Website Content allowlist, independent of (and in
+  // addition to) the table-level ROLE_PERMISSIONS check.
+  describe('cms_config Website Content key allowlist', () => {
+    function mockRole(role) {
+      mockFrom.mockImplementationOnce((table) => {
+        if (table === 'user_roles') return chainable({ data: { role }, error: null, count: 1 });
+        return chainable();
+      });
+    }
+
+    test('marketing can upsert an allowlisted key', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'upsert', data: { key: 'company_name', value: 'Acme Ltd' } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+    });
+
+    test('marketing cannot upsert a key outside the allowlist (e.g. an API secret)', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'upsert', data: { key: 'resend_api_key', value: 'evil' } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(403);
+      expect(res.body.message).toContain('resend_api_key');
+    });
+
+    test('marketing cannot upsert a batch where even one row is outside the allowlist', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: {
+          table: 'cms_config',
+          operation: 'upsert',
+          data: [
+            { key: 'company_name', value: 'Acme Ltd' },
+            { key: 'resend_api_key', value: 'evil' },
+          ],
+        },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(403);
+    });
+
+    test('marketing cannot insert a key outside the allowlist', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'insert', data: { key: 'from_email', value: 'evil@example.com' } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(403);
+    });
+
+    test('marketing can delete an allowlisted key by filter (Reset to Default)', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'delete', filters: { key: 'nav_labels' } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+    });
+
+    test('marketing cannot delete a key outside the allowlist by filter', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'delete', filters: { key: 'resend_api_key' } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(403);
+    });
+
+    test('marketing cannot delete cms_config rows with an ambiguous/ununderstood filter shape (fails closed)', async () => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'delete', filters: { value: { op: 'like', value: '%secret%' } } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(403);
+    });
+
+    test.each(['admin', 'super_admin'])(
+      'role "%s" can still write any cms_config key, including secrets',
+      async (role) => {
+        mockRole(role);
+        const req = createReq({
+          body: { table: 'cms_config', operation: 'upsert', data: { key: 'resend_api_key', value: 'real-key' } },
+        });
+        const res = createRes();
+        await handler(req, res);
+        expect(res.statusCode).toBe(200);
+      }
+    );
+
+    test.each(['viewer', 'judge', 'finance', 'editor'])(
+      'role "%s" still cannot write to cms_config at all (unchanged table-level gate)',
+      async (role) => {
+        mockRole(role);
+        const req = createReq({
+          body: { table: 'cms_config', operation: 'upsert', data: { key: 'company_name', value: 'Acme Ltd' } },
+        });
+        const res = createRes();
+        await handler(req, res);
+        expect(res.statusCode).toBe(403);
+      }
+    );
+  });
+
   // --- GDPR RPC role gate (BTA-074) ---
   // ALLOWED_RPCS requires super_admin for both erase_organisation_gdpr and
   // anonymize_organisation. This was previously only exercised indirectly

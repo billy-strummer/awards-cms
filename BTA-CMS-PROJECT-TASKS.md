@@ -3963,3 +3963,50 @@ Recorded here for the colleague's reference while standardizing category text in
 ### XXIV.5 — Git/worktree state
 
 Documentation-only checkpoint. Committed directly to `main` per instruction (no feature branch/PR — nothing to hold for review, this is a progress record, not a code change).
+
+---
+
+## XXV. Website Content Module — PR 1: consolidate Public Site Settings + backend key allowlist (2026-12-01)
+
+New initiative, requested directly: staff need one dedicated place in the admin UI to edit the public homepage and linked pages, instead of hardcoded copy scattered across `home.html`/`about.html`/etc. with only a thin Settings → General → Public Site Settings card covering a handful of fields. Scoped into two PRs per explicit instruction: **PR 1** (this section) consolidates the *existing* Public Site Settings card into a new top-level **Website Content** tab, with no new editable sections yet, plus a backend security guardrail; **PR 2** (separate, future branch) adds the actually-new Homepage/About/Become a Sponsor editable sections and the Key Dates bug fix.
+
+### XXV.1 — Backend: `cms_config` key allowlist for the `marketing` role
+
+Per explicit decision: `marketing` gets write access to the new module alongside `admin`/`super_admin`, but `cms_config` (a single flat-keyed table also used for API secrets like `resend_api_key`) only has table-level permission granularity (`api/data-proxy.js`'s `checkPermission()`), not per-key. Added a second, narrower gate:
+
+- `'cms_config'` added to the `marketing` role's write `Set` in `ROLE_PERMISSIONS`.
+- New `WEBSITE_CONTENT_CMS_CONFIG_KEYS` allowlist (12 keys: `sponsors_visible`, `company_name`, `company_registration_number`, `company_address`, `contact_email`, `contact_phone`, `social_links`, `footer_contact_url`, `footer_sitemap_url`, `nav_labels`, `page_seo`, `form_content`).
+- New `getCmsConfigKeyViolation(role, body)`, called right after `checkPermission()` succeeds: for any non-admin role, restricts `insert`/`upsert`/`update`/`delete` on `cms_config` to exactly these keys, identified from the request's `data` (insert/upsert) or `filters.key` (update/delete by filter, covering plain-string, `{op,value}`/`{eq}`, and array-valued shapes). **Fails closed** — if the key(s) being written can't be confidently identified from the request shape, the whole write is rejected rather than allowed through unchecked. `admin`/`super_admin` are exempt (unchanged full access, including to secrets).
+- 13 new tests in `tests/data-proxy.test.js` (`'cms_config Website Content key allowlist'`): marketing can upsert/delete an allowlisted key, cannot touch `resend_api_key` or any other out-of-allowlist key via insert/upsert/delete, cannot bypass via an ambiguous filter shape, admin/super_admin unaffected, other roles still fully blocked at the table level.
+
+### XXV.2 — Client: new `website-content.js` module, migrated verbatim from `settings.js`
+
+Moved (not duplicated) out of `settings.js` into a new core module, registered via `ModuleRegistry`/`main.js` exactly like every other core module:
+
+- Data: `WEBSITE_SETTINGS_KEYS`, `SEO_PAGES` (6 pages), `NAV_LABEL_FIELDS` (5 fields), `FORM_CONTENT_FORMS` (3 forms/steps) — unchanged. `SOCIAL_PLATFORMS` extended from 4 to 5 platforms: **TikTok added** per explicit decision, so all 5 real footer social icons (LinkedIn, Instagram, Facebook, X/Twitter, TikTok) are now editable.
+- Logic: `renderPublicSiteSettings()` (split to target 3 separate container ids — see XXV.3), `isValidOptionalUrl()`, `saveSponsorsVisible()`, `saveCompanyInfo()`, `saveSocialLinks()`, `saveFooterLinks()`, `saveNavLabels()`, `savePageSeo()`, `saveFormContent()` — all logic unchanged, same `cms_config` keys, same validation rules, same toasts. Every `data-action="settingsModule.X"` button attribute updated to `websiteContentModule.X`.
+- Deleted entirely from `settings.js`: all of the above, plus the `this.renderPublicSiteSettings();` call in `init()`. Confirmed via grep: zero remaining references to any migrated name in `settings.js`.
+
+### XXV.3 — New top-level "Website Content" tab
+
+- New `src/partials/12-website-content.html`: a top-level `#website-content` tab-pane with 3 sub-tabs for PR 1's scope — **Site-Wide** (`#wcSiteWideContainer`: sponsors toggle, company details, social links, footer links, nav labels), **Page SEO** (`#wcPageSeoContainer`), **Form Content** (`#wcFormContentContainer`) — built as a sub-tab shell deliberately, since PR 2 adds Homepage/About/Become a Sponsor sub-tabs to this same shell.
+- Removed `#publicSiteSettingsContainer` and its surrounding card from `src/partials/11-settings.html`'s General sub-tab.
+- Added to `src/partials/manifest.json` (between `11-settings.html` and `99-shell-foot.html`), a new sidebar nav button in `src/partials/00-shell-head.html`, a new `<script src="website-content.js">` tag in `src/partials/99-shell-foot.html`, `export { websiteContentModule } from './website-content.js';` in `main.js`, `'website-content.js'` in `build.js`'s `JS_FILES`, and a `#website-content-tab` click handler in `app.js` calling `websiteContentModule.init()` — mirroring `settings.js`'s own existing wiring pattern at every one of these points.
+- **RBAC — a real bug caught and avoided before it shipped:** `rbac.js`'s `applyPermissions()` hides a sidebar tab by setting `display:none` on `tab.closest('li') || tab.parentElement` — but these sidebar buttons have no `<li>` wrapper, so hiding one tab in a multi-button `.sidebar-group` div hides every sibling button in that div (a pre-existing latent issue in the multi-button groups that already existed, e.g. Commercial). Putting `website-content-tab` in the same "System" group as `settings-tab` would have resurfaced Settings for `marketing` (who has `website-content` access but not `settings`) the moment both tabs' visibility was reconciled, since the last-processed tab's visibility wins for the whole shared div. **Fixed by giving `website-content-tab` its own new "Content" sidebar group**, sidestepping the shared-parent bug entirely rather than fixing the wider pre-existing pattern (out of scope for this PR). Added `website-content` to `rbacModule.ROLES` for `super_admin`/`admin`/`marketing` and a `'website-content-tab': 'website-content'` entry in the tab map; added `websiteContentModule` to `.eslintrc.json`'s globals list (same pattern as `settingsModule`).
+
+### XXV.4 — Tests
+
+- New `tests/website-content.test.js`: migrated from `tests/settings.test.js` (`settingsModule` → `websiteContentModule`, container ids updated to `wcSiteWideContainer`/`wcPageSeoContainer`/`wcFormContentContainer`), plus new tests not previously covered: `saveSponsorsVisible()` (checked/unchecked/failure paths — had no prior test), TikTok rendering and saving.
+- Migrated describe blocks removed from `tests/settings.test.js` (lines 991–1373 pre-migration); its dead `#publicSiteSettingsContainer` DOM fixture div removed.
+- New `rbac.test.js` tests: `website-content` module is accessible to `admin`/`super_admin`/`marketing` and no other role; `marketing` can access `website-content` while still lacking `settings`.
+- 13 new `data-proxy.test.js` tests (XXV.1).
+
+### XXV.5 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **94/94 suites, 7,309/7,309 tests pass** (full suite, not just the touched files).
+- `npm run build`: succeeds — 14 partials assembled (was 13), 33 modules in the core bundle (was 32); confirmed in `dist/index.html` that the new tab/container ids are present and the old `publicSiteSettingsContainer` id is gone.
+
+### XXV.6 — Git/worktree state
+
+Branch `claude/website-content-module-consolidation` (off `main`, clean at the start of this task). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review** per standing instruction. PR 2 (Homepage/About/Become a Sponsor sections + Key Dates fix) is separate, future work off a fresh branch from `main`, not started in this session.

@@ -935,7 +935,18 @@ describe('Entry Proxy API', () => {
         action_boxes_stages: {},
         key_dates: [],
         featured_stages: {},
+        how_it_works: {},
+        categories_copy: {},
+        category_marketing_overrides: {},
+        sponsors_bar: {},
+        regions_copy: {},
+        find_a_trade: {},
+        testimonials: {},
+        newsletter: {},
+        faq: {},
       });
+      expect(res.body.about_page).toEqual({});
+      expect(res.body.become_a_sponsor_hero).toEqual({});
     });
 
     test('exposes the configured active_stage and parsed stage copy', async () => {
@@ -970,13 +981,15 @@ describe('Entry Proxy API', () => {
       await handler(req, res);
 
       expect(res.statusCode).toBe(200);
-      expect(res.body.homepage_content).toEqual({
-        active_stage: 'stage_2_voting',
-        hero_stages: { stage_2_voting: { headline: 'Vote Now', ctaText: 'Vote Now' } },
-        action_boxes_stages: { stage_2_voting: { box1: { heading: 'Vote' } } },
-        key_dates: [{ id: 'entries', desc: 'Entries' }],
-        featured_stages: { stage_2_voting: { heading: 'Meet the Nominees' } },
-      });
+      expect(res.body.homepage_content).toEqual(
+        expect.objectContaining({
+          active_stage: 'stage_2_voting',
+          hero_stages: { stage_2_voting: { headline: 'Vote Now', ctaText: 'Vote Now' } },
+          action_boxes_stages: { stage_2_voting: { box1: { heading: 'Vote' } } },
+          key_dates: [{ id: 'entries', desc: 'Entries' }],
+          featured_stages: { stage_2_voting: { heading: 'Meet the Nominees' } },
+        })
+      );
     });
 
     test('rejects an unrecognised active_homepage_stage value and falls back to stage_1_entries', async () => {
@@ -1024,7 +1037,146 @@ describe('Entry Proxy API', () => {
         action_boxes_stages: {},
         key_dates: [],
         featured_stages: {},
+        how_it_works: {},
+        categories_copy: {},
+        category_marketing_overrides: {},
+        sponsors_bar: {},
+        regions_copy: {},
+        find_a_trade: {},
+        testimonials: {},
+        newsletter: {},
+        faq: {},
       });
+    });
+
+    test('exposes the configured how_it_works/categories_copy/sponsors_bar/regions_copy/find_a_trade/testimonials/newsletter/faq copy', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({
+          data: [
+            {
+              key: 'home_how_it_works',
+              value: JSON.stringify({ heading: 'Road to Recognition', steps: [{ title: 'Entry', description: 'd' }] }),
+            },
+            { key: 'home_categories_copy', value: JSON.stringify({ heading: 'Categories', intro: 'intro text' }) },
+            {
+              key: 'category_marketing_overrides',
+              value: JSON.stringify({ sectors: { 'CARPENTRY & JOINERY': { description: 'custom' } }, categories: {} }),
+            },
+            { key: 'home_sponsors_bar', value: JSON.stringify({ label: 'Backed By', ctaText: 'Sponsor Us' }) },
+            { key: 'home_regions_copy', value: JSON.stringify({ heading: 'Regions', intro: 'regions intro' }) },
+            { key: 'home_find_a_trade', value: JSON.stringify({ heading: 'Find a Trade', badgeVisible: false }) },
+            {
+              key: 'home_testimonials',
+              value: JSON.stringify({ heading: 'Reviews', items: [{ quote: 'q', name: 'n', role: 'r' }] }),
+            },
+            { key: 'home_newsletter', value: JSON.stringify({ heading: 'Sign Up', successMessage: 'Thanks!' }) },
+            {
+              key: 'home_faq',
+              value: JSON.stringify({ heading: 'FAQ', items: [{ question: 'Q1', answer: 'A1' }] }),
+            },
+          ],
+          error: null,
+        })
+      );
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      const hc = res.body.homepage_content;
+      expect(hc.how_it_works).toEqual({
+        heading: 'Road to Recognition',
+        steps: [{ title: 'Entry', description: 'd' }],
+      });
+      expect(hc.categories_copy).toEqual({ heading: 'Categories', intro: 'intro text' });
+      expect(hc.category_marketing_overrides).toEqual({
+        sectors: { 'CARPENTRY & JOINERY': { description: 'custom' } },
+        categories: {},
+      });
+      expect(hc.sponsors_bar).toEqual({ label: 'Backed By', ctaText: 'Sponsor Us' });
+      expect(hc.regions_copy).toEqual({ heading: 'Regions', intro: 'regions intro' });
+      expect(hc.find_a_trade).toEqual({ heading: 'Find a Trade', badgeVisible: false });
+      expect(hc.testimonials).toEqual({ heading: 'Reviews', items: [{ quote: 'q', name: 'n', role: 'r' }] });
+      expect(hc.newsletter).toEqual({ heading: 'Sign Up', successMessage: 'Thanks!' });
+      expect(hc.faq).toEqual({ heading: 'FAQ', items: [{ question: 'Q1', answer: 'A1' }] });
+    });
+  });
+
+  // --- get_public_data: about_page / become_a_sponsor_hero (BTA-120+) ---
+  describe('get_public_data - about_page / become_a_sponsor_hero', () => {
+    test('returns empty objects when neither is configured', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.about_page).toEqual({});
+      expect(res.body.become_a_sponsor_hero).toEqual({});
+    });
+
+    test('returns the configured about_page and become_a_sponsor_hero objects', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({
+          data: [
+            {
+              key: 'about_page',
+              value: JSON.stringify({ eyebrow: 'Our Story', heading: 'Custom', paragraphs: ['p1', 'p2'] }),
+            },
+            {
+              key: 'become_a_sponsor_hero',
+              value: JSON.stringify({ eyebrow: 'Sponsor Us', heading: 'Partner', subtext: 'sub' }),
+            },
+          ],
+          error: null,
+        })
+      );
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.about_page).toEqual({ eyebrow: 'Our Story', heading: 'Custom', paragraphs: ['p1', 'p2'] });
+      expect(res.body.become_a_sponsor_hero).toEqual({ eyebrow: 'Sponsor Us', heading: 'Partner', subtext: 'sub' });
+    });
+
+    test('falls back to empty objects when the stored JSON is malformed', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({
+          data: [
+            { key: 'about_page', value: 'not json' },
+            { key: 'become_a_sponsor_hero', value: '[1,2,3]' },
+          ],
+          error: null,
+        })
+      );
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.about_page).toEqual({});
+      expect(res.body.become_a_sponsor_hero).toEqual({});
     });
   });
 

@@ -56,6 +56,40 @@ function buildDom() {
         <div id="nominees-grid"></div>
         <a href="public-voting.html" id="nominees-cta-btn"><span id="nominees-cta-text">See All Nominees &amp; Vote</span></a>
       </section>
+
+      <h2 id="how-heading">Road to Recognition</h2>
+      <p id="how-subheading">How it Works</p>
+      <h3 id="how-step0-title">Entry</h3><p id="how-step0-description">Entry desc.</p>
+      <h3 id="how-step1-title">Vetting</h3><p id="how-step1-description">Vetting desc.</p>
+      <h3 id="how-step2-title">Public Voting</h3><p id="how-step2-description">Voting desc.</p>
+      <h3 id="how-step3-title">Champions Crowned</h3><p id="how-step3-description">Champions desc.</p>
+
+      <p id="sponsors-label">Proudly Supported By</p>
+      <a id="sponsors-bar-cta" href="become-a-sponsor.html"><span id="sponsors-bar-cta-text">Become a Sponsor</span></a>
+
+      <h2 id="regions-heading">Find your County or City</h2>
+      <p id="regions-intro" style="display:none;"></p>
+
+      <h2 id="find-heading">Find a Trade Professional</h2>
+      <p id="find-a-trade-subtext">Source the best tradespeople...</p>
+      <span id="find-a-trade-badge">Directory launching soon</span>
+      <p id="find-results-text">No results found yet.</p>
+
+      <h2 id="testimonials-heading">Word on the Ground</h2>
+      <div class="testimonials-grid" id="testimonials-grid">
+        <div class="testimonial-card reveal">
+          <p class="testimonial-quote">Default quote.</p>
+          <div class="testimonial-author"><div class="testimonial-name">Default Name</div><div class="testimonial-role">Default Role</div></div>
+        </div>
+      </div>
+
+      <h2 id="newsletter-heading">Be First to Know</h2>
+      <p id="newsletter-subtext">Stay ahead of the curve.</p>
+      <p id="newsletter-success" style="display:none;">You're on the list!</p>
+
+      <h2 id="faq-heading">Frequently Asked Questions</h2>
+      <details id="faq-item-0"><summary id="faq-0-question">Default Q0?</summary><p id="faq-0-answer">Default A0.</p></details>
+      <details id="faq-item-1"><summary id="faq-1-question">Default Q1?</summary><p id="faq-1-answer">Default A1.</p></details>
     </body></html>`,
     { url: 'http://localhost' }
   );
@@ -372,6 +406,213 @@ describe('home.js — Featured showcase: Nominees vs Winners (BTA-120+)', () => 
     expect(document.getElementById('nominees-grid').innerHTML).toContain('Champion Co');
     expect(document.getElementById('nominees-heading').textContent).toBe('Meet the Winners');
     expect(document.getElementById('nominees-cta-text').textContent).toBe('See All Winners');
+  });
+});
+
+describe('home.js — evergreen homepage sections (BTA-120+)', () => {
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  test('leaves all default copy in place when nothing is configured', async () => {
+    buildDom();
+    mockPublicData({});
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('how-heading').textContent).toBe('Road to Recognition');
+    expect(document.getElementById('sponsors-label').textContent).toBe('Proudly Supported By');
+    expect(document.getElementById('regions-intro').style.display).toBe('none');
+    expect(document.getElementById('find-a-trade-badge').style.display).not.toBe('none');
+    expect(document.getElementById('newsletter-heading').textContent).toBe('Be First to Know');
+    expect(document.getElementById('faq-0-question').textContent).toBe('Default Q0?');
+  });
+
+  test('overrides How It Works heading/subheading/step text', async () => {
+    buildDom();
+    mockPublicData({
+      homepage_content: {
+        how_it_works: {
+          heading: 'Custom Road',
+          subheading: 'Custom Sub',
+          steps: [{ title: 'Custom Entry', description: 'Custom entry desc' }],
+        },
+      },
+    });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('how-heading').textContent).toBe('Custom Road');
+    expect(document.getElementById('how-subheading').textContent).toBe('Custom Sub');
+    expect(document.getElementById('how-step0-title').textContent).toBe('Custom Entry');
+    expect(document.getElementById('how-step1-title').textContent).toBe('Vetting');
+  });
+
+  test('overrides Sponsors Bar label/CTA text/href', async () => {
+    buildDom();
+    mockPublicData({
+      homepage_content: { sponsors_bar: { label: 'Backed By', ctaText: 'Sponsor Us', ctaHref: 'sponsor.html' } },
+    });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('sponsors-label').textContent).toBe('Backed By');
+    expect(document.getElementById('sponsors-bar-cta-text').textContent).toBe('Sponsor Us');
+    expect(document.getElementById('sponsors-bar-cta').getAttribute('href')).toBe('sponsor.html');
+  });
+
+  test('shows the Regional intro only when configured', async () => {
+    buildDom();
+    mockPublicData({ homepage_content: { regions_copy: { heading: 'Custom Regions', intro: 'Custom intro text' } } });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('regions-heading').textContent).toBe('Custom Regions');
+    expect(document.getElementById('regions-intro').textContent).toBe('Custom intro text');
+    expect(document.getElementById('regions-intro').style.display).toBe('');
+  });
+
+  test('hides the Find a Trade badge when badgeVisible is false', async () => {
+    buildDom();
+    mockPublicData({ homepage_content: { find_a_trade: { badgeVisible: false } } });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('find-a-trade-badge').style.display).toBe('none');
+  });
+
+  test('overrides the Find a Trade no-results message', async () => {
+    buildDom();
+    mockPublicData({ homepage_content: { find_a_trade: { noResultsMessage: 'Custom no-results message' } } });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('find-results-text').textContent).toBe('Custom no-results message');
+  });
+
+  test('replaces the entire testimonials grid when the CMS has items', async () => {
+    buildDom();
+    mockPublicData({
+      homepage_content: {
+        testimonials: {
+          heading: 'Reviews',
+          items: [{ quote: 'Great service', name: 'Jane Doe', role: 'Homeowner' }],
+        },
+      },
+    });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('testimonials-heading').textContent).toBe('Reviews');
+    const grid = document.getElementById('testimonials-grid');
+    expect(grid.innerHTML).toContain('Great service');
+    expect(grid.innerHTML).toContain('Jane Doe');
+    expect(grid.innerHTML).not.toContain('Default quote.');
+  });
+
+  test('leaves the default testimonials grid untouched when the CMS has no items', async () => {
+    buildDom();
+    mockPublicData({ homepage_content: { testimonials: { items: [] } } });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('testimonials-grid').innerHTML).toContain('Default quote.');
+  });
+
+  test('overrides Newsletter heading/subtext/success message', async () => {
+    buildDom();
+    mockPublicData({
+      homepage_content: { newsletter: { heading: 'Sign Up', subtext: 'Custom subtext', successMessage: 'Thanks!' } },
+    });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('newsletter-heading').textContent).toBe('Sign Up');
+    expect(document.getElementById('newsletter-subtext').textContent).toBe('Custom subtext');
+    expect(document.getElementById('newsletter-success').textContent).toBe('Thanks!');
+  });
+
+  test('overrides FAQ heading and individual Q&A items by index', async () => {
+    buildDom();
+    mockPublicData({
+      homepage_content: {
+        faq: {
+          heading: 'Questions',
+          items: [{ question: 'Custom Q0?', answer: 'Custom A0.' }],
+        },
+      },
+    });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('faq-heading').textContent).toBe('Questions');
+    expect(document.getElementById('faq-0-question').textContent).toBe('Custom Q0?');
+    expect(document.getElementById('faq-0-answer').textContent).toBe('Custom A0.');
+    expect(document.getElementById('faq-1-question').textContent).toBe('Default Q1?');
+  });
+});
+
+describe('home.js — category/sector marketing copy overlay (BTA-120+)', () => {
+  function buildCategoryDom() {
+    const dom = new JSDOM(
+      `<!DOCTYPE html><html><head></head><body>
+        <h2 id="categories-heading"><span class="gold-underline">Categories</span></h2>
+        <p id="categories-intro" style="display:none;"></p>
+        <div id="categories-grid"></div>
+      </body></html>`,
+      { url: 'http://localhost' }
+    );
+    global.window = dom.window;
+    global.document = dom.window.document;
+    global.window.BTA_HOME_DATA = {
+      sectorCategories: { 'CARPENTRY & JOINERY': ['Cabinet Maker'] },
+      sectorMeta: {
+        'CARPENTRY & JOINERY': { displayName: 'Carpentry & Joinery', description: 'Default description', image: '' },
+      },
+    };
+    return dom;
+  }
+
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  test('overlays a sector displayName/description override onto the rendered grid', async () => {
+    buildCategoryDom();
+    mockPublicData({
+      homepage_content: {
+        category_marketing_overrides: {
+          sectors: { 'CARPENTRY & JOINERY': { displayName: 'Custom Carpentry', description: 'Custom description' } },
+        },
+      },
+    });
+    require('../home.js');
+    await flush();
+
+    const grid = document.getElementById('categories-grid');
+    expect(grid.innerHTML).toContain('Custom Carpentry');
+    expect(grid.innerHTML).toContain('Custom description');
+  });
+
+  test('leaves the default sector copy in place when no override is configured', async () => {
+    buildCategoryDom();
+    mockPublicData({});
+    require('../home.js');
+    await flush();
+
+    const grid = document.getElementById('categories-grid');
+    expect(grid.innerHTML).toContain('Carpentry &amp; Joinery');
+    expect(grid.innerHTML).toContain('Default description');
+  });
+
+  test('shows the Categories section intro only when configured', async () => {
+    buildCategoryDom();
+    mockPublicData({ homepage_content: { categories_copy: { intro: 'Explore every trade category.' } } });
+    require('../home.js');
+    await flush();
+
+    expect(document.getElementById('categories-intro').textContent).toBe('Explore every trade category.');
+    expect(document.getElementById('categories-intro').style.display).toBe('');
   });
 });
 

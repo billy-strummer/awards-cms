@@ -431,3 +431,150 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     );
   });
 });
+
+describe('public-site-settings.js — about_page (BTA-120+)', () => {
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  function mockFullData(data) {
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve(data) });
+    global.window.fetch = global.fetch;
+  }
+
+  function buildAboutDom() {
+    const dom = new JSDOM(
+      `<!DOCTYPE html><html><head></head><body>
+        <p id="about-eyebrow">About Us</p>
+        <h1 id="about-heading">About British Trade Awards</h1>
+        <p id="about-para-1">Default paragraph 1.</p>
+        <p id="about-para-2">Default paragraph 2.</p>
+        <p id="about-para-3">Default paragraph 3.</p>
+        <p id="about-para-4" style="display:none;"></p>
+        <p id="about-para-5" style="display:none;"></p>
+        <a href="submit-entry.html" id="about-cta1"><span id="about-cta1-text">Enter Now</span></a>
+        <a href="faqs.html" id="about-cta2"><span id="about-cta2-text">FAQs</span></a>
+        ${FULL_FOOTER}
+      </body></html>`,
+      { url: 'http://localhost/about.html' }
+    );
+    global.window = dom.window;
+    global.document = dom.window.document;
+    return dom;
+  }
+
+  test('leaves all default copy in place when about_page is not configured', async () => {
+    buildAboutDom();
+    mockFullData({ site_settings: {} });
+    require('../public-site-settings.js');
+    await flush();
+
+    expect(document.getElementById('about-eyebrow').textContent).toBe('About Us');
+    expect(document.getElementById('about-para-4').style.display).toBe('none');
+  });
+
+  test('overrides eyebrow/heading/paragraphs/CTAs when configured', async () => {
+    buildAboutDom();
+    mockFullData({
+      site_settings: {},
+      about_page: {
+        eyebrow: 'Our Story',
+        heading: 'Custom Heading',
+        paragraphs: ['Para one.', 'Para two.'],
+        cta1Text: 'Join Now',
+        cta1Href: 'custom-entry.html',
+        cta2Text: 'Help',
+        cta2Href: 'custom-faqs.html',
+      },
+    });
+    require('../public-site-settings.js');
+    await flush();
+
+    expect(document.getElementById('about-eyebrow').textContent).toBe('Our Story');
+    expect(document.getElementById('about-heading').textContent).toBe('Custom Heading');
+    expect(document.getElementById('about-para-1').textContent).toBe('Para one.');
+    expect(document.getElementById('about-para-2').textContent).toBe('Para two.');
+    // Para 3 isn't in the override's paragraphs array -- keeps its existing
+    // default text rather than being blanked out (same "safe fallback"
+    // contract as every other field in this module).
+    expect(document.getElementById('about-para-3').textContent).toBe('Default paragraph 3.');
+    expect(document.getElementById('about-cta1-text').textContent).toBe('Join Now');
+    expect(document.getElementById('about-cta1').getAttribute('href')).toBe('custom-entry.html');
+    expect(document.getElementById('about-cta2-text').textContent).toBe('Help');
+  });
+
+  test('shows a 4th/5th paragraph slot only when actually provided', async () => {
+    buildAboutDom();
+    mockFullData({
+      site_settings: {},
+      about_page: { paragraphs: ['One.', 'Two.', 'Three.', 'Four.', 'Five.'] },
+    });
+    require('../public-site-settings.js');
+    await flush();
+
+    expect(document.getElementById('about-para-4').textContent).toBe('Four.');
+    expect(document.getElementById('about-para-4').style.display).toBe('');
+    expect(document.getElementById('about-para-5').textContent).toBe('Five.');
+  });
+
+  test('is a no-op on a page with no about-* ids (e.g. home.html)', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>${FULL_FOOTER}</body></html>`, {
+      url: 'http://localhost/home.html',
+    });
+    global.window = dom.window;
+    global.document = dom.window.document;
+    mockFullData({ site_settings: {}, about_page: { heading: 'Should Not Appear Anywhere' } });
+
+    expect(() => require('../public-site-settings.js')).not.toThrow();
+    await flush();
+  });
+});
+
+describe('public-site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  function mockFullData(data) {
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve(data) });
+    global.window.fetch = global.fetch;
+  }
+
+  function buildSponsorHeroDom() {
+    const dom = new JSDOM(
+      `<!DOCTYPE html><html><head></head><body>
+        <p id="sponsor-hero-eyebrow">Sponsorship Opportunities — 2026</p>
+        <h1 id="sponsor-hero-heading">Partner with Britain's Most Celebrated Trade Awards</h1>
+        <p id="sponsor-hero-subtext">Put your brand in front of thousands...</p>
+        ${FULL_FOOTER}
+      </body></html>`,
+      { url: 'http://localhost/become-a-sponsor.html' }
+    );
+    global.window = dom.window;
+    global.document = dom.window.document;
+    return dom;
+  }
+
+  test('leaves the default hero copy in place when not configured', async () => {
+    buildSponsorHeroDom();
+    mockFullData({ site_settings: {} });
+    require('../public-site-settings.js');
+    await flush();
+
+    expect(document.getElementById('sponsor-hero-eyebrow').textContent).toBe('Sponsorship Opportunities — 2026');
+  });
+
+  test('overrides eyebrow/heading/subtext when configured', async () => {
+    buildSponsorHeroDom();
+    mockFullData({
+      site_settings: {},
+      become_a_sponsor_hero: { eyebrow: 'Custom Eyebrow', heading: 'Custom Heading', subtext: 'Custom subtext.' },
+    });
+    require('../public-site-settings.js');
+    await flush();
+
+    expect(document.getElementById('sponsor-hero-eyebrow').textContent).toBe('Custom Eyebrow');
+    expect(document.getElementById('sponsor-hero-heading').textContent).toBe('Custom Heading');
+    expect(document.getElementById('sponsor-hero-subtext').textContent).toBe('Custom subtext.');
+  });
+});

@@ -23,6 +23,8 @@ const dom = new JSDOM(
   <div id="wcSiteWideContainer"></div>
   <div id="wcPageSeoContainer"></div>
   <div id="wcFormContentContainer"></div>
+  <div id="wcAboutPageContainer"></div>
+  <div id="wcBecomeASponsorContainer"></div>
 </body></html>`,
   { url: 'http://localhost' }
 );
@@ -785,5 +787,334 @@ describe('Website Content Module - saveFeaturedStages (BTA-120+)', () => {
     expect(saved.stage_3_winners.heading).toBe('Meet the Winners');
     expect(saved.stage_3_winners.ctaText).toBe('See All Winners');
     expect(utils.showToast).toHaveBeenCalledWith('Featured showcase copy saved', 'success');
+  });
+});
+
+describe('Website Content Module - How It Works (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders pre-filled from cms_config', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'home_how_it_works',
+          value: JSON.stringify({ heading: 'Custom Heading', steps: [{ title: 'Custom Entry' }] }),
+        },
+      ],
+    });
+    await websiteContentModule.renderHomepageSettings();
+    expect(document.getElementById('wcHowItWorks_heading').value).toBe('Custom Heading');
+    expect(document.getElementById('wcHowItWorks_step0_title').value).toBe('Custom Entry');
+  });
+
+  test('saves step text and heading, omitting blank steps', async () => {
+    document.getElementById('wcHowItWorks_step0_title').value = 'New Entry Title';
+    await websiteContentModule.saveHowItWorks();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.steps[0]).toEqual({ title: 'New Entry Title', description: '' });
+    expect(utils.showToast).toHaveBeenCalledWith('How It Works saved', 'success');
+  });
+});
+
+describe('Website Content Module - Categories & Sectors Copy (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders one row per canonical sector, and category overrides grouped by sector', () => {
+    SECTORS.forEach((sectorKey) => {
+      const slug = sectorKey.replace(/[^A-Za-z0-9]+/g, '_');
+      expect(document.getElementById(`wcSector_${slug}_displayName`)).not.toBeNull();
+    });
+    const firstCategory = STANDARD_CATEGORIES[SECTORS[0]][0];
+    const catSlug = firstCategory.replace(/[^A-Za-z0-9]+/g, '_');
+    expect(document.getElementById(`wcCategory_${catSlug}_description`)).not.toBeNull();
+  });
+
+  test('saves heading/intro plus sector and category overrides as a batch of 2 cms_config rows', async () => {
+    document.getElementById('wcCategoriesCopy_heading').value = 'Custom Categories Heading';
+    const sectorSlug = SECTORS[0].replace(/[^A-Za-z0-9]+/g, '_');
+    document.getElementById(`wcSector_${sectorSlug}_description`).value = 'Custom sector description';
+    const catName = STANDARD_CATEGORIES[SECTORS[0]][0];
+    const catSlug = catName.replace(/[^A-Za-z0-9]+/g, '_');
+    document.getElementById(`wcCategory_${catSlug}_description`).value = 'Custom category description';
+
+    await websiteContentModule.saveCategoriesCopy();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'home_categories_copy' }),
+        expect.objectContaining({ key: 'category_marketing_overrides' }),
+      ]),
+      { onConflict: 'key' }
+    );
+    const call = apiClient.upsert.mock.calls[0][1];
+    const categoriesCopyRow = call.find((r) => r.key === 'home_categories_copy');
+    expect(JSON.parse(categoriesCopyRow.value)).toEqual({ heading: 'Custom Categories Heading' });
+    const overridesRow = call.find((r) => r.key === 'category_marketing_overrides');
+    const overrides = JSON.parse(overridesRow.value);
+    expect(overrides.sectors[SECTORS[0]]).toEqual({ description: 'Custom sector description' });
+    expect(overrides.categories[catName]).toEqual({ description: 'Custom category description' });
+    expect(utils.showToast).toHaveBeenCalledWith('Categories & Sectors copy saved', 'success');
+  });
+});
+
+describe('Website Content Module - Sponsors Bar (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves label/ctaText/ctaHref', async () => {
+    document.getElementById('wcSponsorsBar_label').value = 'Backed By';
+    document.getElementById('wcSponsorsBar_ctaText').value = 'Sponsor Us';
+    document.getElementById('wcSponsorsBar_ctaHref').value = 'sponsor.html';
+
+    await websiteContentModule.saveSponsorsBar();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({
+        key: 'home_sponsors_bar',
+        value: JSON.stringify({ label: 'Backed By', ctaText: 'Sponsor Us', ctaHref: 'sponsor.html' }),
+      }),
+      { onConflict: 'key' }
+    );
+    expect(utils.showToast).toHaveBeenCalledWith('Sponsors Bar saved', 'success');
+  });
+});
+
+describe('Website Content Module - Regional Section Copy (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves heading/intro, omitting blank fields', async () => {
+    document.getElementById('wcRegionsCopy_heading').value = 'Custom Regions';
+    await websiteContentModule.saveRegionsCopy();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({ key: 'home_regions_copy', value: JSON.stringify({ heading: 'Custom Regions' }) }),
+      { onConflict: 'key' }
+    );
+    expect(utils.showToast).toHaveBeenCalledWith('Regional section copy saved', 'success');
+  });
+});
+
+describe('Website Content Module - Find a Trade (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders the badge-visible toggle checked by default', () => {
+    expect(document.getElementById('wcFindATrade_badgeVisible').checked).toBe(true);
+  });
+
+  test('saves badgeVisible as false when unchecked', async () => {
+    document.getElementById('wcFindATrade_badgeVisible').checked = false;
+    await websiteContentModule.saveFindATrade();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.badgeVisible).toBe(false);
+    expect(utils.showToast).toHaveBeenCalledWith('Find a Trade saved', 'success');
+  });
+});
+
+describe('Website Content Module - Testimonials (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders 6 slots, pre-filled from cms_config', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'home_testimonials',
+          value: JSON.stringify({ items: [{ quote: 'Great!', name: 'Jane', role: 'Owner' }] }),
+        },
+      ],
+    });
+    await websiteContentModule.renderHomepageSettings();
+    expect(document.getElementById('wcTestimonial_0_quote').value).toBe('Great!');
+    expect(document.getElementById('wcTestimonial_5_quote')).not.toBeNull();
+  });
+
+  test('saves only non-blank slots', async () => {
+    document.getElementById('wcTestimonial_0_quote').value = 'New quote';
+    document.getElementById('wcTestimonial_0_name').value = 'New Name';
+    await websiteContentModule.saveTestimonials();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.items).toHaveLength(1);
+    expect(saved.items[0]).toEqual({ quote: 'New quote', name: 'New Name', role: '' });
+    expect(utils.showToast).toHaveBeenCalledWith('Testimonials saved', 'success');
+  });
+});
+
+describe('Website Content Module - Newsletter (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves heading/subtext/successMessage', async () => {
+    document.getElementById('wcNewsletter_heading').value = 'Sign Up';
+    await websiteContentModule.saveNewsletter();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith('cms_config', expect.objectContaining({ key: 'home_newsletter' }), {
+      onConflict: 'key',
+    });
+    expect(utils.showToast).toHaveBeenCalledWith('Newsletter saved', 'success');
+  });
+});
+
+describe('Website Content Module - Homepage FAQ (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders 6 slots pre-filled with sensible defaults as placeholders', () => {
+    expect(document.getElementById('wcFaq_0_question').placeholder).toBe('Who can enter the British Trade Awards?');
+  });
+
+  test('saves only non-blank Q&A slots', async () => {
+    document.getElementById('wcFaq_0_question').value = 'Custom question?';
+    document.getElementById('wcFaq_0_answer').value = 'Custom answer.';
+    await websiteContentModule.saveFaq();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.items).toHaveLength(1);
+    expect(saved.items[0]).toEqual({ question: 'Custom question?', answer: 'Custom answer.' });
+    expect(utils.showToast).toHaveBeenCalledWith('Homepage FAQ saved', 'success');
+  });
+});
+
+describe('Website Content Module - renderAboutPageSettings / saveAboutPage (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderAboutPageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders pre-filled from cms_config', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'about_page', value: JSON.stringify({ eyebrow: 'Our Story', paragraphs: ['P1'] }) }],
+    });
+    await websiteContentModule.renderAboutPageSettings();
+    expect(document.getElementById('wcAbout_eyebrow').value).toBe('Our Story');
+    expect(document.getElementById('wcAbout_para0').value).toBe('P1');
+  });
+
+  test('saves eyebrow/heading/paragraphs/CTAs', async () => {
+    document.getElementById('wcAbout_eyebrow').value = 'Custom Eyebrow';
+    document.getElementById('wcAbout_para0').value = 'Custom para 1';
+    document.getElementById('wcAbout_cta1Text').value = 'Join Now';
+
+    await websiteContentModule.saveAboutPage();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.eyebrow).toBe('Custom Eyebrow');
+    expect(saved.paragraphs[0]).toBe('Custom para 1');
+    expect(saved.cta1Text).toBe('Join Now');
+    expect(utils.showToast).toHaveBeenCalledWith('About Page saved', 'success');
+  });
+
+  test('shows a warning when loading fails', async () => {
+    apiClient.select = jest.fn().mockRejectedValue(new Error('db down'));
+    await websiteContentModule.renderAboutPageSettings();
+    expect(document.getElementById('wcAboutPageContainer').innerHTML).toContain('Could not load');
+  });
+});
+
+describe('Website Content Module - renderBecomeASponsorSettings / saveBecomeASponsorHero (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderBecomeASponsorSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders pre-filled from cms_config', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'become_a_sponsor_hero', value: JSON.stringify({ eyebrow: 'Custom Eyebrow' }) }],
+    });
+    await websiteContentModule.renderBecomeASponsorSettings();
+    expect(document.getElementById('wcSponsorHero_eyebrow').value).toBe('Custom Eyebrow');
+  });
+
+  test('saves eyebrow/heading/subtext', async () => {
+    document.getElementById('wcSponsorHero_heading').value = 'Custom Heading';
+    await websiteContentModule.saveBecomeASponsorHero();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({ key: 'become_a_sponsor_hero' }),
+      { onConflict: 'key' }
+    );
+    expect(utils.showToast).toHaveBeenCalledWith('Become a Sponsor hero saved', 'success');
+  });
+
+  test('shows a warning when loading fails', async () => {
+    apiClient.select = jest.fn().mockRejectedValue(new Error('db down'));
+    await websiteContentModule.renderBecomeASponsorSettings();
+    expect(document.getElementById('wcBecomeASponsorContainer').innerHTML).toContain('Could not load');
   });
 });

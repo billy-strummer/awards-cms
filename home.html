@@ -2579,6 +2579,38 @@
 
       .hero-scroll-hint { display: none; }
     }
+
+    /* FAQ section (BTA-120+) -- native <details>/<summary>, no JS needed for expand/collapse */
+    .faq-list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 2px; }
+    .faq-item {
+      background: var(--bg-secondary);
+      border: 1px solid #1a1a1a;
+      border-radius: 10px;
+      padding: 4px 20px;
+    }
+    .faq-item + .faq-item { margin-top: 10px; }
+    .faq-item summary {
+      cursor: pointer;
+      list-style: none;
+      font-weight: 600;
+      font-size: 1rem;
+      padding: 16px 0;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after {
+      content: '+';
+      font-size: 1.3rem;
+      color: var(--gold);
+      flex-shrink: 0;
+      transition: transform 0.2s ease;
+    }
+    .faq-item[open] summary::after { transform: rotate(45deg); }
+    .faq-answer { padding: 0 0 18px; color: var(--text-muted); line-height: 1.6; font-size: 0.95rem; }
   </style>
 </head>
 
@@ -2731,6 +2763,7 @@
       <h2 class="section-heading reveal" id="categories-heading">
         <span class="gold-underline">Categories</span>
       </h2>
+      <p class="section-sub reveal reveal-delay-1" id="categories-intro" style="display:none;"></p>
     </div>
 
     <!-- Populated dynamically by initCategoryGrid() from BTA_HOME_DATA / CMS -->
@@ -2750,7 +2783,7 @@
       <h2 class="section-heading reveal" id="how-heading">
         Road to <span class="gold-underline">Recognition</span>
       </h2>
-      <p class="section-sub how-sub reveal reveal-delay-1">How it Works</p>
+      <p class="section-sub how-sub reveal reveal-delay-1" id="how-subheading">How it Works</p>
     </div>
 
     <!-- Shared gold gradient for the Road to Recognition icons, matching the
@@ -2783,8 +2816,8 @@
             </svg>
           </div>
         </div>
-        <h3>Entry</h3>
-        <p>Trade professionals can enter their business, or clients can nominate a local expert. Entry is free and takes 3 mins.</p>
+        <h3 id="how-step0-title">Entry</h3>
+        <p id="how-step0-description">Trade professionals can enter their business, or clients can nominate a local expert. Entry is free and takes 3 mins.</p>
       </div>
 
       <div class="how-step-arrow" aria-hidden="true">
@@ -2801,8 +2834,8 @@
             </svg>
           </div>
         </div>
-        <h3>Vetting</h3>
-        <p>We vet every entry against strict category requirements, shortlisting only the strongest candidates for the public vote.</p>
+        <h3 id="how-step1-title">Vetting</h3>
+        <p id="how-step1-description">We vet every entry against strict category requirements, shortlisting only the strongest candidates for the public vote.</p>
       </div>
 
       <div class="how-step-arrow" aria-hidden="true">
@@ -2819,8 +2852,8 @@
             </svg>
           </div>
         </div>
-        <h3>Public Voting</h3>
-        <p>The public votes for their local favourites. The nominee with the most votes wins their category via a first-past-the-post system.</p>
+        <h3 id="how-step2-title">Public Voting</h3>
+        <p id="how-step2-description">The public votes for their local favourites. The nominee with the most votes wins their category via a first-past-the-post system.</p>
       </div>
 
       <div class="how-step-arrow" aria-hidden="true">
@@ -2836,8 +2869,8 @@
             </svg>
           </div>
         </div>
-        <h3>Champions Crowned</h3>
-        <p>Winners are invited to one of our champions receptions to celebrate their outstanding achievement.</p>
+        <h3 id="how-step3-title">Champions Crowned</h3>
+        <p id="how-step3-description">Winners are invited to one of our champions receptions to celebrate their outstanding achievement.</p>
       </div>
 
     </div>
@@ -2861,7 +2894,7 @@
       <div class="sponsor-placeholder">Your Logo</div>
     </div>
     <div class="sponsors-cta">
-      <a href="become-a-sponsor.html" aria-label="Become a sponsor of the British Trade Awards">Become a Sponsor &rarr;</a>
+      <a href="become-a-sponsor.html" id="sponsors-bar-cta" aria-label="Become a sponsor of the British Trade Awards"><span id="sponsors-bar-cta-text">Become a Sponsor</span> &rarr;</a>
     </div>
   </div>
 </section>
@@ -2907,6 +2940,7 @@
       <h2 class="section-heading reveal" id="regions-heading">
         Find your <span class="gold-underline">County or City</span>
       </h2>
+      <p class="section-sub reveal reveal-delay-1" id="regions-intro" style="display:none;"></p>
     </div>
 
     <div class="country-cards reveal reveal-delay-2" aria-label="Select a country to explore regions">
@@ -3118,10 +3152,10 @@
       <h2 class="section-heading reveal" id="find-heading">
         Find a Trade <span class="gold-underline">Professional</span>
       </h2>
-      <p class="section-sub reveal reveal-delay-1">
+      <p class="section-sub reveal reveal-delay-1" id="find-a-trade-subtext">
         Source the best tradespeople in your area with the British Trade Awards guide
       </p>
-      <span class="coming-soon-badge reveal reveal-delay-2">Directory launching soon</span>
+      <span class="coming-soon-badge reveal reveal-delay-2" id="find-a-trade-badge">Directory launching soon</span>
     </div>
 
     <div class="find-trade-card reveal reveal-delay-2">
@@ -3226,7 +3260,7 @@
       </h2>
     </div>
 
-    <div class="testimonials-grid">
+    <div class="testimonials-grid" id="testimonials-grid">
 
       <div class="testimonial-card reveal">
         <p class="testimonial-quote">"British Trade Awards delivers the recognition top trade professionals deserve."</p>
@@ -3266,7 +3300,7 @@
       <h2 class="section-heading reveal" id="newsletter-heading">
         Be First to <span class="gold-underline">Know</span>
       </h2>
-      <p class="newsletter-sub reveal reveal-delay-1">
+      <p class="newsletter-sub reveal reveal-delay-1" id="newsletter-subtext">
         Stay ahead of the curve. Sign up for our latest news and events.
       </p>
       <form class="newsletter-form reveal reveal-delay-2" id="newsletter-form" novalidate aria-label="Newsletter signup">
@@ -3286,6 +3320,50 @@
         You're on the list! We'll be in touch.
       </p>
     </div>
+  </div>
+</section>
+
+
+<!-- ============================================================
+     FAQ (BTA-120+ -- homepage-only; the standalone faqs.html page
+     is unaffected and stays as a separate, more complete resource)
+============================================================ -->
+<section id="faq" aria-labelledby="faq-heading">
+  <div class="container section-pad">
+
+    <div class="section-intro">
+      <h2 class="section-heading reveal" id="faq-heading">
+        Frequently Asked <span class="gold-underline">Questions</span>
+      </h2>
+    </div>
+
+    <div class="faq-list" id="faq-list">
+      <details class="faq-item reveal">
+        <summary id="faq-0-question">Who can enter the British Trade Awards?</summary>
+        <p class="faq-answer" id="faq-0-answer">Any trade professional or business operating in England, Scotland or Wales can enter, or be nominated by a client, free of charge.</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary id="faq-1-question">How much does it cost to enter?</summary>
+        <p class="faq-answer" id="faq-1-answer">Entry is completely free and takes around 3 minutes.</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary id="faq-2-question">How are winners chosen?</summary>
+        <p class="faq-answer" id="faq-2-answer">Entries are vetted against category requirements, then the shortlisted nominees are put to a public vote. The nominee with the most votes wins their category.</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary id="faq-3-question">When does voting open?</summary>
+        <p class="faq-answer" id="faq-3-answer">Voting dates are announced on our Key Dates list once they're confirmed for the current season.</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary id="faq-4-question">Can I nominate someone else?</summary>
+        <p class="faq-answer" id="faq-4-answer">Yes — if you know an outstanding trade professional, you can nominate them on their behalf; we'll invite them to complete their entry.</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary id="faq-5-question">Will I be notified if I win?</summary>
+        <p class="faq-answer" id="faq-5-answer">Yes, all winners are contacted directly and invited to one of our champions receptions to celebrate.</p>
+      </details>
+    </div>
+
   </div>
 </section>
 

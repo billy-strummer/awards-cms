@@ -23,6 +23,7 @@
     "INACTIVITY_TIMEOUT": "readonly",
     "YEARS": "readonly",
     "SECTORS": "readonly",
+    "STANDARD_CATEGORIES": "readonly",
     "REGIONS": "readonly",
     "utils": "readonly",
     "apiClient": "readonly",

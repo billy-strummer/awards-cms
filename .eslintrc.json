@@ -48,6 +48,7 @@
     "socialMediaModule": "readonly",
     "assignmentsModule": "readonly",
     "settingsModule": "readonly",
+    "websiteContentModule": "readonly",
     "gdprModule": "readonly",
     "stripeFrontend": "readonly",
     "tenantModule": "readonly",

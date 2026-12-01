@@ -43,6 +43,7 @@ export { winnerPackModule } from './winner-pack.js';
 
 // Settings & admin
 export { settingsModule } from './settings.js';
+export { websiteContentModule } from './website-content.js';
 export { i18n } from './i18n.js';
 export { tenantModule } from './multi-tenancy.js';
 

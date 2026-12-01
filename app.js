@@ -1412,6 +1412,13 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  // Initialize Website Content when its tab is clicked
+  const websiteContentTab = document.getElementById('website-content-tab');
+  if (websiteContentTab)
+    websiteContentTab.addEventListener('click', () => {
+      websiteContentModule.init();
+    });
+
   // --- Media Upload ---
   const uploadMediaBtn = document.getElementById('uploadMediaBtn');
   if (uploadMediaBtn)

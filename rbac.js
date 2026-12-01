@@ -22,6 +22,7 @@ const rbacModule = {
         'payments',
         'crm',
         'settings',
+        'website-content',
         'reports',
       ],
       actions: [
@@ -51,6 +52,7 @@ const rbacModule = {
         'payments',
         'crm',
         'settings',
+        'website-content',
         'reports',
       ],
       actions: ['create', 'read', 'update', 'delete', 'export', 'import', 'backup'],
@@ -82,7 +84,7 @@ const rbacModule = {
     },
     marketing: {
       label: 'Marketing',
-      modules: ['dashboard', 'marketing', 'media-gallery', 'reports'],
+      modules: ['dashboard', 'marketing', 'media-gallery', 'reports', 'website-content'],
       actions: ['create', 'read', 'update', 'export'],
     },
     finance: {
@@ -162,6 +164,7 @@ const rbacModule = {
       'payments-tab': 'payments',
       'crm-tab': 'crm',
       'settings-tab': 'settings',
+      'website-content-tab': 'website-content',
       'reports-tab': 'reports',
     };
 

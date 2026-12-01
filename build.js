@@ -40,6 +40,7 @@ const JS_FILES = [
   'payments.js',
   'crm.js',
   'settings.js',
+  'website-content.js',
   'rbac.js',
   'security.js',
   'accessibility.js',

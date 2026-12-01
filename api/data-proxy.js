@@ -514,6 +514,12 @@ const ROLE_PERMISSIONS = {
       'banners',
       'winner_announcements',
       'winner_media',
+      // Website Content module (BTA-120+): table-level write access to
+      // cms_config, further restricted to the WEBSITE_CONTENT_CMS_CONFIG_KEYS
+      // allowlist below -- marketing can edit public-site copy/SEO/nav/
+      // company details, never API secrets or other system config that
+      // happen to share this same table.
+      'cms_config',
       'announcements',
     ]),
   },
@@ -559,6 +565,87 @@ function checkPermission(role, table, operation) {
   // Write operations
   if (perms.write === '*') return true;
   return perms.write.has(table);
+}
+
+// cms_config keys the "Website Content" admin module manages -- public
+// homepage/subpage copy, SEO, nav labels, and company/social/footer
+// details -- as opposed to the many other keys this table has held since
+// it was first built for secrets (resend_api_key, from_email, etc.) and
+// other system configuration. checkPermission() above only gates at the
+// whole-table level, so this second, narrower allowlist is what actually
+// keeps a role like `marketing` -- granted table-level write access to
+// cms_config specifically for this module -- from ever writing (or
+// clearing, via delete) a key outside this set, no matter how it's
+// framed in the request.
+const WEBSITE_CONTENT_CMS_CONFIG_KEYS = new Set([
+  'sponsors_visible',
+  'company_name',
+  'company_registration_number',
+  'company_address',
+  'contact_email',
+  'contact_phone',
+  'social_links',
+  'footer_contact_url',
+  'footer_sitemap_url',
+  'nav_labels',
+  'page_seo',
+  'form_content',
+]);
+
+/**
+ * For any role other than admin/super_admin, restricts cms_config writes
+ * (insert/upsert/update-by-filters/delete-by-filters) to exactly the keys
+ * in WEBSITE_CONTENT_CMS_CONFIG_KEYS. Fails closed: if the request's shape
+ * doesn't let this function confidently identify every key being written,
+ * the whole write is rejected rather than allowed through unchecked.
+ * @param {string} role
+ * @param {Object} body - the raw request body
+ * @returns {string|null} an error message if the write must be rejected, else null
+ */
+function getCmsConfigKeyViolation(role, body) {
+  if (body.table !== 'cms_config') return null;
+  if (role === 'admin' || role === 'super_admin') return null;
+  if (!['insert', 'update', 'upsert', 'delete'].includes(body.operation)) return null;
+
+  const keys = [];
+  let confident = true;
+
+  if (body.operation === 'insert' || body.operation === 'upsert') {
+    const rows = Array.isArray(body.data) ? body.data : [body.data];
+    for (const row of rows) {
+      if (row && typeof row.key === 'string') keys.push(row.key);
+      else confident = false;
+    }
+  } else if (body.filters && Object.prototype.hasOwnProperty.call(body.filters, 'key')) {
+    // update-by-filters / delete-by-filters -- only ever used with a
+    // single `key` filter by this table's real callers, but every
+    // filter-value shape applyFilters() itself accepts is handled here too.
+    const raw = body.filters.key;
+    if (typeof raw === 'string') {
+      keys.push(raw);
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const operand = 'value' in raw ? raw.value : raw.eq;
+      if (typeof operand === 'string') keys.push(operand);
+      else if (Array.isArray(operand) && operand.every((v) => typeof v === 'string')) keys.push(...operand);
+      else confident = false;
+    } else {
+      confident = false;
+    }
+  } else {
+    // No `id` (meaningless for this table -- its primary key is `key`,
+    // not `id`) and no `key` filter: nothing here identifies which row(s)
+    // would be touched.
+    confident = false;
+  }
+
+  if (!confident || keys.length === 0) {
+    return `Role "${role}" cannot ${body.operation} cms_config without an explicit, single-key "key" filter`;
+  }
+  const disallowed = keys.filter((k) => !WEBSITE_CONTENT_CMS_CONFIG_KEYS.has(k));
+  if (disallowed.length > 0) {
+    return `Role "${role}" cannot ${body.operation} cms_config key(s) outside the Website Content allowlist: ${disallowed.join(', ')}`;
+  }
+  return null;
 }
 
 // ============================================
@@ -2781,6 +2868,11 @@ module.exports = async function handler(req, res) {
         error: 'Forbidden',
         message: `Role "${role}" cannot ${body.operation} on "${body.table}"`,
       });
+    }
+
+    const cmsConfigViolation = getCmsConfigKeyViolation(role, body);
+    if (cmsConfigViolation) {
+      return res.status(403).json({ error: 'Forbidden', message: cmsConfigViolation });
     }
 
     // 8. Execute standard query

@@ -1118,3 +1118,159 @@ describe('Website Content Module - renderBecomeASponsorSettings / saveBecomeASpo
     expect(document.getElementById('wcBecomeASponsorContainer').innerHTML).toContain('Could not load');
   });
 });
+
+describe('Website Content Module - Accordion cards', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'home_hero_stages', value: JSON.stringify({ stage_1_entries: { headline: 'Enter Now' } }) }],
+    });
+    await websiteContentModule.renderHomepageSettings();
+  });
+
+  test('every non-pinned Homepage card is collapsed by default', () => {
+    const container = document.getElementById('wcHomepageContainer');
+    const toggles = container.querySelectorAll('.wc-accordion-toggle');
+    expect(toggles.length).toBeGreaterThan(0);
+    toggles.forEach((btn) => {
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      const body = document.getElementById(btn.getAttribute('data-id'));
+      expect(body.classList.contains('show')).toBe(false);
+    });
+  });
+
+  test('Active Homepage Stage card is pinned open and has no collapse toggle', () => {
+    const activeStageCard = document.querySelector('[data-wc-card-id="activeStage"]');
+    expect(activeStageCard).not.toBeNull();
+    expect(activeStageCard.querySelector('.wc-accordion-toggle')).toBeNull();
+    expect(document.getElementById('wcActiveStage')).not.toBeNull();
+  });
+
+  test('toggleAccordionCard expands a collapsed card, then collapses it again', () => {
+    const heroCard = document.querySelector('[data-wc-card-id="hero"]');
+    const toggleBtn = heroCard.querySelector('.wc-accordion-toggle');
+    const bodyId = toggleBtn.getAttribute('data-id');
+    const body = document.getElementById(bodyId);
+
+    websiteContentModule.toggleAccordionCard(bodyId, { target: toggleBtn });
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(body.classList.contains('show')).toBe(true);
+
+    websiteContentModule.toggleAccordionCard(bodyId, { target: toggleBtn });
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(body.classList.contains('show')).toBe(false);
+  });
+
+  test('shows a "Customized" badge when a cms_config override is saved, "Default" otherwise', () => {
+    const heroCard = document.querySelector('[data-wc-card-id="hero"]');
+    const keyDatesCard = document.querySelector('[data-wc-card-id="keyDates"]');
+    expect(heroCard.querySelector('.wc-status-badge').textContent).toBe('Customized');
+    expect(keyDatesCard.querySelector('.wc-status-badge').textContent).toBe('Default');
+  });
+
+  test('every Site-Wide, Page SEO and Form Content card is collapsed by default', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderPublicSiteSettings();
+    const containers = ['wcSiteWideContainer', 'wcPageSeoContainer', 'wcFormContentContainer'].map((id) =>
+      document.getElementById(id)
+    );
+    containers.forEach((container) => {
+      const toggles = container.querySelectorAll('.wc-accordion-toggle');
+      expect(toggles.length).toBeGreaterThan(0);
+      toggles.forEach((btn) => {
+        expect(btn.getAttribute('aria-expanded')).toBe('false');
+        expect(document.getElementById(btn.getAttribute('data-id')).classList.contains('show')).toBe(false);
+      });
+    });
+  });
+});
+
+describe('Website Content Module - Expand All / Collapse All', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+  });
+
+  test('expandAllCards expands every accordion card in the given container', () => {
+    websiteContentModule.expandAllCards('wcHomepageContainer');
+    const container = document.getElementById('wcHomepageContainer');
+    container.querySelectorAll('.wc-accordion-toggle').forEach((btn) => {
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      expect(document.getElementById(btn.getAttribute('data-id')).classList.contains('show')).toBe(true);
+    });
+  });
+
+  test('collapseAllCards collapses every accordion card in the given container', () => {
+    websiteContentModule.expandAllCards('wcHomepageContainer');
+    websiteContentModule.collapseAllCards('wcHomepageContainer');
+    const container = document.getElementById('wcHomepageContainer');
+    container.querySelectorAll('.wc-accordion-toggle').forEach((btn) => {
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById(btn.getAttribute('data-id')).classList.contains('show')).toBe(false);
+    });
+  });
+
+  test('leaves the pinned Active Homepage Stage card untouched', () => {
+    websiteContentModule.expandAllCards('wcHomepageContainer');
+    const activeStageCard = document.querySelector('[data-wc-card-id="activeStage"]');
+    expect(activeStageCard.querySelector('.wc-accordion-toggle')).toBeNull();
+    expect(document.getElementById('wcActiveStage')).not.toBeNull();
+  });
+
+  test('is a no-op when the container id does not exist', () => {
+    expect(() => websiteContentModule.expandAllCards('not-a-real-container')).not.toThrow();
+    expect(() => websiteContentModule.collapseAllCards('not-a-real-container')).not.toThrow();
+  });
+});
+
+describe('Website Content Module - Stage pill switcher (Hero & Key Action/Preview Box Copy)', () => {
+  test('defaults the active pill/pane to the currently active homepage stage', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'active_homepage_stage', value: 'stage_2_voting' }],
+    });
+    await websiteContentModule.renderHomepageSettings();
+
+    expect(document.getElementById('wcHeroPill_stage_2_voting').classList.contains('active')).toBe(true);
+    expect(document.getElementById('wcHeroPill_stage_1_entries').classList.contains('active')).toBe(false);
+    expect(document.getElementById('wcHeroPane_stage_2_voting').classList.contains('show')).toBe(true);
+    expect(document.getElementById('wcHeroPane_stage_2_voting').classList.contains('active')).toBe(true);
+    expect(document.getElementById('wcHeroPane_stage_1_entries').classList.contains('show')).toBe(false);
+
+    expect(document.getElementById('wcBoxPill_stage_2_voting').classList.contains('active')).toBe(true);
+    expect(document.getElementById('wcBoxPane_stage_2_voting').classList.contains('show')).toBe(true);
+    expect(document.getElementById('wcBoxPane_stage_1_entries').classList.contains('show')).toBe(false);
+  });
+
+  test("keeps all 3 stages' Hero and Box fields present in the DOM regardless of which pill is active", async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'active_homepage_stage', value: 'stage_1_entries' }],
+    });
+    await websiteContentModule.renderHomepageSettings();
+
+    ['stage_1_entries', 'stage_2_voting', 'stage_3_winners'].forEach((stageKey) => {
+      expect(document.getElementById(`wcHero_${stageKey}_headline`)).not.toBeNull();
+      expect(document.getElementById(`wcBox1_${stageKey}_heading`)).not.toBeNull();
+      expect(document.getElementById(`wcBox3_${stageKey}_heading`)).not.toBeNull();
+    });
+  });
+
+  test('a single Save button still saves all 3 stages together for Hero and Box cards', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+
+    document.getElementById('wcHero_stage_1_entries_headline').value = 'Entries Headline';
+    document.getElementById('wcHero_stage_2_voting_headline').value = 'Voting Headline';
+    document.getElementById('wcHero_stage_3_winners_headline').value = 'Winners Headline';
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+
+    await websiteContentModule.saveHeroStages();
+
+    const call = apiClient.upsert.mock.calls[0];
+    const saved = JSON.parse(call[1].value);
+    expect(saved.stage_1_entries.headline).toBe('Entries Headline');
+    expect(saved.stage_2_voting.headline).toBe('Voting Headline');
+    expect(saved.stage_3_winners.headline).toBe('Winners Headline');
+
+    utils.showToast.mockRestore?.();
+  });
+});

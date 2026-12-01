@@ -337,6 +337,22 @@ td[data-action], tr[data-action], .stat-card, .u-pointer {
   transform: rotate(90deg);
 }
 
+/* Website Content module: collapsible section-card accordions */
+.wc-accordion-toggle:hover {
+  background: rgba(0, 0, 0, 0.02);
+}
+.wc-accordion-chevron {
+  transition: transform var(--transition-base);
+}
+.wc-accordion-toggle[aria-expanded='true'] .wc-accordion-chevron {
+  transform: rotate(90deg);
+}
+.wc-status-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 /* ==================================================== */
 /* TABLES */
 /* ==================================================== */

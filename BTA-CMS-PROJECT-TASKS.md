@@ -3916,4 +3916,50 @@ No database migration — the Location column is read client-side only, purely f
 
 ### XXIII.4 — Git/worktree state
 
-Branch `claude/location-mismatch-warning` created off post-#384-merge `main`. Changes committed and pushed; PR to be opened into `main` and held unmerged pending review, per instruction.
+Branch `claude/location-mismatch-warning` created off post-#384-merge `main`. Opened as PR #385, held unmerged for review as instructed, then merged into `main` per explicit authorization (merge commit `4a86b06`); local branch deleted, `main` confirmed clean and matching `origin/main`.
+
+## XXIV. Checkpoint: PRs #381–#385 confirmed merged; standardized spreadsheet spec recorded; next operational milestone queued (2026-12-01)
+
+Per explicit instruction, a documentation checkpoint while a colleague standardizes all county spreadsheets to the agreed column spec before the next bulk-upload push resumes.
+
+### XXIV.1 — Confirmed: PRs #381–#385 are merged into `main`
+
+Verified directly via `git log --oneline --merges` on `main` (not assumed from memory) — all five appear in sequence, with `main` currently at `4a86b06` (PR #385's own merge commit, `main`'s current HEAD at the time of this checkpoint):
+
+- **PR #381** (`bc63804`) — Award Areas status/count sync, Region Hub staleness-race fix, and the first round of category-matching improvements (normalized plural/ampersand/punctuation fallback + area-scoped `custom_categories`). Full detail: Section XIX.
+- **PR #382** (`492c5a8`) — Replaced PR #381's auto-create-by-default category flow with a human-confirmed "Did you mean [Master Category]?" suggestion (`suggestCategory()`, stem+last-word fuzzy matching, verified zero cross-category false positives against the canonical 8-sector / 62-category master list); `"WEBSITE FORM"`/`"N/A"`-style email placeholders now treated as blank rather than invalid, with a `"Contact via website form..."` note recorded on the organisation. Full detail: Section XX.
+- **PR #383** (`919f149`) — Fixed a rendering bug where the row-level error table could be left empty under a red "N errors found" banner when every error was a category error; added a "Copy Error List" CSV-to-clipboard button; fixed a genuine 7-entry drift between the server-side `STANDARD_CATEGORIES` mirror and the real canonical list in `config.js` (this is the "canonical 8-sector / 62-category parity" now locked in and guarded by a regression test). Full detail: Section XXI.
+- **PR #384** (`f267926`) — Added sortable **Area / Region** and **Sector** columns to the Entries table (Award renamed to Category), matching updates to the View/Edit modals and CSV export, an organisation-level fallback tier for both fields, and a `resolveEntryCategory()` helper. **Also fixed a real, pre-existing data-loss bug**: an entry whose `award_id` didn't match any fetched award (orphaned FK) left the Edit Entry modal's Award `<select>` on the blank placeholder, and saving the form would silently null out and permanently disconnect the entry's award/category link — fixed by always injecting a pre-selected synthetic option for the entry's current award when it isn't in the fetched list. Full detail: Section XXII.
+- **PR #385** (`4a86b06`) — Added a non-blocking Location-column cross-check to the Award Areas spreadsheet importer: a row's Location/Area/Region/County value is now compared against the Area the admin selected (previously read by nothing at all), with `&`/`and` and common administrative-prefix normalization, surfacing a warning banner (remove the mismatched rows, or confirm they're correct) rather than silently stamping every row with whichever area was picked. Full detail: Section XXIII.
+
+### XXIV.2 — Standardized spreadsheet column specification (for the colleague's county-file standardization pass)
+
+As implemented and tested across PRs #381–#385, `nominee-uploads.js`'s column detection (case-insensitive, space/underscore/hyphen-insensitive) recognises exactly these columns. **Recommended canonical headers for newly-standardized files** (staff should use these exact names; the importer's alias list below exists for backward compatibility with older files, not as a reason to keep varying the format going forward):
+
+| # | Column | Required? | Notes |
+|---|---|---|---|
+| 1 | **Company Name** | **Required** | Also accepts: `company`, `companyname`, `organisation`, `organization`, `business`, `business name` |
+| 2 | **Category** | **Required** | Must match a canonical Master Category (see XXIV.3) exactly, or get resolved via the "Did you mean?" prompt / explicit new-category creation at import time. Also accepts: `award category`, `category name` |
+| 3 | **Location** | Optional | New in PR #385 — cross-checked against the Area selected for the upload; a non-blank mismatch is flagged (not blocked). Also accepts: `area`, `area name`, `area / region`, `region`, `county` |
+| 4 | **Email** | Optional | `"WEBSITE FORM"`, `"N/A"`, `"NONE"`, `"UNKNOWN"`, `"TBC"` (case-insensitive) are treated as blank, not invalid. Also accepts: `email address`, `direct email` |
+| 5 | **Contact Name** | Optional | Also accepts: `contact` |
+| 6 | **Phone** | Optional | Also accepts: `phone number`, `telephone` |
+| 7 | **Website** | Optional | Also accepts: `website url`, `url` |
+| 8 | **Address** | Optional | Also accepts: `business address`, `contact address`, `business/contact address`, `business contact address` |
+| 9 | **Catchment Area** | Optional | A business's own stated service-coverage area — a different concept from column 3 (Location), which is the row's administrative area. Also accepts: `catchment`, `service area` |
+| 10 | **Rank** | Optional | Must be a positive whole number if present; blank = no rank, not an error. Also accepts: `priority`, `priority rank` |
+| 11 | **Notes** | Optional | Also accepts: `note`, `comments` |
+
+Any other column (e.g. Sector, Nomination Date) is ignored — the importer only reads the columns above.
+
+### XXIV.3 — Canonical Master Categories (8 sectors, 62 categories) — reference only, unchanged by this checkpoint
+
+Recorded here for the colleague's reference while standardizing category text in the county files, so category values can be typed to match exactly rather than relying on the "Did you mean?" prompt for every row. This is the same list already printed in full in an earlier conversational turn (not re-duplicated at length here) and locked in by PR #383's `config.js` ↔ `api/_lib/award-categories.js` parity regression test: **Building & Construction** (12), **Carpentry & Joinery** (5), **Fit-Out & Finishing** (12), **Mechanical, Electrical & Plumbing** (5), **Outdoor & Landscaping** (8), **Specialist Trades** (8), **Energy, Tech & Sustainability** (6), **Industry Leadership** (6).
+
+### XXIV.4 — Next queued operational milestone
+
+**Resume bulk-uploading the 2027 regional spreadsheets once the standardized files are ready**, starting with **Somerset (554 rows)** — the same file that originally surfaced the category-matching and row-error-display issues fixed in PRs #381–#383. No code work is scheduled for this milestone itself; it's an operational/data step gated on the colleague's standardization pass. When it resumes, the Award Areas upload modal (now carrying all of PRs #381–#385's fixes) is the entry point: select the target Area, upload the standardized file, resolve any "Did you mean?" category prompts or Location mismatches the new checks surface, then confirm import.
+
+### XXIV.5 — Git/worktree state
+
+Documentation-only checkpoint. Committed directly to `main` per instruction (no feature branch/PR — nothing to hold for review, this is a progress record, not a code change).

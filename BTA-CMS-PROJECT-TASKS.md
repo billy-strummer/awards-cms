@@ -4117,3 +4117,42 @@ The existing `initCategoryGrid()` IIFE already merges custom sectors/categories 
 ### XXVII.5 — Git/worktree state
 
 Branch `claude/website-content-homepage-subpages` (off `main`, at PR 2a's merge commit `8de9604`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**. This completes the originally-scoped PR 2 (Homepage/About/Become a Sponsor editable sections) — no further PR is currently queued for this initiative.
+
+## XXVIII. Website Content Module — Collapsible accordion cards + stage pill tabs (2026-12-01)
+
+Follow-up to Sections XXV–XXVII (PRs 1, 2a, 2b, all merged). With 13 Homepage cards plus 7 Site-Wide/Page SEO/Form Content cards all rendering expanded at once, the live tab had become very long. User asked for every section card to become a collapsed-by-default accordion, an Expand All/Collapse All control per multi-card sub-tab, and the two stage-aware cards' 3 stacked per-stage blocks to become compact pill tabs.
+
+### XXVIII.1 — Accordion architecture (`website-content.js`)
+
+Considered reusing the codebase's existing `data-bs-toggle="collapse"` + Bootstrap's JS Collapse plugin pattern (already used in `04-organisations.html`/`awards.js`), but rejected it: relying on Bootstrap's real JS in Jest tests (or faithfully mocking its trigger-matching) added real complexity, and keeping `data-bs-toggle="collapse"` on an element that also carries this app's own `data-action` click-delegation risked both listeners firing on the same click. Built instead a small self-contained mechanism, reusing only Bootstrap's `.collapse`/`.collapse.show` CSS classes for the visual behaviour:
+
+- `renderAccordionCard({ id, icon, title, description, customized, bodyHtml, pinnedOpen })` — builds one card. `pinnedOpen: true` (used only for Active Homepage Stage) renders a plain always-open card with no toggle at all; otherwise renders a `<button>` header (chevron, title, `Customized`/`Default` badge) wired via `data-action="websiteContentModule.toggleAccordionCard"` + `data-id="<bodyId>"`, with the body in a `collapse` div, collapsed by default.
+- `toggleAccordionCard(bodyId, event)` — flips one card's `aria-expanded`/`.show` state.
+- `expandAllCards(containerId)` / `collapseAllCards(containerId)` — walk every `.wc-accordion-toggle` inside the given sub-tab container and set them all; pinned cards have no toggle, so they're untouched by construction, not by a special case.
+- `customized` is computed per card as `!!config[key]` (any value ever saved to that key), e.g. `isCustomized('home_hero_stages')` — a deliberate simplification (not a deep diff against defaults) to avoid needing live badge recomputation after every keystroke.
+- New CSS in `styles.css`: `.wc-accordion-toggle` (hover tint), `.wc-accordion-chevron` (rotates 90° via `[aria-expanded='true']`), `.wc-status-badge`.
+
+### XXVIII.2 — Applied to all 20 cards
+
+- `renderHomepageSettings()` rewritten: Active Homepage Stage stays pinned open at the top; the other 12 cards (Hero Copy, Key Action & Preview Box Copy, Key Dates, Featured Showcase, How It Works, Categories & Sectors, Sponsors Bar, Regional Section Copy, Find a Trade, Testimonials, Newsletter, Homepage FAQ) are now collapsed-by-default accordion cards.
+- `renderPublicSiteSettings()` rewritten: all 7 cards across Site-Wide (Public Site Settings, Company Details, Social Media Links, Footer Links, Homepage Navigation Labels), Page SEO (1 card) and Form Content (1 card) are now accordion cards.
+- About Page and Become a Sponsor sub-tabs (1 card each) were explicitly out of scope per the user's request and were left untouched.
+- `12-website-content.html`: added an Expand All/Collapse All button pair, wired to `expandAllCards`/`collapseAllCards` with `data-id` pointing at the relevant container (`wcHomepageContainer`, `wcSiteWideContainer`, `wcPageSeoContainer`, `wcFormContentContainer`), at the top of each of those 4 sub-tab panes.
+
+### XXVIII.3 — Stage pill tabs (Hero Copy & Key Action/Preview Box Copy)
+
+Both cards' 3 stacked `Stage 1: Entries` / `Stage 2: Voting` / `Stage 3: Winners` blocks became Bootstrap nav-pills (`data-bs-toggle="pill"`) over `tab-pane` panes (`wcHeroPane_<stage>`/`wcBoxPane_<stage>`), defaulting the active pill/pane to whichever stage `active_homepage_stage` currently is. Confirmed before implementing, and verified by test, that hidden tab-panes keep their input elements in the DOM (Bootstrap only toggles `.show`/`.active`, never removes them) — so `saveHeroStages()`/`saveActionBoxesStages()`, which read all 3 stages' fields by id regardless of visibility, needed zero code changes. A single Save button per card still saves all 3 stages together, exactly as before.
+
+### XXVIII.4 — Tests
+
+`tests/website-content.test.js`: all 60 pre-existing tests still pass unchanged against the new markup (they query inputs by id, which are unaffected by the accordion/pill wrapping). Added 13 new tests across 3 new `describe` blocks: accordion collapsed-by-default + pinned-card-has-no-toggle + toggle-flips-state + Customized/Default badge (5 tests, Homepage + Site-Wide/SEO/Form), Expand All/Collapse All (4 tests, including a no-op-on-missing-container check), and the stage pill switcher (3 tests: correct default pill/pane per `active_homepage_stage`, all 3 stages' fields present in the DOM regardless of active pill, and a single Save call still covers all 3 stages).
+
+### XXVIII.5 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **94/94 suites, 7,407/7,407 tests pass** (full suite; +12 net new).
+- `npm run build`: succeeds from a clean `dist/` (`rm -rf dist && npm run build`).
+
+### XXVIII.6 — Git/worktree state
+
+Branch `claude/website-content-accordion-ui` (off `main`, at PR 2b's merge commit `e7bc2b4`). All of the above committed and pushed to this branch; PR #389 opened against `main`, **held unmerged pending user review**.

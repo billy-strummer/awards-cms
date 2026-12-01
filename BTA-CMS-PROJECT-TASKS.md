@@ -4010,3 +4010,68 @@ Moved (not duplicated) out of `settings.js` into a new core module, registered v
 ### XXV.6 — Git/worktree state
 
 Branch `claude/website-content-module-consolidation` (off `main`, clean at the start of this task). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review** per standing instruction. PR 2 (Homepage/About/Become a Sponsor sections + Key Dates fix) is separate, future work off a fresh branch from `main`, not started in this session.
+
+---
+
+## XXVI. Website Content Module — PR 2a: CMS-controlled 3-stage homepage (2026-12-01)
+
+Follow-up to Section XXV (PR 1, consolidation). Before starting PR 2's originally-scoped Homepage/About/Become a Sponsor sections, a read-only investigation (prompted by the user, not a bug report) found that the homepage's "3 stages" (Entries → Voting → Winners) were implemented as **two separate, hand-maintained static pages** (`home.html` for Stage 1, `home-stage2.html` for Stage 2) with **no Stage 3 page at all**, promoted by a manual file swap/deploy — not by anything in the CMS, and not date-driven from `award_seasons`. Given this, the user asked to build full CMS control over all 3 stages as its own PR (2a), before the rest of PR 2's Homepage/About/Become a Sponsor content work (2b).
+
+### XXVI.1 — What was found (investigation, not yet a fix)
+
+- `award_seasons` (Settings → Seasons & Areas, unchanged by this PR) has both a manual `status` field and 8 explicit date columns — neither was read by any stage-switching logic anywhere in the repo (confirmed by a repo-wide grep for `getCurrentStage`/`getSeasonStage`: zero hits).
+- `home.html` and `home-stage2.html` diverged behaviourally in exactly 5 places: Hero CTA text/href, the "Key Actions & Dates" section's Box 1 identity (Enter vs Vote) and Box 3 content (Vote preview vs. an unrelated "British Tour 2027" city list), the Key Dates list's item count (4 vs 3), and 4 destination-link call sites (region-picker chips, category-modal detail/list CTAs) that hardcoded `submit-entry.html` vs. `public-voting.html`.
+- Two countdown widgets (under Box 1 and Box 3) had **hardcoded `Date.UTC(...)` targets in `home-inline.js`**, completely independent of `award_seasons` — confirmed still present and unaffected by PR 1.
+- The already-known dead-code bug (`home.js` referencing `key-date-entries`/`key-date-nominees`/`key-date-voting`/`key-date-winners`/`vote-box-dates` ids that don't exist in the markup) was reconfirmed still present post-PR-1 (PR 1 never touched `home.html`/`home.js`). A second, previously unflagged dead branch sits next to it: `window.initBTAEntryCountdown` is referenced but never defined anywhere in the repo.
+- `home.js` was already ahead of `home-stage2.js` in one respect (Roadmap 2.1's live region-area sync and promotional banner slot, added to `home.js` only) — confirmed this was safe to keep as the sole basis for the unified page, not something needing back-porting from `home-stage2.js`.
+
+Full detail and the recommended data shape are in the conversation; this section records what was actually built against that recommendation, refined per the user's explicit follow-up instructions.
+
+### XXVI.2 — Backend: new `cms_config` keys (reusing PR 1's `get_public_data`/allowlist machinery, no new endpoint)
+
+Five new keys, all added to `WEBSITE_CONTENT_CMS_CONFIG_KEYS` in `api/data-proxy.js` (so `marketing` can edit them, same guardrail as PR 1) and to `get_public_data`'s `.in('key', [...])` list and response in `api/entry-proxy.js`, under a new `homepage_content` response object:
+
+- `active_homepage_stage` (plain string: `stage_1_entries` / `stage_2_voting` / `stage_3_winners`) — defaults to `stage_1_entries` server-side when unset or an unrecognised value, exactly matching the pre-existing page's own original default.
+- `home_hero_stages`, `home_action_boxes_stages`, `home_featured_stages` (JSON objects keyed by stage).
+- `home_key_dates` (JSON array of `{ id, desc }`, evergreen across all 3 stages — see XXVI.4 for why Key Dates is deliberately NOT stage-specific).
+
+17 new tests: 4 in `tests/entry-proxy.test.js` (defaults, parsing, invalid-stage fallback, malformed-JSON fallback for every key) and 5 in `tests/data-proxy.test.js` (`marketing` can write all 5 new keys, parametrised).
+
+### XXVI.3 — Admin UI: new "Homepage" sub-tab in Website Content (first/default sub-tab)
+
+`website-content.js` gained `renderHomepageSettings()` plus 5 new save functions (`saveActiveHomepageStage`, `saveHeroStages`, `saveActionBoxesStages`, `saveKeyDates`, `saveFeaturedStages`), rendering into a new `#wcHomepageContainer` (new `src/partials/12-website-content.html` sub-tab, placed first/default ahead of Site-Wide) as 5 cards:
+
+1. **Active Homepage Stage** — a single `<select>` + Save button. This is the one-click control the user asked for in place of a file swap.
+2. **Hero Copy (per stage)** — headline/emphasis/subheadline/CTA text+destination, one block per stage, pre-populated with the site's actual existing Stage 1/2 copy (identical on both today) plus new Stage 3 copy, as safe fallback placeholders.
+3. **Key Action & Preview Box Copy (per stage)** — Box 1 (heading/body/CTA text+destination/countdown title/closed-message) and Box 3 (heading/body/countdown title/opened-message), per stage. Countdown **target dates** are deliberately not editable here at all — only their titles/messages are; dates always come live from `award_seasons`.
+4. **Key Dates (evergreen)** — 4 label-only fields (`desc` per item); date ranges are never edited here either, same live-from-season rule.
+5. **Featured Showcase Copy (per stage)** — heading/subtext/CTA text+destination for the "Meet the Nominees"/"Meet the Winners" section.
+
+41 new/updated tests in `tests/website-content.test.js` covering render (defaults, invalid-stage fallback, per-stage field population, load-failure) and all 5 save functions.
+
+### XXVI.4 — Design decisions made (and explicitly flagged for review, not asked about mid-build)
+
+- **Key Dates stays one evergreen list on every stage** (not stage-specific), showing the whole season's timeline rather than trying to replicate the old pages' differing item counts (4 vs 3). Simpler, and arguably better UX (a visitor at Stage 3 can still see when entries/voting happened).
+- **Box 1 is the primary action (Enter → Vote → Winners); Box 3 is a secondary "preview of what's next" box** (Vote preview at Stage 1, Winners preview at Stage 2, nothing to preview at Stage 3 — its countdown fields are simply unused then, flagged in the admin UI's own help text rather than hidden, to keep the field set uniform and simple across stages).
+- **The legacy Stage 2 page's unrelated "British Tour 2027" city-list content (Box 3) was dropped, not carried over** — it isn't part of the Enter/Vote/Winners pattern asked for, and has no existing CMS representation anywhere. Flagged here as a deliberate scope cut, not an oversight, in case it's still wanted as its own future item.
+- **Icon glyphs on Box 1/Box 3 do not change per stage** (still the original Enter/Vote SVGs regardless of which stage is active) — only text content is stage-aware. Scoped out of PR 2a for complexity vs. benefit; flagged, not fixed.
+- **The Vote box's old date sentence is no longer separately live-hydrated** (the dead `vote-box-dates` id is simply gone, not replaced with a working equivalent) — Box 3's body text is now fully admin-editable free-form copy, and the Key Dates list remains the one authoritative source of live date ranges. A deliberate simplification, not a gap.
+- **Destination links that depend on "the thing to do right now"** (region-picker county/city chips, category-modal detail/list links) now resolve via a single `primaryStageDestination()` helper in `home.js` (`submit-entry.html` / `public-voting.html` / `public-winners.html` by stage) rather than being hardcoded per page.
+
+### XXVI.5 — `home.html`/`home.js`: single CMS-controlled page replacing the file-swap
+
+- `home.html` gained real ids throughout (hero headline/emphasis/subtext/CTA, Box 1/Box 3 heading/body/CTA/countdown-title, all 4 Key Dates items' label+desc, Featured section heading/subtext/CTA) — the markup itself is unchanged in structure/styling, just newly addressable.
+- `home.js` gained a second shared fetch (`publicDataPromise`, alongside the pre-existing `homepageDataPromise`) resolved once at load, exposing `currentStage` and the active season's dates to every stage-aware section: Hero, Box 1/Box 3 copy, the Featured showcase (switches its data source between `load_entries` and the already-existing `load_winners` voting-proxy action, previously unused by any homepage), the Key Dates live-date hydration (unchanged logic, ids renamed) plus new label overrides, and the 2 countdowns (now driven by live `award_seasons` dates selected per stage: Stage 1 → `entry_close_date`/`voting_open_date`, Stage 2 → `voting_close_date`/`winners_announcement_date`, Stage 3 → none, hidden rather than frozen/broken).
+- **Fixed, not just flagged:** the dead `key-date-*`/`vote-box-dates` ids and the dead `initBTAEntryCountdown` reference are both gone — replaced with the real, tested wiring described above.
+- `home-stage2.html` is now a 1-line meta-refresh + JS redirect to `/home.html` (preserving query string/hash) rather than a second maintained page; `home-stage2.js` and `home-stage2-inline.js` are deleted (nothing else referenced them beyond a `build.js` copy-list entry and a couple of now-updated comments). `build.js`'s public-JS copy list updated to match; a clean rebuild confirms neither deleted file reappears in `dist/`.
+- 28 tests in a substantially rewritten `tests/home.test.js` (the pre-existing file tested the dead ids' *intended* behaviour against a DOM fixture that never matched the real page — independent confirmation of the original bug report) covering: sponsors_visible (unchanged), Key Dates live hydration + label overrides, Hero/Box copy per stage, countdown wiring/hiding per stage, Featured showcase stage switching (nominees vs. winners), the pre-existing region-picker/banner-slot tests (unaffected, kept as-is), and the new stage-aware destination links.
+
+### XXVI.6 — Verification
+
+- `npm run lint`: clean (0 errors) across all touched files.
+- `npm test`: **94/94 suites, 7,342/7,342 tests pass** (full suite; +33 net new tests since PR 1 merged).
+- `npm run build`: succeeds from a clean `dist/` (confirmed via `rm -rf dist && npm run build`) — 14 partials, 33 core modules (unchanged counts from PR 1, since this PR adds to existing files rather than new ones at that layer); `dist/home.html` carries all new ids, `dist/home-stage2.html` is the redirect stub, neither deleted JS file reappears.
+
+### XXVI.7 — Git/worktree state
+
+Branch `claude/homepage-stage-switcher` (off `main`, at PR 1's merge commit `8cf7cd7`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**. PR 2b (the remaining, originally-scoped Homepage/About/Become a Sponsor evergreen sections: How It Works, Categories overlay, Sponsors Bar copy, Regional intro, Find a Trade copy, Testimonials, Newsletter, homepage FAQ, About Page, Become a Sponsor hero) is separate, future work off a fresh branch from `main` once this merges.

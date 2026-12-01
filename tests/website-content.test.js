@@ -19,6 +19,7 @@ const dom = new JSDOM(
   <table><tbody id="eventsTableBody"></tbody></table>
   <table><tbody id="entriesTableBody"></tbody></table>
   <span id="awardsCount"></span><span id="eventsCount"></span><span id="winnersCount"></span>
+  <div id="wcHomepageContainer"></div>
   <div id="wcSiteWideContainer"></div>
   <div id="wcPageSeoContainer"></div>
   <div id="wcFormContentContainer"></div>
@@ -589,5 +590,200 @@ describe('Website Content Module - saveFormContent (BTA-072)', () => {
       }),
       { onConflict: 'key' }
     );
+  });
+});
+
+describe('Website Content Module - renderHomepageSettings (BTA-120+)', () => {
+  test('renders the active stage select, pre-filled with the saved stage', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'active_homepage_stage', value: 'stage_2_voting' }],
+    });
+    await websiteContentModule.renderHomepageSettings();
+    expect(document.getElementById('wcActiveStage').value).toBe('stage_2_voting');
+  });
+
+  test('defaults the active stage select to stage_1_entries when unset', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    expect(document.getElementById('wcActiveStage').value).toBe('stage_1_entries');
+  });
+
+  test('defaults the active stage select to stage_1_entries when the stored value is not a real stage', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'active_homepage_stage', value: 'not-a-real-stage' }],
+    });
+    await websiteContentModule.renderHomepageSettings();
+    expect(document.getElementById('wcActiveStage').value).toBe('stage_1_entries');
+  });
+
+  test('renders Hero/Box/Featured fields pre-filled from cms_config, per stage', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        { key: 'home_hero_stages', value: JSON.stringify({ stage_2_voting: { headline: 'Vote Now Headline' } }) },
+        {
+          key: 'home_action_boxes_stages',
+          value: JSON.stringify({ stage_2_voting: { box1: { heading: 'Vote Heading' } } }),
+        },
+        { key: 'home_key_dates', value: JSON.stringify([{ id: 'entries', desc: 'Applications' }]) },
+        {
+          key: 'home_featured_stages',
+          value: JSON.stringify({ stage_2_voting: { heading: 'Meet the Nominees Now' } }),
+        },
+      ],
+    });
+    await websiteContentModule.renderHomepageSettings();
+
+    expect(document.getElementById('wcHero_stage_2_voting_headline').value).toBe('Vote Now Headline');
+    expect(document.getElementById('wcHero_stage_1_entries_headline').value).toBe('');
+    expect(document.getElementById('wcBox1_stage_2_voting_heading').value).toBe('Vote Heading');
+    expect(document.getElementById('wcKeyDate_entries').value).toBe('Applications');
+    expect(document.getElementById('wcFeatured_stage_2_voting_heading').value).toBe('Meet the Nominees Now');
+  });
+
+  test('shows a warning when loading fails', async () => {
+    apiClient.select = jest.fn().mockRejectedValue(new Error('db down'));
+    await websiteContentModule.renderHomepageSettings();
+    expect(document.getElementById('wcHomepageContainer').innerHTML).toContain('Could not load');
+  });
+});
+
+describe('Website Content Module - saveActiveHomepageStage (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves the selected stage', async () => {
+    document.getElementById('wcActiveStage').value = 'stage_3_winners';
+    await websiteContentModule.saveActiveHomepageStage();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({ key: 'active_homepage_stage', value: 'stage_3_winners' }),
+      { onConflict: 'key' }
+    );
+    expect(utils.showToast).toHaveBeenCalledWith('Active homepage stage saved', 'success');
+  });
+});
+
+describe('Website Content Module - saveHeroStages (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves a full hero_stages object covering all 3 stages', async () => {
+    document.getElementById('wcHero_stage_1_entries_headline').value = 'Custom Headline';
+    document.getElementById('wcHero_stage_1_entries_ctaText').value = 'Go';
+    document.getElementById('wcHero_stage_1_entries_ctaHref').value = 'go.html';
+
+    await websiteContentModule.saveHeroStages();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith('cms_config', expect.objectContaining({ key: 'home_hero_stages' }), {
+      onConflict: 'key',
+    });
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.stage_1_entries).toEqual({
+      headline: 'Custom Headline',
+      emphasis: '',
+      subheadline: '',
+      ctaText: 'Go',
+      ctaHref: 'go.html',
+    });
+    expect(saved.stage_2_voting).toBeDefined();
+    expect(saved.stage_3_winners).toBeDefined();
+    expect(utils.showToast).toHaveBeenCalledWith('Hero copy saved', 'success');
+  });
+});
+
+describe('Website Content Module - saveActionBoxesStages (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves box1/box3 copy for every stage', async () => {
+    document.getElementById('wcBox1_stage_2_voting_heading').value = 'Vote';
+    document.getElementById('wcBox3_stage_2_voting_heading').value = 'Winners Preview';
+
+    await websiteContentModule.saveActionBoxesStages();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.stage_2_voting.box1.heading).toBe('Vote');
+    expect(saved.stage_2_voting.box3.heading).toBe('Winners Preview');
+    expect(utils.showToast).toHaveBeenCalledWith('Action & preview box copy saved', 'success');
+  });
+});
+
+describe('Website Content Module - saveKeyDates (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves all 4 key date labels in a fixed id order', async () => {
+    document.getElementById('wcKeyDate_entries').value = 'Applications';
+    document.getElementById('wcKeyDate_winners').value = 'Champions Crowned';
+
+    await websiteContentModule.saveKeyDates();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({
+        key: 'home_key_dates',
+        value: JSON.stringify([
+          { id: 'entries', desc: 'Applications' },
+          { id: 'nominees', desc: '' },
+          { id: 'voting', desc: '' },
+          { id: 'winners', desc: 'Champions Crowned' },
+        ]),
+      }),
+      { onConflict: 'key' }
+    );
+    expect(utils.showToast).toHaveBeenCalledWith('Key dates saved', 'success');
+  });
+});
+
+describe('Website Content Module - saveFeaturedStages (BTA-120+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('saves heading/subtext/cta for every stage', async () => {
+    document.getElementById('wcFeatured_stage_3_winners_heading').value = 'Meet the Winners';
+    document.getElementById('wcFeatured_stage_3_winners_ctaText').value = 'See All Winners';
+
+    await websiteContentModule.saveFeaturedStages();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.stage_3_winners.heading).toBe('Meet the Winners');
+    expect(saved.stage_3_winners.ctaText).toBe('See All Winners');
+    expect(utils.showToast).toHaveBeenCalledWith('Featured showcase copy saved', 'success');
   });
 });

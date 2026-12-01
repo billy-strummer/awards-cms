@@ -33,91 +33,11 @@
     });
   })();
 
-  // ── Countdown timer ──────────────────────────────────────────────────────
-  // Target: 1 February 2027 00:00:00 UTC -- matches the "Entries" end date
-  // shown in the Key Dates list. This sits under the Enter Now CTA, so it
-  // must track when ENTRIES close, not voting -- update alongside the Key
-  // Dates list if the entry window changes.
-  (function () {
-    const target = Date.UTC(2027, 1, 1, 0, 0, 0); // month is 0-indexed: 1 = February
-    const block = document.getElementById('countdown-block');
-    const openMsg = document.getElementById('countdown-open-msg');
-    const elDays = document.getElementById('cd-days');
-    const elHours = document.getElementById('cd-hours');
-    const elMins = document.getElementById('cd-mins');
-    const elSecs = document.getElementById('cd-secs');
-
-    if (!block || !elDays) return;
-
-    function pad(n) {
-      return n < 10 ? '0' + n : String(n);
-    }
-
-    function tick() {
-      const now = Date.now();
-      const diff = target - now;
-      if (diff <= 0) {
-        block.style.display = 'none';
-        if (openMsg) openMsg.style.display = 'block';
-        clearInterval(timer);
-        return;
-      }
-      const totalSecs = Math.floor(diff / 1000);
-      const days = Math.floor(totalSecs / 86400);
-      const hours = Math.floor((totalSecs % 86400) / 3600);
-      const mins = Math.floor((totalSecs % 3600) / 60);
-      const secs = totalSecs % 60;
-      elDays.textContent = days;
-      elHours.textContent = pad(hours);
-      elMins.textContent = pad(mins);
-      elSecs.textContent = pad(secs);
-    }
-
-    tick();
-    const timer = setInterval(tick, 1000);
-  })();
-
-  // ── Voting-opens countdown (Vote box, Key Actions grid) ─────────────────
-  // Target: 15 February 2027 00:00:00 UTC -- matches the "Voting" start date
-  // shown in the Key Dates list.
-  (function () {
-    const target = Date.UTC(2027, 1, 15, 0, 0, 0); // month is 0-indexed: 1 = February
-    const block = document.getElementById('countdown-block-open');
-    const openMsg = document.getElementById('countdown-open-msg-open');
-    const elDays = document.getElementById('cdo-days');
-    const elHours = document.getElementById('cdo-hours');
-    const elMins = document.getElementById('cdo-mins');
-    const elSecs = document.getElementById('cdo-secs');
-
-    if (!block || !elDays) return;
-
-    function pad(n) {
-      return n < 10 ? '0' + n : String(n);
-    }
-
-    function tick() {
-      const now = Date.now();
-      const diff = target - now;
-      if (diff <= 0) {
-        block.style.display = 'none';
-        if (openMsg) openMsg.style.display = 'block';
-        clearInterval(timer);
-        return;
-      }
-      const totalSecs = Math.floor(diff / 1000);
-      const days = Math.floor(totalSecs / 86400);
-      const hours = Math.floor((totalSecs % 86400) / 3600);
-      const mins = Math.floor((totalSecs % 3600) / 60);
-      const secs = totalSecs % 60;
-      elDays.textContent = days;
-      elHours.textContent = pad(hours);
-      elMins.textContent = pad(mins);
-      elSecs.textContent = pad(secs);
-    }
-
-    tick();
-    const timer = setInterval(tick, 1000);
-  })();
+  // ── Countdown timers ─────────────────────────────────────────────────────
+  // Moved to home.js (BTA-120+): both of this page's countdowns (under the
+  // Enter/Vote boxes) now target the active season's real dates from
+  // award_seasons, resolved per the CMS-controlled homepage stage, instead
+  // of the two dates that used to be hardcoded here.
 
   // ── Newsletter form ───────────────────────────────────────────────────────
   (function () {

@@ -35,9 +35,9 @@ function esc(str) {
 }
 
 // Derives the category icon filename from a category name -- matches the
-// convention used by home.js/home-stage2.js's category modal, so a
-// category icon uploaded once (images/icons/categories/<slug>.svg) works
-// everywhere without any per-page lookup table.
+// convention used by home.js's category modal, so a category icon
+// uploaded once (images/icons/categories/<slug>.svg) works everywhere
+// without any per-page lookup table.
 function categoryIconSlug(catName) {
   return String(catName)
     .toLowerCase()

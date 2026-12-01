@@ -2102,6 +2102,22 @@ describe('Data Proxy API', () => {
       expect(res.statusCode).toBe(200);
     });
 
+    test.each([
+      'active_homepage_stage',
+      'home_hero_stages',
+      'home_action_boxes_stages',
+      'home_key_dates',
+      'home_featured_stages',
+    ])('marketing can upsert the Website Content Homepage module key "%s" (BTA-120+)', async (key) => {
+      mockRole('marketing');
+      const req = createReq({
+        body: { table: 'cms_config', operation: 'upsert', data: { key, value: 'stage_1_entries' } },
+      });
+      const res = createRes();
+      await handler(req, res);
+      expect(res.statusCode).toBe(200);
+    });
+
     test('marketing cannot upsert a key outside the allowlist (e.g. an API secret)', async () => {
       mockRole('marketing');
       const req = createReq({

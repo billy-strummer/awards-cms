@@ -14,7 +14,13 @@
           <!-- Website Content Sub-Navigation -->
           <ul class="nav nav-tabs mb-4" id="websiteContentSubTabs" role="tablist">
             <li class="nav-item" role="presentation">
-              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#website-content-sitewide" type="button" role="tab" title="Company details, social links, footer links and navigation labels">
+              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#website-content-homepage" type="button" role="tab" title="Active homepage stage, hero, key action boxes, key dates and featured showcase copy">
+                <i class="bi bi-house-door me-2"></i>Homepage
+                <span class="d-block small fw-normal opacity-75" style="font-size:0.65rem;margin-top:1px;">Stage, hero &amp; sections</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#website-content-sitewide" type="button" role="tab" title="Company details, social links, footer links and navigation labels">
                 <i class="bi bi-globe me-2"></i>Site-Wide
                 <span class="d-block small fw-normal opacity-75" style="font-size:0.65rem;margin-top:1px;">Company, social &amp; nav</span>
               </button>
@@ -35,8 +41,13 @@
 
           <div class="tab-content" id="websiteContentSubTabContent">
 
+          <!-- Homepage: Active Stage switcher, Hero, Key Action/Preview boxes, Key Dates, Featured Showcase -->
+          <div class="tab-pane fade show active" id="website-content-homepage" role="tabpanel">
+            <div id="wcHomepageContainer"></div>
+          </div><!-- /tab-pane: website-content-homepage -->
+
           <!-- Site-Wide: Sponsors toggle, Company Details, Social Links, Footer Links, Nav Labels -->
-          <div class="tab-pane fade show active" id="website-content-sitewide" role="tabpanel">
+          <div class="tab-pane fade" id="website-content-sitewide" role="tabpanel">
             <div id="wcSiteWideContainer"></div>
           </div><!-- /tab-pane: website-content-sitewide -->
 

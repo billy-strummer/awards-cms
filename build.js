@@ -418,11 +418,9 @@ async function build() {
     'footer-year.js',
     'global-actions.js',
     'home.js',
-    'home-stage2.js',
     'home-data.js',
     'hero-video-init.js',
     'home-inline.js',
-    'home-stage2-inline.js',
     'public-site-settings.js',
     'become-a-sponsor-packages.js',
   ];

@@ -915,6 +915,119 @@ describe('Entry Proxy API', () => {
     });
   });
 
+  // --- get_public_data: Website Content Homepage module (BTA-120+) ---
+  describe('get_public_data - homepage_content', () => {
+    test('defaults active_stage to stage_1_entries and returns empty copy when nothing is configured', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.homepage_content).toEqual({
+        active_stage: 'stage_1_entries',
+        hero_stages: {},
+        action_boxes_stages: {},
+        key_dates: [],
+        featured_stages: {},
+      });
+    });
+
+    test('exposes the configured active_stage and parsed stage copy', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({
+          data: [
+            { key: 'active_homepage_stage', value: 'stage_2_voting' },
+            {
+              key: 'home_hero_stages',
+              value: JSON.stringify({ stage_2_voting: { headline: 'Vote Now', ctaText: 'Vote Now' } }),
+            },
+            {
+              key: 'home_action_boxes_stages',
+              value: JSON.stringify({ stage_2_voting: { box1: { heading: 'Vote' } } }),
+            },
+            { key: 'home_key_dates', value: JSON.stringify([{ id: 'entries', desc: 'Entries' }]) },
+            {
+              key: 'home_featured_stages',
+              value: JSON.stringify({ stage_2_voting: { heading: 'Meet the Nominees' } }),
+            },
+          ],
+          error: null,
+        })
+      );
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.homepage_content).toEqual({
+        active_stage: 'stage_2_voting',
+        hero_stages: { stage_2_voting: { headline: 'Vote Now', ctaText: 'Vote Now' } },
+        action_boxes_stages: { stage_2_voting: { box1: { heading: 'Vote' } } },
+        key_dates: [{ id: 'entries', desc: 'Entries' }],
+        featured_stages: { stage_2_voting: { heading: 'Meet the Nominees' } },
+      });
+    });
+
+    test('rejects an unrecognised active_homepage_stage value and falls back to stage_1_entries', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({ data: [{ key: 'active_homepage_stage', value: 'not-a-real-stage' }], error: null })
+      );
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.homepage_content.active_stage).toBe('stage_1_entries');
+    });
+
+    test('falls back to empty objects/array when the stored JSON for each key is malformed', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({
+          data: [
+            { key: 'home_hero_stages', value: '{not valid json' },
+            { key: 'home_action_boxes_stages', value: '{not valid json' },
+            { key: 'home_key_dates', value: '{"not": "an array"}' },
+            { key: 'home_featured_stages', value: 'not json at all' },
+          ],
+          error: null,
+        })
+      );
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.homepage_content).toEqual({
+        active_stage: 'stage_1_entries',
+        hero_stages: {},
+        action_boxes_stages: {},
+        key_dates: [],
+        featured_stages: {},
+      });
+    });
+  });
+
   // --- get_public_data: sponsorship catalogue (BTA-070 Priority 5) ---
   describe('get_public_data - sponsorship_packages', () => {
     test('returns an empty array when no packages are published', async () => {

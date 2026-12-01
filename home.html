@@ -2676,7 +2676,7 @@
          click-through straight to it -- no need to draw a second CTA on top
          of the one already in the video. -->
     <div id="video-end-screen" aria-hidden="true">
-      <a href="submit-entry.html" class="end-screen-link" aria-label="Enter British Trade Awards"></a>
+      <a href="submit-entry.html" class="end-screen-link" id="video-end-screen-link" aria-label="Enter British Trade Awards"></a>
     </div>
   </div>
 
@@ -2687,10 +2687,10 @@
   <div class="hero-content">
 
     <h1>
-      Crowning Britain's Best<br><em>Trade Professionals</em>
+      <span id="hero-headline">Crowning Britain's Best</span><br><em id="hero-emphasis">Trade Professionals</em>
     </h1>
 
-    <p class="hero-sub">
+    <p class="hero-sub" id="hero-subtext">
       British Trade Awards is a competition to find the champions of construction and building services<br>
       across England, Scotland and Wales – voted by the public.
     </p>
@@ -2699,8 +2699,8 @@
 
   <!-- CTA buttons — sit below video on desktop (order:3), flow naturally on mobile -->
   <div class="hero-cta-group">
-    <a href="submit-entry.html" class="btn-gold">
-      Enter Now
+    <a href="submit-entry.html" class="btn-gold" id="hero-cta-btn">
+      <span id="hero-cta-text">Enter Now</span>
     </a>
     <!-- Scroll hint -->
     <div class="hero-scroll-hint" aria-hidden="true">
@@ -2877,7 +2877,7 @@
       <h2 class="section-heading reveal" id="nominees-heading">
         Meet the <span class="gold-underline">Nominees</span>
       </h2>
-      <p class="section-sub reveal reveal-delay-1">
+      <p class="section-sub reveal reveal-delay-1" id="nominees-subtext">
         Public voting is open — cast your vote for the best tradespeople in Britain
       </p>
     </div>
@@ -2887,8 +2887,8 @@
     </div>
 
     <div class="nominees-cta-wrap reveal">
-      <a href="public-voting.html" class="btn-gold">
-        See All Nominees &amp; Vote
+      <a href="public-voting.html" class="btn-gold" id="nominees-cta-btn">
+        <span id="nominees-cta-text">See All Nominees &amp; Vote</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
       </a>
     </div>
@@ -3002,14 +3002,14 @@
               <path fill="none" data-gold-stroke stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m28.5 35 3 3 6-6.5"/>
             </svg>
           </div>
-          <h3>Enter</h3>
+          <h3 id="box1-heading">Enter</h3>
         </div>
-        <p style="font-size: 0.95rem; color: var(--text-muted); line-height: 1.6;">Are you a leading trade professional or business in your area? Enter British Trade Awards today. It's free and takes under 3 minutes.</p>
-        <a href="submit-entry.html" class="btn-gold" style="align-self: flex-start;">
-          Enter Now
+        <p id="box1-body" style="font-size: 0.95rem; color: var(--text-muted); line-height: 1.6;">Are you a leading trade professional or business in your area? Enter British Trade Awards today. It's free and takes under 3 minutes.</p>
+        <a href="submit-entry.html" class="btn-gold" id="box1-cta" style="align-self: flex-start;">
+          <span id="box1-cta-text">Enter Now</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </a>
-        <p class="countdown-title">Closing In</p>
+        <p class="countdown-title" id="box1-countdown-title">Closing In</p>
         <div class="countdown-block" id="countdown-block">
           <div class="countdown-unit">
             <span class="countdown-number" id="cd-days">–</span>
@@ -3043,29 +3043,29 @@
           <li class="key-date-item">
             <div class="key-date-dot" aria-hidden="true"></div>
             <div>
-              <div class="key-date-label">1 Dec 2026 – 1 Feb 2027</div>
-              <div class="key-date-desc">Entries</div>
+              <div class="key-date-label" id="key-date-entries-label">1 Dec 2026 – 1 Feb 2027</div>
+              <div class="key-date-desc" id="key-date-entries-desc">Entries</div>
             </div>
           </li>
           <li class="key-date-item">
             <div class="key-date-dot" aria-hidden="true"></div>
             <div>
-              <div class="key-date-label">12 Feb 2027</div>
-              <div class="key-date-desc">Nominees Announced</div>
+              <div class="key-date-label" id="key-date-nominees-label">12 Feb 2027</div>
+              <div class="key-date-desc" id="key-date-nominees-desc">Nominees Announced</div>
             </div>
           </li>
           <li class="key-date-item">
             <div class="key-date-dot" aria-hidden="true"></div>
             <div>
-              <div class="key-date-label">15 Feb – 15 April 2027</div>
-              <div class="key-date-desc">Voting</div>
+              <div class="key-date-label" id="key-date-voting-label">15 Feb – 15 April 2027</div>
+              <div class="key-date-desc" id="key-date-voting-desc">Voting</div>
             </div>
           </li>
           <li class="key-date-item">
             <div class="key-date-dot" aria-hidden="true"></div>
             <div>
-              <div class="key-date-label">May 2027</div>
-              <div class="key-date-desc">Winners Announced</div>
+              <div class="key-date-label" id="key-date-winners-label">May 2027</div>
+              <div class="key-date-desc" id="key-date-winners-desc">Winners Announced</div>
             </div>
           </li>
         </ul>
@@ -3078,10 +3078,10 @@
             <!-- Checkbox tick icon, matching Road to Recognition's Public Voting icon -->
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" data-gold-stroke stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l2.5 2.5L16.5 9"/></svg>
           </div>
-          <h3>Vote</h3>
+          <h3 id="box3-heading">Vote</h3>
         </div>
-        <p>Outstanding service deserves recognition. Vote for your favourite local trade professionals. Voting runs 15 February to 15 April 2027.</p>
-        <p class="countdown-title">Opening In</p>
+        <p id="box3-body">Outstanding service deserves recognition. Vote for your favourite local trade professionals. Voting runs 15 February to 15 April 2027.</p>
+        <p class="countdown-title" id="box3-countdown-title">Opening In</p>
         <div class="countdown-block" id="countdown-block-open">
           <div class="countdown-unit">
             <span class="countdown-number" id="cdo-days">–</span>

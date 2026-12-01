@@ -578,6 +578,11 @@ async function handleGetPublicData(_req, res) {
         'nav_labels',
         'page_seo',
         'form_content',
+        'active_homepage_stage',
+        'home_hero_stages',
+        'home_action_boxes_stages',
+        'home_key_dates',
+        'home_featured_stages',
       ]),
     supabase
       .from('award_seasons')
@@ -688,12 +693,52 @@ async function handleGetPublicData(_req, res) {
     }
   }
 
+  // BTA-120+ Website Content Homepage module: the active homepage stage and
+  // its stage-specific/evergreen copy. Each piece is independently optional
+  // -- when a key is unset or malformed, this returns an empty object/array
+  // rather than inventing content, so home.js keeps its own hardcoded
+  // fallback text exactly as every other field on this endpoint already
+  // does. active_homepage_stage defaults to 'stage_1_entries' (the original,
+  // pre-CMS default) rather than null, since home.js needs *some* stage to
+  // render even before an admin has ever touched this control.
+  const validStages = ['stage_1_entries', 'stage_2_voting', 'stage_3_winners'];
+  const activeHomepageStage = validStages.includes(config['active_homepage_stage'])
+    ? config['active_homepage_stage']
+    : 'stage_1_entries';
+
+  function parseJsonObject(raw) {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_e) {
+      return {};
+    }
+  }
+
+  function parseJsonArray(raw) {
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_e) {
+      return [];
+    }
+  }
+
   return res.status(200).json({
     custom_sectors: sectorsResult.data || [],
     custom_categories: catsResult.data || [],
     sponsors_visible: config['sponsors_visible'] === 'true',
     sponsorship_packages: packagesResult.data || [],
     ...seasonDates,
+    homepage_content: {
+      active_stage: activeHomepageStage,
+      hero_stages: parseJsonObject(config['home_hero_stages']),
+      action_boxes_stages: parseJsonObject(config['home_action_boxes_stages']),
+      key_dates: parseJsonArray(config['home_key_dates']),
+      featured_stages: parseJsonObject(config['home_featured_stages']),
+    },
     site_settings: {
       company_name: config['company_name'] || null,
       company_registration_number: config['company_registration_number'] || null,

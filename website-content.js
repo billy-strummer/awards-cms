@@ -9,7 +9,7 @@
 
 const websiteContentModule = {
   async init() {
-    await this.renderPublicSiteSettings();
+    await Promise.all([this.renderPublicSiteSettings(), this.renderHomepageSettings()]);
   },
 
   // the keys this module manages in cms_config, beyond sponsors_visible
@@ -163,6 +163,505 @@ const websiteContentModule = {
       defaultPageTitle: 'Nominate a Company or Trade Professional - British Trade Awards',
     },
   ],
+
+  // BTA-120+ Homepage module: the 3 CMS-controlled homepage stages. Staff
+  // switch stages from here with one click instead of swapping files -- see
+  // home.js, which renders every stage-aware section below from whichever
+  // stage this resolves to (defaulting to stage_1_entries when unset).
+  HOMEPAGE_STAGES: [
+    { key: 'stage_1_entries', label: 'Stage 1: Entries' },
+    { key: 'stage_2_voting', label: 'Stage 2: Voting' },
+    { key: 'stage_3_winners', label: 'Stage 3: Winners' },
+  ],
+
+  HOMEPAGE_CONTENT_KEYS: [
+    'active_homepage_stage',
+    'home_hero_stages',
+    'home_action_boxes_stages',
+    'home_key_dates',
+    'home_featured_stages',
+  ],
+
+  // Safe fallbacks for every stage's Hero copy -- pre-populated with the
+  // site's existing Stage 1/Stage 2 copy (identical headline/subheadline on
+  // both today) plus new, sensible Stage 3 copy. A field left blank by an
+  // admin after this is saved is treated by home.js as "no override" and
+  // falls back to home.html's own hardcoded text, not a blank heading.
+  HOME_HERO_DEFAULTS: {
+    stage_1_entries: {
+      headline: "Crowning Britain's Best",
+      emphasis: 'Trade Professionals',
+      subheadline:
+        'British Trade Awards is a competition to find the champions of construction and building services across England, Scotland and Wales – voted by the public.',
+      ctaText: 'Enter Now',
+      ctaHref: 'submit-entry.html',
+    },
+    stage_2_voting: {
+      headline: "Crowning Britain's Best",
+      emphasis: 'Trade Professionals',
+      subheadline:
+        'British Trade Awards is a competition to find the champions of construction and building services across England, Scotland and Wales – voted by the public.',
+      ctaText: 'Vote Now',
+      ctaHref: 'public-voting.html',
+    },
+    stage_3_winners: {
+      headline: "Britain's Trade Champions",
+      emphasis: 'Have Been Crowned',
+      subheadline:
+        'British Trade Awards celebrates the champions of construction and building services across England, Scotland and Wales – chosen by the public.',
+      ctaText: 'See All Winners',
+      ctaHref: 'public-winners.html',
+    },
+  },
+
+  // Safe fallbacks for the "Key Actions & Dates" section's 2 stage-aware
+  // boxes. Box 1 is the primary action (Enter/Vote/Winners); Box 3 is a
+  // secondary preview of the next milestone (empty for Stage 3, which has
+  // nothing left to preview). Countdown target DATES are never edited here
+  // -- they come live from the active season in Settings -> Seasons & Areas
+  // (see home.js) -- only the countdown's own title/closed-message copy is.
+  HOME_ACTION_BOX_DEFAULTS: {
+    stage_1_entries: {
+      box1: {
+        heading: 'Enter',
+        body: "Are you a leading trade professional or business in your area? Enter British Trade Awards today. It's free and takes under 3 minutes.",
+        ctaText: 'Enter Now',
+        ctaHref: 'submit-entry.html',
+        countdownTitle: 'Closing In',
+        openMessage: 'Entries have now closed.',
+      },
+      box3: {
+        heading: 'Vote',
+        body: 'Outstanding service deserves recognition. Vote for your favourite local trade professionals.',
+        countdownTitle: 'Opening In',
+        openMessage: 'Voting is now open.',
+      },
+    },
+    stage_2_voting: {
+      box1: {
+        heading: 'Vote',
+        body: 'Outstanding service deserves recognition. Vote for your favourite local trade professionals.',
+        ctaText: 'Vote Now',
+        ctaHref: 'public-voting.html',
+        countdownTitle: 'Closing In',
+        openMessage: 'Voting has now closed.',
+      },
+      box3: {
+        heading: 'Winners',
+        body: "The results are almost in. Check back soon to see Britain's trade champions crowned.",
+        countdownTitle: 'Announced In',
+        openMessage: 'Winners have been announced!',
+      },
+    },
+    stage_3_winners: {
+      box1: {
+        heading: 'Winners',
+        body: "Britain's trade champions have been crowned. See the full list of winners across every category.",
+        ctaText: 'See All Winners',
+        ctaHref: 'public-winners.html',
+        countdownTitle: '',
+        openMessage: '',
+      },
+      box3: {
+        heading: 'Thank You',
+        body: 'Thank you to everyone who entered, voted, and celebrated with us. Stay tuned for next season.',
+        countdownTitle: '',
+        openMessage: '',
+      },
+    },
+  },
+
+  // Key Dates stays one evergreen list shown on every stage (a timeline of
+  // the whole season, not a per-stage status) -- only each item's label
+  // text is editable here; the date range itself comes live from the
+  // active season (home.js), falling back to "Date to be announced" when
+  // that particular date hasn't been set yet.
+  HOME_KEY_DATE_DEFAULTS: [
+    { id: 'entries', desc: 'Entries' },
+    { id: 'nominees', desc: 'Nominees Announced' },
+    { id: 'voting', desc: 'Voting' },
+    { id: 'winners', desc: 'Winners Announced' },
+  ],
+
+  // Safe fallbacks for the Featured showcase section (nominees pre-Stage 3,
+  // winners from Stage 3 onward).
+  HOME_FEATURED_DEFAULTS: {
+    stage_1_entries: {
+      heading: 'Meet the Nominees',
+      subtext: "Entries are flooding in — here's a first look at this year's nominees.",
+      ctaText: 'See All Nominees & Vote',
+      ctaHref: 'public-voting.html',
+    },
+    stage_2_voting: {
+      heading: 'Meet the Nominees',
+      subtext: 'Public voting is open — cast your vote for the best tradespeople in Britain',
+      ctaText: 'See All Nominees & Vote',
+      ctaHref: 'public-voting.html',
+    },
+    stage_3_winners: {
+      heading: 'Meet the Winners',
+      subtext: "Britain's trade champions have been crowned. Congratulations to this year's winners.",
+      ctaText: 'See All Winners',
+      ctaHref: 'public-winners.html',
+    },
+  },
+
+  async renderHomepageSettings() {
+    const container = document.getElementById('wcHomepageContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm"></div></div>';
+    try {
+      const { data } = await apiClient.select('cms_config', {
+        select: 'key, value',
+        filters: { key: { in: this.HOMEPAGE_CONTENT_KEYS } },
+      });
+      const config = {};
+      for (const row of data || []) config[row.key] = row.value;
+
+      const activeStage = this.HOMEPAGE_STAGES.some((s) => s.key === config.active_homepage_stage)
+        ? config.active_homepage_stage
+        : 'stage_1_entries';
+
+      function parseObj(raw) {
+        if (!raw) return {};
+        try {
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch (_e) {
+          return {};
+        }
+      }
+      function parseArr(raw) {
+        if (!raw) return [];
+        try {
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_e) {
+          return [];
+        }
+      }
+
+      const heroStages = parseObj(config.home_hero_stages);
+      const actionBoxStages = parseObj(config.home_action_boxes_stages);
+      const keyDates = parseArr(config.home_key_dates);
+      const featuredStages = parseObj(config.home_featured_stages);
+      const keyDatesById = {};
+      keyDates.forEach((d) => {
+        if (d && d.id) keyDatesById[d.id] = d;
+      });
+
+      const esc = (v) => utils.escapeHtml(v || '');
+
+      container.innerHTML = `
+        <div class="content-card">
+          <h5 class="mb-1"><i class="bi bi-signpost-split me-2"></i>Active Homepage Stage</h5>
+          <p class="text-muted small mb-3">Controls which stage's copy and layout show on the live homepage (home.html) right now -- no file swap or deploy needed.</p>
+          <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+              <label for="wcActiveStage" class="form-label small">Current Stage</label>
+              <select class="form-select" id="wcActiveStage">
+                ${this.HOMEPAGE_STAGES.map(
+                  (s) =>
+                    `<option value="${s.key}" ${s.key === activeStage ? 'selected' : ''}>${utils.escapeHtml(s.label)}</option>`
+                ).join('')}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveActiveHomepageStage">
+                <i class="bi bi-save me-1"></i>Save Active Stage
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-type-h1 me-2"></i>Hero Copy (per stage)</h5>
+          <p class="text-muted small mb-3">The headline, subheadline and CTA button shown at the top of home.html. Leave a field blank to fall back to the site's existing default text for that stage.</p>
+          ${this.HOMEPAGE_STAGES.map((s) => {
+            const entry = heroStages[s.key] || {};
+            const d = this.HOME_HERO_DEFAULTS[s.key];
+            return `
+            <div class="mb-4 pb-3 border-bottom">
+              <div class="fw-semibold mb-2">${utils.escapeHtml(s.label)}</div>
+              <div class="row g-2">
+                <div class="col-md-6">
+                  <label for="wcHero_${s.key}_headline" class="form-label small">Headline</label>
+                  <input type="text" class="form-control form-control-sm" id="wcHero_${s.key}_headline" value="${esc(entry.headline)}" placeholder="${utils.escapeHtml(d.headline)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcHero_${s.key}_emphasis" class="form-label small">Headline Emphasis (gold, second line)</label>
+                  <input type="text" class="form-control form-control-sm" id="wcHero_${s.key}_emphasis" value="${esc(entry.emphasis)}" placeholder="${utils.escapeHtml(d.emphasis)}">
+                </div>
+                <div class="col-12">
+                  <label for="wcHero_${s.key}_subheadline" class="form-label small">Subheadline</label>
+                  <input type="text" class="form-control form-control-sm" id="wcHero_${s.key}_subheadline" value="${esc(entry.subheadline)}" placeholder="${utils.escapeHtml(d.subheadline)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcHero_${s.key}_ctaText" class="form-label small">CTA Button Text</label>
+                  <input type="text" class="form-control form-control-sm" id="wcHero_${s.key}_ctaText" value="${esc(entry.ctaText)}" placeholder="${utils.escapeHtml(d.ctaText)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcHero_${s.key}_ctaHref" class="form-label small">CTA Button Destination</label>
+                  <input type="text" class="form-control form-control-sm" id="wcHero_${s.key}_ctaHref" value="${esc(entry.ctaHref)}" placeholder="${utils.escapeHtml(d.ctaHref)}">
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+          <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveHeroStages">
+            <i class="bi bi-save me-1"></i>Save Hero Copy
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-grid-3x3-gap me-2"></i>Key Action &amp; Preview Box Copy (per stage)</h5>
+          <p class="text-muted small mb-3">The two stage-aware cards in the "Key Actions &amp; Dates" section -- Box 1 is the primary call to action (Enter/Vote/Winners), Box 3 previews the next milestone. Countdown target dates always come live from the active season in Seasons &amp; Areas, never from here -- only the titles/messages below are editable. Stage 3 has nothing left to preview, so its countdown fields are unused.</p>
+          ${this.HOMEPAGE_STAGES.map((s) => {
+            const entry = actionBoxStages[s.key] || {};
+            const box1 = entry.box1 || {};
+            const box3 = entry.box3 || {};
+            const d = this.HOME_ACTION_BOX_DEFAULTS[s.key];
+            return `
+            <div class="mb-4 pb-3 border-bottom">
+              <div class="fw-semibold mb-2">${utils.escapeHtml(s.label)}</div>
+              <div class="small text-muted mb-1">Box 1 -- Primary Action</div>
+              <div class="row g-2 mb-3">
+                <div class="col-md-3">
+                  <label for="wcBox1_${s.key}_heading" class="form-label small">Heading</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox1_${s.key}_heading" value="${esc(box1.heading)}" placeholder="${utils.escapeHtml(d.box1.heading)}">
+                </div>
+                <div class="col-md-9">
+                  <label for="wcBox1_${s.key}_body" class="form-label small">Body Text</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox1_${s.key}_body" value="${esc(box1.body)}" placeholder="${utils.escapeHtml(d.box1.body)}">
+                </div>
+                <div class="col-md-3">
+                  <label for="wcBox1_${s.key}_ctaText" class="form-label small">CTA Text</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox1_${s.key}_ctaText" value="${esc(box1.ctaText)}" placeholder="${utils.escapeHtml(d.box1.ctaText)}">
+                </div>
+                <div class="col-md-3">
+                  <label for="wcBox1_${s.key}_ctaHref" class="form-label small">CTA Destination</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox1_${s.key}_ctaHref" value="${esc(box1.ctaHref)}" placeholder="${utils.escapeHtml(d.box1.ctaHref)}">
+                </div>
+                <div class="col-md-3">
+                  <label for="wcBox1_${s.key}_countdownTitle" class="form-label small">Countdown Title</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox1_${s.key}_countdownTitle" value="${esc(box1.countdownTitle)}" placeholder="${utils.escapeHtml(d.box1.countdownTitle)}">
+                </div>
+                <div class="col-md-3">
+                  <label for="wcBox1_${s.key}_openMessage" class="form-label small">"Closed" Message</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox1_${s.key}_openMessage" value="${esc(box1.openMessage)}" placeholder="${utils.escapeHtml(d.box1.openMessage)}">
+                </div>
+              </div>
+              <div class="small text-muted mb-1">Box 3 -- Preview</div>
+              <div class="row g-2">
+                <div class="col-md-3">
+                  <label for="wcBox3_${s.key}_heading" class="form-label small">Heading</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox3_${s.key}_heading" value="${esc(box3.heading)}" placeholder="${utils.escapeHtml(d.box3.heading)}">
+                </div>
+                <div class="col-md-9">
+                  <label for="wcBox3_${s.key}_body" class="form-label small">Body Text</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox3_${s.key}_body" value="${esc(box3.body)}" placeholder="${utils.escapeHtml(d.box3.body)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcBox3_${s.key}_countdownTitle" class="form-label small">Countdown Title</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox3_${s.key}_countdownTitle" value="${esc(box3.countdownTitle)}" placeholder="${utils.escapeHtml(d.box3.countdownTitle)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcBox3_${s.key}_openMessage" class="form-label small">"Opened" Message</label>
+                  <input type="text" class="form-control form-control-sm" id="wcBox3_${s.key}_openMessage" value="${esc(box3.openMessage)}" placeholder="${utils.escapeHtml(d.box3.openMessage)}">
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+          <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveActionBoxesStages">
+            <i class="bi bi-save me-1"></i>Save Action &amp; Preview Box Copy
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-calendar-check me-2"></i>Key Dates (evergreen -- shown on every stage)</h5>
+          <p class="text-muted small mb-3">Only the label text below is editable. The date range itself always comes live from the active season (Settings &amp; Areas -&gt; Seasons &amp; Areas), falling back to "Date to be announced" until that date is set.</p>
+          <div class="row g-2">
+            ${this.HOME_KEY_DATE_DEFAULTS.map((item) => {
+              const entry = keyDatesById[item.id] || {};
+              return `
+              <div class="col-md-3">
+                <label for="wcKeyDate_${item.id}" class="form-label small">${utils.escapeHtml(item.desc)} label</label>
+                <input type="text" class="form-control form-control-sm" id="wcKeyDate_${item.id}" value="${esc(entry.desc)}" placeholder="${utils.escapeHtml(item.desc)}">
+              </div>`;
+            }).join('')}
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveKeyDates">
+            <i class="bi bi-save me-1"></i>Save Key Dates
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-trophy me-2"></i>Featured Showcase Copy (per stage)</h5>
+          <p class="text-muted small mb-3">The "Meet the Nominees"/"Meet the Winners" section. From Stage 3 onward this automatically shows published Winners instead of Nominees.</p>
+          ${this.HOMEPAGE_STAGES.map((s) => {
+            const entry = featuredStages[s.key] || {};
+            const d = this.HOME_FEATURED_DEFAULTS[s.key];
+            return `
+            <div class="mb-3 pb-3 border-bottom">
+              <div class="fw-semibold small mb-2">${utils.escapeHtml(s.label)}</div>
+              <div class="row g-2">
+                <div class="col-md-4">
+                  <label for="wcFeatured_${s.key}_heading" class="form-label small">Heading</label>
+                  <input type="text" class="form-control form-control-sm" id="wcFeatured_${s.key}_heading" value="${esc(entry.heading)}" placeholder="${utils.escapeHtml(d.heading)}">
+                </div>
+                <div class="col-md-8">
+                  <label for="wcFeatured_${s.key}_subtext" class="form-label small">Subtext</label>
+                  <input type="text" class="form-control form-control-sm" id="wcFeatured_${s.key}_subtext" value="${esc(entry.subtext)}" placeholder="${utils.escapeHtml(d.subtext)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcFeatured_${s.key}_ctaText" class="form-label small">CTA Text</label>
+                  <input type="text" class="form-control form-control-sm" id="wcFeatured_${s.key}_ctaText" value="${esc(entry.ctaText)}" placeholder="${utils.escapeHtml(d.ctaText)}">
+                </div>
+                <div class="col-md-6">
+                  <label for="wcFeatured_${s.key}_ctaHref" class="form-label small">CTA Destination</label>
+                  <input type="text" class="form-control form-control-sm" id="wcFeatured_${s.key}_ctaHref" value="${esc(entry.ctaHref)}" placeholder="${utils.escapeHtml(d.ctaHref)}">
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+          <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveFeaturedStages">
+            <i class="bi bi-save me-1"></i>Save Featured Showcase Copy
+          </button>
+        </div>`;
+    } catch (e) {
+      container.innerHTML = '<div class="alert alert-warning py-2">Could not load homepage settings.</div>';
+    }
+  },
+
+  async saveActiveHomepageStage() {
+    const value = document.getElementById('wcActiveStage').value;
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'active_homepage_stage', value, updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Active homepage stage saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save active stage: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveHeroStages() {
+    const heroStages = {};
+    this.HOMEPAGE_STAGES.forEach((s) => {
+      heroStages[s.key] = {
+        headline: document.getElementById(`wcHero_${s.key}_headline`).value.trim(),
+        emphasis: document.getElementById(`wcHero_${s.key}_emphasis`).value.trim(),
+        subheadline: document.getElementById(`wcHero_${s.key}_subheadline`).value.trim(),
+        ctaText: document.getElementById(`wcHero_${s.key}_ctaText`).value.trim(),
+        ctaHref: document.getElementById(`wcHero_${s.key}_ctaHref`).value.trim(),
+      };
+    });
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_hero_stages', value: JSON.stringify(heroStages), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Hero copy saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save hero copy: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveActionBoxesStages() {
+    const actionBoxStages = {};
+    this.HOMEPAGE_STAGES.forEach((s) => {
+      actionBoxStages[s.key] = {
+        box1: {
+          heading: document.getElementById(`wcBox1_${s.key}_heading`).value.trim(),
+          body: document.getElementById(`wcBox1_${s.key}_body`).value.trim(),
+          ctaText: document.getElementById(`wcBox1_${s.key}_ctaText`).value.trim(),
+          ctaHref: document.getElementById(`wcBox1_${s.key}_ctaHref`).value.trim(),
+          countdownTitle: document.getElementById(`wcBox1_${s.key}_countdownTitle`).value.trim(),
+          openMessage: document.getElementById(`wcBox1_${s.key}_openMessage`).value.trim(),
+        },
+        box3: {
+          heading: document.getElementById(`wcBox3_${s.key}_heading`).value.trim(),
+          body: document.getElementById(`wcBox3_${s.key}_body`).value.trim(),
+          countdownTitle: document.getElementById(`wcBox3_${s.key}_countdownTitle`).value.trim(),
+          openMessage: document.getElementById(`wcBox3_${s.key}_openMessage`).value.trim(),
+        },
+      };
+    });
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        {
+          key: 'home_action_boxes_stages',
+          value: JSON.stringify(actionBoxStages),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Action & preview box copy saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save action box copy: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveKeyDates() {
+    const keyDates = this.HOME_KEY_DATE_DEFAULTS.map((item) => ({
+      id: item.id,
+      desc: document.getElementById(`wcKeyDate_${item.id}`).value.trim(),
+    }));
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_key_dates', value: JSON.stringify(keyDates), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Key dates saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save key dates: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveFeaturedStages() {
+    const featuredStages = {};
+    this.HOMEPAGE_STAGES.forEach((s) => {
+      featuredStages[s.key] = {
+        heading: document.getElementById(`wcFeatured_${s.key}_heading`).value.trim(),
+        subtext: document.getElementById(`wcFeatured_${s.key}_subtext`).value.trim(),
+        ctaText: document.getElementById(`wcFeatured_${s.key}_ctaText`).value.trim(),
+        ctaHref: document.getElementById(`wcFeatured_${s.key}_ctaHref`).value.trim(),
+      };
+    });
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_featured_stages', value: JSON.stringify(featuredStages), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Featured showcase copy saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save featured showcase copy: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
 
   async renderPublicSiteSettings() {
     const siteWideContainer = document.getElementById('wcSiteWideContainer');

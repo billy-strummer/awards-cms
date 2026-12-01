@@ -31,6 +31,49 @@
     });
 
   /* ============================================================
+     CMS-Controlled 3-Stage Homepage (BTA-120+) — one shared request,
+     resolved early so every stage-aware section below (hero, key action
+     boxes, key dates, countdowns, featured showcase, and the region/
+     category links that point at "the thing to do right now") can read
+     the active stage and its live season dates. Defaults to
+     'stage_1_entries' on any failure, matching the server's own default.
+  ============================================================ */
+  let currentStage = 'stage_1_entries';
+  let currentSeasonDates = {};
+  const publicDataPromise = fetch('/api/entry-proxy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'get_public_data' }),
+  })
+    .then(function (r) {
+      return r.json();
+    })
+    .then(function (data) {
+      const stages = ['stage_1_entries', 'stage_2_voting', 'stage_3_winners'];
+      const hc = (data && data.homepage_content) || {};
+      currentStage = stages.indexOf(hc.active_stage) !== -1 ? hc.active_stage : 'stage_1_entries';
+      currentSeasonDates = {
+        entry_close_date: data && data.entry_close_date,
+        voting_open_date: data && data.voting_open_date,
+        voting_close_date: data && data.voting_close_date,
+        winners_announcement_date: data && data.winners_announcement_date,
+      };
+      return data || {};
+    })
+    .catch(function () {
+      return {};
+    });
+
+  // The 3 pages a visitor is sent to depending on which stage is live --
+  // used by the region picker chips and the category modal's links, which
+  // all point at "the thing to do right now" rather than one fixed page.
+  function primaryStageDestination() {
+    if (currentStage === 'stage_2_voting') return 'public-voting.html';
+    if (currentStage === 'stage_3_winners') return 'public-winners.html';
+    return 'submit-entry.html';
+  }
+
+  /* ============================================================
      0. CATEGORY GRID — render from BTA_HOME_DATA, optionally
         refreshed with CMS-managed custom sectors from the API.
   ============================================================ */
@@ -321,12 +364,11 @@
             encodeURIComponent(FLAG_MAP[loc]) +
             '" alt="" aria-hidden="true"></span>'
           : '';
-        // Stage 1 (Entry): nominees aren't published yet, so county/city
-        // selections link to the entry form rather than the nominee/voting
-        // pages. The public-voting.html?city=...&country=... URL structure
-        // is retained in home-stage2.js for Stage 2 (Voting), when each
-        // selection should link to its relevant nominees page instead.
-        const href = 'submit-entry.html?city=' + encodeURIComponent(loc) + '&country=' + encodeURIComponent(country);
+        // Links at "the thing to do right now" -- the entry form at
+        // Stage 1, the voting page at Stage 2, the winners page at Stage 3
+        // (BTA-120+, CMS-controlled; see primaryStageDestination() above).
+        const href =
+          primaryStageDestination() + '?city=' + encodeURIComponent(loc) + '&country=' + encodeURIComponent(country);
         return '<a href="' + href + '" class="sub-region-chip">' + flag + escapeHtml(loc) + '</a>';
       }
 
@@ -469,6 +511,15 @@
 
         SUB_REGIONS = liveAreas;
 
+        const activeCard = document.querySelector('.country-card.active');
+        if (activeCard) renderLocations(activeCard.getAttribute('data-country'));
+      });
+
+      // Re-render the open panel once the active stage is known too, so its
+      // chip hrefs (built from primaryStageDestination()) aren't stuck on
+      // the stage_1_entries default if a visitor opens a panel before this
+      // resolves. Harmless no-op if nothing is open yet.
+      publicDataPromise.then(function () {
         const activeCard = document.querySelector('.country-card.active');
         if (activeCard) renderLocations(activeCard.getAttribute('data-country'));
       });
@@ -819,7 +870,8 @@
           detailIcon.style.webkitMaskImage = 'url(' + iconUrl + ')';
         }
         if (detailCta)
-          detailCta.href = 'submit-entry.html?sector=' + sectorParam + '&category=' + encodeURIComponent(catName);
+          detailCta.href =
+            primaryStageDestination() + '?sector=' + sectorParam + '&category=' + encodeURIComponent(catName);
         if (detailExampleLink) {
           const examplePage = CATEGORY_EXAMPLE_PAGES[catName];
           if (examplePage) {
@@ -860,7 +912,7 @@
           .join('');
 
         const listCtaEl = document.getElementById('cat-modal-list-cta');
-        if (listCtaEl) listCtaEl.href = 'submit-entry.html?sector=' + currentSectorParam;
+        if (listCtaEl) listCtaEl.href = primaryStageDestination() + '?sector=' + currentSectorParam;
 
         showListView();
         modal.classList.add('open');
@@ -904,92 +956,158 @@
   }
 
   /* ============================================================
-     9. FEATURED NOMINEES — load from public voting API
+     9. FEATURED SHOWCASE — Nominees (Stage 1/2) or Winners (Stage 3,
+        BTA-120+), plus its stage-aware heading/subtext/CTA copy.
   ============================================================ */
   try {
-    (function initNominees() {
+    (function initFeaturedShowcase() {
       const section = document.getElementById('nominees');
       const grid = document.getElementById('nominees-grid');
       if (!section || !grid) return;
 
-      fetch('/api/voting-proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'load_entries' }),
-      })
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (data) {
-          const entries = (data.entries || []).slice(0, 6);
-          if (!entries.length) return;
+      function revealCards(selector) {
+        if ('IntersectionObserver' in window) {
+          const obs = new IntersectionObserver(
+            function (entries_io) {
+              entries_io.forEach(function (e) {
+                if (e.isIntersecting) {
+                  e.target.classList.add('visible');
+                  obs.unobserve(e.target);
+                }
+              });
+            },
+            { threshold: 0.05 }
+          );
+          grid.querySelectorAll(selector).forEach(function (el) {
+            obs.observe(el);
+          });
+        } else {
+          grid.querySelectorAll(selector).forEach(function (el) {
+            el.classList.add('visible');
+          });
+        }
+      }
 
-          section.style.display = '';
+      function renderNominees(entries) {
+        grid.innerHTML = entries
+          .map(function (entry) {
+            const org = entry.organisations || {};
+            const award = entry.awards || {};
+            const awardLabel = award.award_name || entry.award_category || '';
 
-          grid.innerHTML = entries
-            .map(function (entry) {
-              const org = entry.organisations || {};
-              const award = entry.awards || {};
-              const awardLabel = award.award_name || entry.award_category || '';
+            const logoHtml = org.logo_url
+              ? '<div class="nominee-logo-wrap"><img src="' +
+                escapeHtml(org.logo_url) +
+                '" alt="" loading="lazy"></div>'
+              : '<div class="nominee-logo-wrap" aria-hidden="true">' +
+                '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5">' +
+                '<rect x="2" y="7" width="20" height="14" rx="2"/>' +
+                '<path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>' +
+                '</svg>' +
+                '</div>';
 
-              const logoHtml = org.logo_url
-                ? '<div class="nominee-logo-wrap"><img src="' +
-                  escapeHtml(org.logo_url) +
-                  '" alt="" loading="lazy"></div>'
-                : '<div class="nominee-logo-wrap" aria-hidden="true">' +
-                  '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5">' +
-                  '<rect x="2" y="7" width="20" height="14" rx="2"/>' +
-                  '<path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>' +
-                  '</svg>' +
-                  '</div>';
+            const voteHref = 'vote.html?id=' + encodeURIComponent(entry.id);
 
-              const voteHref = 'vote.html?id=' + encodeURIComponent(entry.id);
-
-              return (
-                '<div class="nominee-card reveal">' +
-                logoHtml +
-                (awardLabel ? '<div class="nominee-category-badge">' + escapeHtml(awardLabel) + '</div>' : '') +
-                '<div class="nominee-company-name">' +
-                escapeHtml(org.company_name || 'Nominee') +
-                '</div>' +
-                (entry.entry_title
-                  ? '<div class="nominee-entry-title">' + escapeHtml(entry.entry_title) + '</div>'
-                  : '') +
-                '<a href="' +
-                voteHref +
-                '" class="nominee-vote-btn">Vote Now →</a>' +
-                '</div>'
-              );
-            })
-            .join('');
-
-          if ('IntersectionObserver' in window) {
-            const obs = new IntersectionObserver(
-              function (entries_io) {
-                entries_io.forEach(function (e) {
-                  if (e.isIntersecting) {
-                    e.target.classList.add('visible');
-                    obs.unobserve(e.target);
-                  }
-                });
-              },
-              { threshold: 0.05 }
+            return (
+              '<div class="nominee-card reveal">' +
+              logoHtml +
+              (awardLabel ? '<div class="nominee-category-badge">' + escapeHtml(awardLabel) + '</div>' : '') +
+              '<div class="nominee-company-name">' +
+              escapeHtml(org.company_name || 'Nominee') +
+              '</div>' +
+              (entry.entry_title
+                ? '<div class="nominee-entry-title">' + escapeHtml(entry.entry_title) + '</div>'
+                : '') +
+              '<a href="' +
+              voteHref +
+              '" class="nominee-vote-btn">Vote Now →</a>' +
+              '</div>'
             );
-            grid.querySelectorAll('.nominee-card.reveal').forEach(function (el) {
-              obs.observe(el);
-            });
-          } else {
-            grid.querySelectorAll('.nominee-card.reveal').forEach(function (el) {
-              el.classList.add('visible');
-            });
-          }
+          })
+          .join('');
+        revealCards('.nominee-card.reveal');
+      }
+
+      function renderWinners(winners) {
+        grid.innerHTML = winners
+          .map(function (w) {
+            const logoHtml = w.logo_url
+              ? '<div class="nominee-logo-wrap"><img src="' + escapeHtml(w.logo_url) + '" alt="" loading="lazy"></div>'
+              : '<div class="nominee-logo-wrap" aria-hidden="true">' +
+                '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5">' +
+                '<rect x="2" y="7" width="20" height="14" rx="2"/>' +
+                '<path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>' +
+                '</svg>' +
+                '</div>';
+            const placementBadge = w.placement === 1 ? '🏆 Winner' : w.placement ? 'Finalist' : '';
+
+            return (
+              '<div class="nominee-card reveal">' +
+              logoHtml +
+              (w.award_category
+                ? '<div class="nominee-category-badge">' + escapeHtml(w.award_category) + '</div>'
+                : '') +
+              '<div class="nominee-company-name">' +
+              escapeHtml(w.company_name || 'Winner') +
+              '</div>' +
+              (placementBadge ? '<div class="nominee-entry-title">' + escapeHtml(placementBadge) + '</div>' : '') +
+              '</div>'
+            );
+          })
+          .join('');
+        revealCards('.nominee-card.reveal');
+      }
+
+      publicDataPromise.then(function (resp) {
+        const featuredStages = (resp.homepage_content && resp.homepage_content.featured_stages) || {};
+        const copy = featuredStages[currentStage] || {};
+
+        if (copy.heading) {
+          const headingEl = document.getElementById('nominees-heading');
+          if (headingEl) headingEl.textContent = copy.heading;
+        }
+        if (copy.subtext) {
+          const subtextEl = document.getElementById('nominees-subtext');
+          if (subtextEl) subtextEl.textContent = copy.subtext;
+        }
+        if (copy.ctaText) {
+          const ctaTextEl = document.getElementById('nominees-cta-text');
+          if (ctaTextEl) ctaTextEl.textContent = copy.ctaText;
+        }
+        if (copy.ctaHref) {
+          const ctaBtnEl = document.getElementById('nominees-cta-btn');
+          if (ctaBtnEl) ctaBtnEl.href = copy.ctaHref;
+        }
+
+        const action = currentStage === 'stage_3_winners' ? 'load_winners' : 'load_entries';
+        fetch('/api/voting-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: action }),
         })
-        .catch(function (e) {
-          console.warn('[BTA] Nominees load failed:', e.message);
-        });
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (data) {
+            if (action === 'load_winners') {
+              const winners = (data.winners || []).slice(0, 6);
+              if (!winners.length) return;
+              section.style.display = '';
+              renderWinners(winners);
+            } else {
+              const entries = (data.entries || []).slice(0, 6);
+              if (!entries.length) return;
+              section.style.display = '';
+              renderNominees(entries);
+            }
+          })
+          .catch(function (e) {
+            console.warn('[BTA] Featured showcase load failed:', e.message);
+          });
+      });
     })();
   } catch (e) {
-    console.warn('[BTA] initNominees', e);
+    console.warn('[BTA] initFeaturedShowcase', e);
   }
 
   /* ============================================================
@@ -1026,66 +1144,188 @@
   }
 
   /* ============================================================
-     11. PUBLIC CMS DATA — sponsors visibility + homepage entry countdown
-     (one shared request; see api/entry-proxy.js's handleGetPublicData)
+     11. PUBLIC CMS DATA — sponsors visibility, stage-aware Hero/Key
+     Action box copy, live countdowns and Key Dates (BTA-120+; one
+     shared request -- see api/entry-proxy.js's handleGetPublicData and
+     publicDataPromise at the top of this file).
   ============================================================ */
+  function setText(id, text) {
+    if (!text) return;
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  function setHref(id, href) {
+    if (!href) return;
+    const el = document.getElementById(id);
+    if (el) el.href = href;
+  }
+  function fmtDate(d) {
+    const ms = new Date(d).getTime();
+    if (isNaN(ms)) return null;
+    return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  // Runs one countdown block, or hides it (block + title + closed-message)
+  // when there's nothing to count down to -- either because this stage has
+  // no countdown (Stage 3) or the active season hasn't set that date yet.
+  // Never shows a frozen/broken countdown instead of a real one.
+  function runCountdown(opts) {
+    const block = document.getElementById(opts.blockId);
+    const titleEl = document.getElementById(opts.titleId);
+    const openMsg = document.getElementById(opts.openMsgId);
+    const elDays = document.getElementById(opts.dayId);
+    const elHours = document.getElementById(opts.hourId);
+    const elMins = document.getElementById(opts.minId);
+    const elSecs = document.getElementById(opts.secId);
+    if (!block) return;
+
+    const targetMs = opts.targetDate ? new Date(opts.targetDate).getTime() : NaN;
+    if (!opts.targetDate || isNaN(targetMs)) {
+      block.style.display = 'none';
+      if (titleEl) titleEl.style.display = 'none';
+      if (openMsg) openMsg.style.display = 'none';
+      return;
+    }
+    if (!elDays || !elHours || !elMins || !elSecs) return;
+
+    function pad(n) {
+      return n < 10 ? '0' + n : String(n);
+    }
+    function tick() {
+      const diff = targetMs - Date.now();
+      if (diff <= 0) {
+        block.style.display = 'none';
+        if (openMsg) openMsg.style.display = 'block';
+        clearInterval(timer);
+        return;
+      }
+      const totalSecs = Math.floor(diff / 1000);
+      elDays.textContent = Math.floor(totalSecs / 86400);
+      elHours.textContent = pad(Math.floor((totalSecs % 86400) / 3600));
+      elMins.textContent = pad(Math.floor((totalSecs % 3600) / 60));
+      elSecs.textContent = pad(totalSecs % 60);
+    }
+    tick();
+    const timer = setInterval(tick, 1000);
+  }
+
   try {
     (function initPublicData() {
-      fetch('/api/entry-proxy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get_public_data' }),
-      })
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (data) {
-          const section = document.getElementById('sponsors');
-          if (section && data.sponsors_visible) {
-            section.style.display = '';
-          }
-          if (data.entry_open_date && typeof window.initBTAEntryCountdown === 'function') {
-            const targetMs = new Date(data.entry_open_date).getTime();
-            if (!isNaN(targetMs)) window.initBTAEntryCountdown(targetMs);
-          }
+      publicDataPromise.then(function (data) {
+        const section = document.getElementById('sponsors');
+        if (section && data.sponsors_visible) {
+          section.style.display = '';
+        }
 
-          // Key Dates list + Vote box (BTA-064): replace the hardcoded
-          // fallback text with the live default season's dates wherever the
-          // CMS actually has them set. Each pair is independent -- a date an
-          // admin hasn't filled in yet simply leaves that line's existing
-          // fallback text in place rather than showing a blank or broken value.
-          function fmtDate(d) {
-            const ms = new Date(d).getTime();
-            if (isNaN(ms)) return null;
-            return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-          }
-          function setText(id, text) {
-            if (!text) return;
-            const el = document.getElementById(id);
-            if (el) el.textContent = text;
-          }
+        const hc = data.homepage_content || {};
+        const hero = (hc.hero_stages && hc.hero_stages[currentStage]) || {};
+        const boxes = (hc.action_boxes_stages && hc.action_boxes_stages[currentStage]) || {};
+        const box1 = boxes.box1 || {};
+        const box3 = boxes.box3 || {};
 
-          if (data.entry_open_date && data.entry_close_date) {
-            const entryOpen = fmtDate(data.entry_open_date);
-            const entryClose = fmtDate(data.entry_close_date);
-            if (entryOpen && entryClose) setText('key-date-entries', entryOpen + ' – ' + entryClose);
-          }
-          if (data.nominees_announcement_date) {
-            setText('key-date-nominees', fmtDate(data.nominees_announcement_date));
-          }
-          if (data.voting_open_date && data.voting_close_date) {
-            const votingOpen = fmtDate(data.voting_open_date);
-            const votingClose = fmtDate(data.voting_close_date);
-            if (votingOpen && votingClose) {
-              setText('key-date-voting', votingOpen + ' – ' + votingClose);
-              setText('vote-box-dates', votingOpen + ' to ' + votingClose);
-            }
-          }
-          if (data.winners_announcement_date) {
-            setText('key-date-winners', fmtDate(data.winners_announcement_date));
-          }
-        })
-        .catch(function () {});
+        // Hero copy
+        setText('hero-headline', hero.headline);
+        setText('hero-emphasis', hero.emphasis);
+        setText('hero-subtext', hero.subheadline);
+        setText('hero-cta-text', hero.ctaText);
+        setHref('hero-cta-btn', hero.ctaHref);
+        setHref('video-end-screen-link', hero.ctaHref);
+
+        // Key Action box (Box 1) + Preview box (Box 3) copy
+        setText('box1-heading', box1.heading);
+        setText('box1-body', box1.body);
+        setText('box1-cta-text', box1.ctaText);
+        setHref('box1-cta', box1.ctaHref);
+        setText('box1-countdown-title', box1.countdownTitle);
+        setText('countdown-open-msg', box1.openMessage);
+        setText('box3-heading', box3.heading);
+        setText('box3-body', box3.body);
+        setText('box3-countdown-title', box3.countdownTitle);
+        setText('countdown-open-msg-open', box3.openMessage);
+
+        // Countdowns -- always driven by the active season's live dates,
+        // never a hardcoded date. Stage 3 has nothing left to count down
+        // to, so both are passed no target date and hide themselves.
+        if (currentStage === 'stage_1_entries') {
+          runCountdown({
+            blockId: 'countdown-block',
+            titleId: 'box1-countdown-title',
+            openMsgId: 'countdown-open-msg',
+            dayId: 'cd-days',
+            hourId: 'cd-hours',
+            minId: 'cd-mins',
+            secId: 'cd-secs',
+            targetDate: currentSeasonDates.entry_close_date,
+          });
+          runCountdown({
+            blockId: 'countdown-block-open',
+            titleId: 'box3-countdown-title',
+            openMsgId: 'countdown-open-msg-open',
+            dayId: 'cdo-days',
+            hourId: 'cdo-hours',
+            minId: 'cdo-mins',
+            secId: 'cdo-secs',
+            targetDate: currentSeasonDates.voting_open_date,
+          });
+        } else if (currentStage === 'stage_2_voting') {
+          runCountdown({
+            blockId: 'countdown-block',
+            titleId: 'box1-countdown-title',
+            openMsgId: 'countdown-open-msg',
+            dayId: 'cd-days',
+            hourId: 'cd-hours',
+            minId: 'cd-mins',
+            secId: 'cd-secs',
+            targetDate: currentSeasonDates.voting_close_date,
+          });
+          runCountdown({
+            blockId: 'countdown-block-open',
+            titleId: 'box3-countdown-title',
+            openMsgId: 'countdown-open-msg-open',
+            dayId: 'cdo-days',
+            hourId: 'cdo-hours',
+            minId: 'cdo-mins',
+            secId: 'cdo-secs',
+            targetDate: currentSeasonDates.winners_announcement_date,
+          });
+        } else {
+          runCountdown({
+            blockId: 'countdown-block',
+            titleId: 'box1-countdown-title',
+            openMsgId: 'countdown-open-msg',
+          });
+          runCountdown({
+            blockId: 'countdown-block-open',
+            titleId: 'box3-countdown-title',
+            openMsgId: 'countdown-open-msg-open',
+          });
+        }
+
+        // Key Dates list (BTA-064, extended BTA-120+): the date range comes
+        // live from the active season wherever it's set, otherwise keeps
+        // its existing hardcoded placeholder exactly as before; the label
+        // text (e.g. "Entries") is independently overridable from the CMS.
+        if (data.entry_open_date && data.entry_close_date) {
+          const entryOpen = fmtDate(data.entry_open_date);
+          const entryClose = fmtDate(data.entry_close_date);
+          if (entryOpen && entryClose) setText('key-date-entries-label', entryOpen + ' – ' + entryClose);
+        }
+        if (data.nominees_announcement_date) {
+          setText('key-date-nominees-label', fmtDate(data.nominees_announcement_date));
+        }
+        if (data.voting_open_date && data.voting_close_date) {
+          const votingOpen = fmtDate(data.voting_open_date);
+          const votingClose = fmtDate(data.voting_close_date);
+          if (votingOpen && votingClose) setText('key-date-voting-label', votingOpen + ' – ' + votingClose);
+        }
+        if (data.winners_announcement_date) {
+          setText('key-date-winners-label', fmtDate(data.winners_announcement_date));
+        }
+
+        (hc.key_dates || []).forEach(function (item) {
+          if (item && item.id && item.desc) setText('key-date-' + item.id + '-desc', item.desc);
+        });
+      });
     })();
   } catch (e) {
     console.warn('[BTA] initPublicData', e);

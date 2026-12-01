@@ -590,6 +590,11 @@ const WEBSITE_CONTENT_CMS_CONFIG_KEYS = new Set([
   'nav_labels',
   'page_seo',
   'form_content',
+  'active_homepage_stage',
+  'home_hero_stages',
+  'home_action_boxes_stages',
+  'home_key_dates',
+  'home_featured_stages',
 ]);
 
 /**

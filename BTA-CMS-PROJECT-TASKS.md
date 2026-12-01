@@ -4155,4 +4155,4 @@ Both cards' 3 stacked `Stage 1: Entries` / `Stage 2: Voting` / `Stage 3: Winners
 
 ### XXVIII.6 — Git/worktree state
 
-Branch `claude/website-content-accordion-ui` (off `main`, at PR 2b's merge commit `e7bc2b4`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.
+Branch `claude/website-content-accordion-ui` (off `main`, at PR 2b's merge commit `e7bc2b4`). All of the above committed and pushed to this branch; PR #389 opened against `main`, **held unmerged pending user review**.

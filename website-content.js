@@ -9,7 +9,12 @@
 
 const websiteContentModule = {
   async init() {
-    await Promise.all([this.renderPublicSiteSettings(), this.renderHomepageSettings()]);
+    await Promise.all([
+      this.renderPublicSiteSettings(),
+      this.renderHomepageSettings(),
+      this.renderAboutPageSettings(),
+      this.renderBecomeASponsorSettings(),
+    ]);
   },
 
   // the keys this module manages in cms_config, beyond sponsors_visible
@@ -180,7 +185,19 @@ const websiteContentModule = {
     'home_action_boxes_stages',
     'home_key_dates',
     'home_featured_stages',
+    'home_how_it_works',
+    'home_categories_copy',
+    'category_marketing_overrides',
+    'home_sponsors_bar',
+    'home_regions_copy',
+    'home_find_a_trade',
+    'home_testimonials',
+    'home_newsletter',
+    'home_faq',
   ],
+
+  ABOUT_PAGE_KEYS: ['about_page'],
+  BECOME_A_SPONSOR_KEYS: ['become_a_sponsor_hero'],
 
   // Safe fallbacks for every stage's Hero copy -- pre-populated with the
   // site's existing Stage 1/Stage 2 copy (identical headline/subheadline on
@@ -306,6 +323,180 @@ const websiteContentModule = {
     },
   },
 
+  // Evergreen homepage sections (not stage-specific). "How It Works" stays a
+  // fixed 4-slot list (not a free add/remove list) -- each step has a
+  // hand-crafted SVG icon baked into home.html's markup that a 5th/6th slot
+  // has no equivalent for, so only the existing 4 steps' text is editable.
+  HOW_IT_WORKS_DEFAULTS: {
+    heading: 'Road to Recognition',
+    subheading: 'How it Works',
+    steps: [
+      {
+        title: 'Entry',
+        description:
+          'Trade professionals can enter their business, or clients can nominate a local expert. Entry is free and takes 3 mins.',
+      },
+      {
+        title: 'Vetting',
+        description:
+          'We vet every entry against strict category requirements, shortlisting only the strongest candidates for the public vote.',
+      },
+      {
+        title: 'Public Voting',
+        description:
+          'The public votes for their local favourites. The nominee with the most votes wins their category via a first-past-the-post system.',
+      },
+      {
+        title: 'Champions Crowned',
+        description:
+          'Winners are invited to one of our champions receptions to celebrate their outstanding achievement.',
+      },
+    ],
+  },
+
+  CATEGORIES_COPY_DEFAULTS: { heading: 'Categories', intro: '' },
+  REGIONS_COPY_DEFAULTS: { heading: 'Find your County or City', intro: '' },
+  SPONSORS_BAR_DEFAULTS: {
+    label: 'Proudly Supported By',
+    ctaText: 'Become a Sponsor',
+    ctaHref: 'become-a-sponsor.html',
+  },
+  FIND_A_TRADE_DEFAULTS: {
+    heading: 'Find a Trade Professional',
+    subtext: 'Source the best tradespeople in your area with the British Trade Awards guide',
+    badgeText: 'Directory launching soon',
+    noResultsMessage:
+      'No results found yet. Check back when nominees are announced — our directory of Award-recommended tradespeople is coming soon.',
+  },
+  NEWSLETTER_DEFAULTS: {
+    heading: 'Be First to Know',
+    subtext: 'Stay ahead of the curve. Sign up for our latest news and events.',
+    successMessage: "You're on the list! We'll be in touch.",
+  },
+
+  // Testimonials has no per-item icon to preserve, so it's a true variable-
+  // count list in effect: up to 6 slots, an admin simply leaves a slot
+  // blank to drop it below the pre-filled default count of 3.
+  TESTIMONIALS_DEFAULTS: {
+    heading: 'Word on the Ground',
+    items: [
+      {
+        quote: 'British Trade Awards delivers the recognition top trade professionals deserve.',
+        name: 'Chris Stewart',
+        role: 'Bespoke Cabinet Maker',
+      },
+      {
+        quote: 'I use British Trade Awards to find the best local tradespeople.',
+        name: 'Barbara Mitford',
+        role: 'Homeowner',
+      },
+      {
+        quote: 'Entering was quick and simple. The recognition has already opened doors for our business.',
+        name: 'Richard Brewster',
+        role: 'Project Director',
+      },
+    ],
+  },
+  TESTIMONIAL_SLOT_COUNT: 6,
+
+  // New section (BTA-120+): homepage-only FAQ, pre-filled with 6 sensible
+  // defaults so the section looks complete from the moment it's enabled.
+  FAQ_DEFAULTS: {
+    heading: 'Frequently Asked Questions',
+    items: [
+      {
+        question: 'Who can enter the British Trade Awards?',
+        answer:
+          'Any trade professional or business operating in England, Scotland or Wales can enter, or be nominated by a client, free of charge.',
+      },
+      {
+        question: 'How much does it cost to enter?',
+        answer: 'Entry is completely free and takes around 3 minutes.',
+      },
+      {
+        question: 'How are winners chosen?',
+        answer:
+          'Entries are vetted against category requirements, then the shortlisted nominees are put to a public vote. The nominee with the most votes wins their category.',
+      },
+      {
+        question: 'When does voting open?',
+        answer: "Voting dates are announced on our Key Dates list once they're confirmed for the current season.",
+      },
+      {
+        question: 'Can I nominate someone else?',
+        answer:
+          "Yes — if you know an outstanding trade professional, you can nominate them on their behalf; we'll invite them to complete their entry.",
+      },
+      {
+        question: 'Will I be notified if I win?',
+        answer: 'Yes, all winners are contacted directly and invited to one of our champions receptions to celebrate.',
+      },
+    ],
+  },
+  FAQ_SLOT_COUNT: 6,
+
+  ABOUT_PAGE_DEFAULTS: {
+    eyebrow: 'About Us',
+    heading: 'About British Trade Awards',
+    paragraphs: [
+      'British Trade Awards is a competition to find the champions of construction and building services across England, Scotland and Wales – voted by the public.',
+      'From groundworks to finishing, and carpentry to plumbing, our mission is to showcase the trade professionals delivering exceptional expertise and service in their field – and in doing so, setting a new benchmark for the industry.',
+      "Launching in 2027 and spanning every county and major city across Britain, we give residential and commercial clients a trusted way to find outstanding local experts, from John o'Groats to Land's End. Every trade. Every corner of Britain.",
+    ],
+    cta1Text: 'Enter Now',
+    cta1Href: 'submit-entry.html',
+    cta2Text: 'FAQs',
+    cta2Href: 'faqs.html',
+  },
+  ABOUT_PAGE_PARAGRAPH_SLOT_COUNT: 5,
+
+  BECOME_A_SPONSOR_HERO_DEFAULTS: {
+    eyebrow: 'Sponsorship Opportunities — 2026',
+    heading: "Partner with Britain's Most Celebrated Trade Awards",
+    subtext:
+      "Put your brand in front of thousands of Britain's best trade professionals, business owners, and industry leaders across England, Scotland, and Wales.",
+  },
+
+  // BTA-120+: current marketing description for each of the 8 canonical
+  // sectors (home-data.js's own SECTOR_META, mirrored here only as admin-UI
+  // placeholder text -- same drift risk as every other mirrored-constant
+  // pair in this codebase; sector NAMES themselves are never duplicated,
+  // only read live from the existing global STANDARD_CATEGORIES/SECTORS).
+  SECTOR_MARKETING_DEFAULTS: {
+    'BUILDING & CONSTRUCTION': {
+      displayName: 'Building & Construction',
+      description: 'Extensions, Roofing, Maintenance, Groundworks, Loft Conversions, Drainage & more...',
+    },
+    'MECHANICAL, ELECTRICAL & PLUMBING': {
+      displayName: 'Mechanical, Engineering & Plumbing',
+      description: 'Electrics, Heating, Plumbing, Air-Conditioning & more…',
+    },
+    'CARPENTRY & JOINERY': {
+      displayName: 'Carpentry & Joinery',
+      description: 'Bespoke Woodworking: Cabinets, Staircases, Timber Windows & more…',
+    },
+    'FIT-OUT & FINISHING': {
+      displayName: 'Fit-Out & Finishing',
+      description: 'Bathrooms, Kitchens, Carpets & Flooring, Painting & Decorating, Plastering, Tiling & more…',
+    },
+    'OUTDOOR & LANDSCAPING': {
+      displayName: 'Outdoors & Landscaping',
+      description: 'Gardening, Driveways, Fencing, Decking, Tree Surgery & more',
+    },
+    'ENERGY, TECH & SUSTAINABILITY': {
+      displayName: 'Tech & Green Energy',
+      description: 'EV Chargers, Renewable Energy, Security Systems, Smart Homes & more',
+    },
+    'SPECIALIST TRADES': {
+      displayName: 'Specialist Trades',
+      description: 'Locksmiths, Pest Control, Scaffolding, Windows & Doors & more',
+    },
+    'INDUSTRY LEADERSHIP': {
+      displayName: 'Industry Leadership',
+      description: 'Recognising extraordinary individuals',
+    },
+  },
+
   async renderHomepageSettings() {
     const container = document.getElementById('wcHomepageContainer');
     if (!container) return;
@@ -349,6 +540,21 @@ const websiteContentModule = {
       keyDates.forEach((d) => {
         if (d && d.id) keyDatesById[d.id] = d;
       });
+
+      const howItWorks = parseObj(config.home_how_it_works);
+      const howItWorksSteps = Array.isArray(howItWorks.steps) ? howItWorks.steps : [];
+      const categoriesCopy = parseObj(config.home_categories_copy);
+      const marketingOverrides = parseObj(config.category_marketing_overrides);
+      const sectorOverrides = parseObj(marketingOverrides.sectors);
+      const categoryOverrides = parseObj(marketingOverrides.categories);
+      const sponsorsBar = parseObj(config.home_sponsors_bar);
+      const regionsCopy = parseObj(config.home_regions_copy);
+      const findATrade = parseObj(config.home_find_a_trade);
+      const testimonials = parseObj(config.home_testimonials);
+      const testimonialItems = Array.isArray(testimonials.items) ? testimonials.items : [];
+      const newsletter = parseObj(config.home_newsletter);
+      const faq = parseObj(config.home_faq);
+      const faqItems = Array.isArray(faq.items) ? faq.items : [];
 
       const esc = (v) => utils.escapeHtml(v || '');
 
@@ -526,6 +732,250 @@ const websiteContentModule = {
           <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveFeaturedStages">
             <i class="bi bi-save me-1"></i>Save Featured Showcase Copy
           </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-signpost-2 me-2"></i>How It Works</h5>
+          <p class="text-muted small mb-3">The "Road to Recognition" section's heading and its 4 steps. The step count is fixed (each has its own icon on the page) -- only the text is editable.</p>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="wcHowItWorks_heading" class="form-label small">Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcHowItWorks_heading" value="${esc(howItWorks.heading)}" placeholder="${utils.escapeHtml(this.HOW_IT_WORKS_DEFAULTS.heading)}">
+            </div>
+            <div class="col-md-6">
+              <label for="wcHowItWorks_subheading" class="form-label small">Subheading</label>
+              <input type="text" class="form-control form-control-sm" id="wcHowItWorks_subheading" value="${esc(howItWorks.subheading)}" placeholder="${utils.escapeHtml(this.HOW_IT_WORKS_DEFAULTS.subheading)}">
+            </div>
+          </div>
+          ${this.HOW_IT_WORKS_DEFAULTS.steps
+            .map((d, i) => {
+              const entry = howItWorksSteps[i] || {};
+              return `
+            <div class="row g-2 align-items-start mb-2">
+              <div class="col-md-2 pt-2"><span class="small text-muted">Step ${i + 1}</span></div>
+              <div class="col-md-4">
+                <input type="text" class="form-control form-control-sm" id="wcHowItWorks_step${i}_title" value="${esc(entry.title)}" placeholder="${utils.escapeHtml(d.title)}">
+              </div>
+              <div class="col-md-6">
+                <input type="text" class="form-control form-control-sm" id="wcHowItWorks_step${i}_description" value="${esc(entry.description)}" placeholder="${utils.escapeHtml(d.description)}">
+              </div>
+            </div>`;
+            })
+            .join('')}
+          <button type="button" class="btn btn-primary btn-sm mt-2" data-action="websiteContentModule.saveHowItWorks">
+            <i class="bi bi-save me-1"></i>Save How It Works
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-grid me-2"></i>Categories &amp; Sectors Marketing Copy</h5>
+          <p class="text-muted small mb-3">Section heading/intro, plus marketing copy overrides keyed by the existing canonical sector/category names -- names themselves are never edited here (they stay the single source of truth used everywhere else in the CMS).</p>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="wcCategoriesCopy_heading" class="form-label small">Section Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcCategoriesCopy_heading" value="${esc(categoriesCopy.heading)}" placeholder="${utils.escapeHtml(this.CATEGORIES_COPY_DEFAULTS.heading)}">
+            </div>
+            <div class="col-md-6">
+              <label for="wcCategoriesCopy_intro" class="form-label small">Section Intro (optional, hidden until set)</label>
+              <input type="text" class="form-control form-control-sm" id="wcCategoriesCopy_intro" value="${esc(categoriesCopy.intro)}" placeholder="No intro shown by default">
+            </div>
+          </div>
+          <div class="fw-semibold small mb-2">Sector overrides</div>
+          ${SECTORS.map((sectorKey) => {
+            const d = this.SECTOR_MARKETING_DEFAULTS[sectorKey] || { displayName: sectorKey, description: '' };
+            const entry = sectorOverrides[sectorKey] || {};
+            const slug = sectorKey.replace(/[^A-Za-z0-9]+/g, '_');
+            return `
+            <div class="row g-2 align-items-center mb-2">
+              <div class="col-md-3"><span class="small">${utils.escapeHtml(d.displayName)}</span></div>
+              <div class="col-md-4">
+                <input type="text" class="form-control form-control-sm" id="wcSector_${slug}_displayName" value="${esc(entry.displayName)}" placeholder="${utils.escapeHtml(d.displayName)}" aria-label="${utils.escapeHtml(d.displayName)} display name override">
+              </div>
+              <div class="col-md-5">
+                <input type="text" class="form-control form-control-sm" id="wcSector_${slug}_description" value="${esc(entry.description)}" placeholder="${utils.escapeHtml(d.description)}" aria-label="${utils.escapeHtml(d.displayName)} description override">
+              </div>
+            </div>`;
+          }).join('')}
+          <div class="fw-semibold small mb-2 mt-3">Category overrides (description only)</div>
+          ${SECTORS.map((sectorKey) => {
+            const d = this.SECTOR_MARKETING_DEFAULTS[sectorKey] || { displayName: sectorKey };
+            const cats = (typeof STANDARD_CATEGORIES !== 'undefined' && STANDARD_CATEGORIES[sectorKey]) || [];
+            if (!cats.length) return '';
+            return `
+            <details class="mb-2">
+              <summary class="small">${utils.escapeHtml(d.displayName)} (${cats.length})</summary>
+              <div class="ps-3 pt-2">
+                ${cats
+                  .map((catName) => {
+                    const entry = categoryOverrides[catName] || {};
+                    const slug = catName.replace(/[^A-Za-z0-9]+/g, '_');
+                    return `
+                  <div class="row g-2 align-items-center mb-2">
+                    <div class="col-md-4"><span class="small text-muted">${utils.escapeHtml(catName)}</span></div>
+                    <div class="col-md-8">
+                      <input type="text" class="form-control form-control-sm" id="wcCategory_${slug}_description" value="${esc(entry.description)}" placeholder="Uses the default description" aria-label="${utils.escapeHtml(catName)} description override">
+                    </div>
+                  </div>`;
+                  })
+                  .join('')}
+              </div>
+            </details>`;
+          }).join('')}
+          <button type="button" class="btn btn-primary btn-sm mt-2" data-action="websiteContentModule.saveCategoriesCopy">
+            <i class="bi bi-save me-1"></i>Save Categories &amp; Sectors Copy
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-award me-2"></i>Sponsors Bar</h5>
+          <p class="text-muted small mb-3">The "Proudly Supported By" strip. Visibility is controlled separately in Site-Wide's Sponsors toggle.</p>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label for="wcSponsorsBar_label" class="form-label small">Label</label>
+              <input type="text" class="form-control form-control-sm" id="wcSponsorsBar_label" value="${esc(sponsorsBar.label)}" placeholder="${utils.escapeHtml(this.SPONSORS_BAR_DEFAULTS.label)}">
+            </div>
+            <div class="col-md-4">
+              <label for="wcSponsorsBar_ctaText" class="form-label small">CTA Text</label>
+              <input type="text" class="form-control form-control-sm" id="wcSponsorsBar_ctaText" value="${esc(sponsorsBar.ctaText)}" placeholder="${utils.escapeHtml(this.SPONSORS_BAR_DEFAULTS.ctaText)}">
+            </div>
+            <div class="col-md-4">
+              <label for="wcSponsorsBar_ctaHref" class="form-label small">CTA Destination</label>
+              <input type="text" class="form-control form-control-sm" id="wcSponsorsBar_ctaHref" value="${esc(sponsorsBar.ctaHref)}" placeholder="${utils.escapeHtml(this.SPONSORS_BAR_DEFAULTS.ctaHref)}">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveSponsorsBar">
+            <i class="bi bi-save me-1"></i>Save Sponsors Bar
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-map me-2"></i>Regional Section Copy</h5>
+          <p class="text-muted small mb-3">The "Find your County or City" section. County/city lists themselves stay out of scope here -- managed in Settings -&gt; Seasons &amp; Areas.</p>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="wcRegionsCopy_heading" class="form-label small">Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcRegionsCopy_heading" value="${esc(regionsCopy.heading)}" placeholder="${utils.escapeHtml(this.REGIONS_COPY_DEFAULTS.heading)}">
+            </div>
+            <div class="col-md-6">
+              <label for="wcRegionsCopy_intro" class="form-label small">Intro (optional, hidden until set)</label>
+              <input type="text" class="form-control form-control-sm" id="wcRegionsCopy_intro" value="${esc(regionsCopy.intro)}" placeholder="No intro shown by default">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveRegionsCopy">
+            <i class="bi bi-save me-1"></i>Save Regional Section Copy
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-search me-2"></i>Find a Trade</h5>
+          <p class="text-muted small mb-3">The directory teaser section, ahead of the real directory launching.</p>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="wcFindATrade_heading" class="form-label small">Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcFindATrade_heading" value="${esc(findATrade.heading)}" placeholder="${utils.escapeHtml(this.FIND_A_TRADE_DEFAULTS.heading)}">
+            </div>
+            <div class="col-md-6">
+              <label for="wcFindATrade_subtext" class="form-label small">Subtext</label>
+              <input type="text" class="form-control form-control-sm" id="wcFindATrade_subtext" value="${esc(findATrade.subtext)}" placeholder="${utils.escapeHtml(this.FIND_A_TRADE_DEFAULTS.subtext)}">
+            </div>
+            <div class="col-md-8">
+              <label for="wcFindATrade_badgeText" class="form-label small">Badge Text</label>
+              <input type="text" class="form-control form-control-sm" id="wcFindATrade_badgeText" value="${esc(findATrade.badgeText)}" placeholder="${utils.escapeHtml(this.FIND_A_TRADE_DEFAULTS.badgeText)}">
+            </div>
+            <div class="col-md-4">
+              <div class="form-check form-switch mt-4">
+                <input class="form-check-input" type="checkbox" id="wcFindATrade_badgeVisible" ${findATrade.badgeVisible !== false ? 'checked' : ''}>
+                <label class="form-check-label small" for="wcFindATrade_badgeVisible">Badge visible (turn off once the directory launches)</label>
+              </div>
+            </div>
+            <div class="col-12">
+              <label for="wcFindATrade_noResultsMessage" class="form-label small">No-Results Message</label>
+              <input type="text" class="form-control form-control-sm" id="wcFindATrade_noResultsMessage" value="${esc(findATrade.noResultsMessage)}" placeholder="${utils.escapeHtml(this.FIND_A_TRADE_DEFAULTS.noResultsMessage)}">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveFindATrade">
+            <i class="bi bi-save me-1"></i>Save Find a Trade
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-chat-quote me-2"></i>Testimonials</h5>
+          <p class="text-muted small mb-3">Heading plus up to ${this.TESTIMONIAL_SLOT_COUNT} quotes. Leave a slot's fields blank to drop it below the pre-filled default of 3.</p>
+          <div class="mb-3">
+            <label for="wcTestimonials_heading" class="form-label small">Heading</label>
+            <input type="text" class="form-control form-control-sm" id="wcTestimonials_heading" value="${esc(testimonials.heading)}" placeholder="${utils.escapeHtml(this.TESTIMONIALS_DEFAULTS.heading)}">
+          </div>
+          ${Array.from({ length: this.TESTIMONIAL_SLOT_COUNT })
+            .map((_, i) => {
+              const d = this.TESTIMONIALS_DEFAULTS.items[i] || { quote: '', name: '', role: '' };
+              const entry = testimonialItems[i] || {};
+              return `
+            <div class="row g-2 align-items-start mb-2">
+              <div class="col-md-1 pt-2"><span class="small text-muted">${i + 1}</span></div>
+              <div class="col-md-6">
+                <input type="text" class="form-control form-control-sm" id="wcTestimonial_${i}_quote" value="${esc(entry.quote)}" placeholder="${utils.escapeHtml(d.quote || 'Quote')}">
+              </div>
+              <div class="col-md-3">
+                <input type="text" class="form-control form-control-sm" id="wcTestimonial_${i}_name" value="${esc(entry.name)}" placeholder="${utils.escapeHtml(d.name || 'Name')}">
+              </div>
+              <div class="col-md-2">
+                <input type="text" class="form-control form-control-sm" id="wcTestimonial_${i}_role" value="${esc(entry.role)}" placeholder="${utils.escapeHtml(d.role || 'Role')}">
+              </div>
+            </div>`;
+            })
+            .join('')}
+          <button type="button" class="btn btn-primary btn-sm mt-2" data-action="websiteContentModule.saveTestimonials">
+            <i class="bi bi-save me-1"></i>Save Testimonials
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-envelope me-2"></i>Newsletter</h5>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="wcNewsletter_heading" class="form-label small">Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcNewsletter_heading" value="${esc(newsletter.heading)}" placeholder="${utils.escapeHtml(this.NEWSLETTER_DEFAULTS.heading)}">
+            </div>
+            <div class="col-md-6">
+              <label for="wcNewsletter_subtext" class="form-label small">Subtext</label>
+              <input type="text" class="form-control form-control-sm" id="wcNewsletter_subtext" value="${esc(newsletter.subtext)}" placeholder="${utils.escapeHtml(this.NEWSLETTER_DEFAULTS.subtext)}">
+            </div>
+            <div class="col-12">
+              <label for="wcNewsletter_successMessage" class="form-label small">Success Message</label>
+              <input type="text" class="form-control form-control-sm" id="wcNewsletter_successMessage" value="${esc(newsletter.successMessage)}" placeholder="${utils.escapeHtml(this.NEWSLETTER_DEFAULTS.successMessage)}">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveNewsletter">
+            <i class="bi bi-save me-1"></i>Save Newsletter
+          </button>
+        </div>
+
+        <div class="content-card mt-3">
+          <h5 class="mb-1"><i class="bi bi-question-circle me-2"></i>Homepage FAQ</h5>
+          <p class="text-muted small mb-3">A repeatable Q&amp;A list, pre-filled with ${this.FAQ_SLOT_COUNT} sensible defaults. Leave a slot blank to drop it.</p>
+          <div class="mb-3">
+            <label for="wcFaq_heading" class="form-label small">Section Heading</label>
+            <input type="text" class="form-control form-control-sm" id="wcFaq_heading" value="${esc(faq.heading)}" placeholder="${utils.escapeHtml(this.FAQ_DEFAULTS.heading)}">
+          </div>
+          ${Array.from({ length: this.FAQ_SLOT_COUNT })
+            .map((_, i) => {
+              const d = this.FAQ_DEFAULTS.items[i] || { question: '', answer: '' };
+              const entry = faqItems[i] || {};
+              return `
+            <div class="row g-2 align-items-start mb-2">
+              <div class="col-md-1 pt-2"><span class="small text-muted">${i + 1}</span></div>
+              <div class="col-md-5">
+                <input type="text" class="form-control form-control-sm" id="wcFaq_${i}_question" value="${esc(entry.question)}" placeholder="${utils.escapeHtml(d.question || 'Question')}">
+              </div>
+              <div class="col-md-6">
+                <input type="text" class="form-control form-control-sm" id="wcFaq_${i}_answer" value="${esc(entry.answer)}" placeholder="${utils.escapeHtml(d.answer || 'Answer')}">
+              </div>
+            </div>`;
+            })
+            .join('')}
+          <button type="button" class="btn btn-primary btn-sm mt-2" data-action="websiteContentModule.saveFaq">
+            <i class="bi bi-save me-1"></i>Save Homepage FAQ
+          </button>
         </div>`;
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load homepage settings.</div>';
@@ -658,6 +1108,414 @@ const websiteContentModule = {
       utils.showToast('Featured showcase copy saved', 'success');
     } catch (e) {
       utils.showToast('Failed to save featured showcase copy: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveHowItWorks() {
+    const steps = {};
+    this.HOW_IT_WORKS_DEFAULTS.steps.forEach((_d, i) => {
+      const title = document.getElementById(`wcHowItWorks_step${i}_title`).value.trim();
+      const description = document.getElementById(`wcHowItWorks_step${i}_description`).value.trim();
+      if (title || description) steps[i] = { title, description };
+    });
+    const heading = document.getElementById('wcHowItWorks_heading').value.trim();
+    const subheading = document.getElementById('wcHowItWorks_subheading').value.trim();
+    const howItWorks = {
+      steps: Object.keys(steps).length ? this.HOW_IT_WORKS_DEFAULTS.steps.map((_d, i) => steps[i] || {}) : [],
+    };
+    if (heading) howItWorks.heading = heading;
+    if (subheading) howItWorks.subheading = subheading;
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_how_it_works', value: JSON.stringify(howItWorks), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('How It Works saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save How It Works: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveCategoriesCopy() {
+    const heading = document.getElementById('wcCategoriesCopy_heading').value.trim();
+    const intro = document.getElementById('wcCategoriesCopy_intro').value.trim();
+    const categoriesCopy = {};
+    if (heading) categoriesCopy.heading = heading;
+    if (intro) categoriesCopy.intro = intro;
+
+    const sectors = {};
+    SECTORS.forEach((sectorKey) => {
+      const slug = sectorKey.replace(/[^A-Za-z0-9]+/g, '_');
+      const displayNameEl = document.getElementById(`wcSector_${slug}_displayName`);
+      const descriptionEl = document.getElementById(`wcSector_${slug}_description`);
+      if (!displayNameEl || !descriptionEl) return;
+      const displayName = displayNameEl.value.trim();
+      const description = descriptionEl.value.trim();
+      if (displayName || description) {
+        sectors[sectorKey] = {};
+        if (displayName) sectors[sectorKey].displayName = displayName;
+        if (description) sectors[sectorKey].description = description;
+      }
+    });
+
+    const categories = {};
+    SECTORS.forEach((sectorKey) => {
+      const cats = (typeof STANDARD_CATEGORIES !== 'undefined' && STANDARD_CATEGORIES[sectorKey]) || [];
+      cats.forEach((catName) => {
+        const slug = catName.replace(/[^A-Za-z0-9]+/g, '_');
+        const el = document.getElementById(`wcCategory_${slug}_description`);
+        if (!el) return;
+        const description = el.value.trim();
+        if (description) categories[catName] = { description };
+      });
+    });
+
+    try {
+      utils.showLoading();
+      const now = new Date().toISOString();
+      await apiClient.upsert(
+        'cms_config',
+        [
+          { key: 'home_categories_copy', value: JSON.stringify(categoriesCopy), updated_at: now },
+          {
+            key: 'category_marketing_overrides',
+            value: JSON.stringify({ sectors, categories }),
+            updated_at: now,
+          },
+        ],
+        { onConflict: 'key' }
+      );
+      utils.showToast('Categories & Sectors copy saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save categories copy: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveSponsorsBar() {
+    const sponsorsBar = {
+      label: document.getElementById('wcSponsorsBar_label').value.trim(),
+      ctaText: document.getElementById('wcSponsorsBar_ctaText').value.trim(),
+      ctaHref: document.getElementById('wcSponsorsBar_ctaHref').value.trim(),
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_sponsors_bar', value: JSON.stringify(sponsorsBar), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Sponsors Bar saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save Sponsors Bar: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveRegionsCopy() {
+    const heading = document.getElementById('wcRegionsCopy_heading').value.trim();
+    const intro = document.getElementById('wcRegionsCopy_intro').value.trim();
+    const regionsCopy = {};
+    if (heading) regionsCopy.heading = heading;
+    if (intro) regionsCopy.intro = intro;
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_regions_copy', value: JSON.stringify(regionsCopy), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Regional section copy saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save regional section copy: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveFindATrade() {
+    const findATrade = {
+      heading: document.getElementById('wcFindATrade_heading').value.trim(),
+      subtext: document.getElementById('wcFindATrade_subtext').value.trim(),
+      badgeText: document.getElementById('wcFindATrade_badgeText').value.trim(),
+      badgeVisible: document.getElementById('wcFindATrade_badgeVisible').checked,
+      noResultsMessage: document.getElementById('wcFindATrade_noResultsMessage').value.trim(),
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_find_a_trade', value: JSON.stringify(findATrade), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Find a Trade saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save Find a Trade: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveTestimonials() {
+    const heading = document.getElementById('wcTestimonials_heading').value.trim();
+    const items = [];
+    for (let i = 0; i < this.TESTIMONIAL_SLOT_COUNT; i++) {
+      const quote = document.getElementById(`wcTestimonial_${i}_quote`).value.trim();
+      const name = document.getElementById(`wcTestimonial_${i}_name`).value.trim();
+      const role = document.getElementById(`wcTestimonial_${i}_role`).value.trim();
+      if (quote || name || role) items.push({ quote, name, role });
+    }
+    const testimonials = {};
+    if (heading) testimonials.heading = heading;
+    testimonials.items = items;
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_testimonials', value: JSON.stringify(testimonials), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Testimonials saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save testimonials: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveNewsletter() {
+    const newsletter = {
+      heading: document.getElementById('wcNewsletter_heading').value.trim(),
+      subtext: document.getElementById('wcNewsletter_subtext').value.trim(),
+      successMessage: document.getElementById('wcNewsletter_successMessage').value.trim(),
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_newsletter', value: JSON.stringify(newsletter), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Newsletter saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save newsletter: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async saveFaq() {
+    const heading = document.getElementById('wcFaq_heading').value.trim();
+    const items = [];
+    for (let i = 0; i < this.FAQ_SLOT_COUNT; i++) {
+      const question = document.getElementById(`wcFaq_${i}_question`).value.trim();
+      const answer = document.getElementById(`wcFaq_${i}_answer`).value.trim();
+      if (question || answer) items.push({ question, answer });
+    }
+    const faq = {};
+    if (heading) faq.heading = heading;
+    faq.items = items;
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'home_faq', value: JSON.stringify(faq), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Homepage FAQ saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save Homepage FAQ: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async renderAboutPageSettings() {
+    const container = document.getElementById('wcAboutPageContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm"></div></div>';
+    try {
+      const { data } = await apiClient.select('cms_config', {
+        select: 'key, value',
+        filters: { key: { in: this.ABOUT_PAGE_KEYS } },
+      });
+      const row = (data || []).find((r) => r.key === 'about_page');
+      let aboutPage = {};
+      if (row && row.value) {
+        try {
+          const parsed = JSON.parse(row.value);
+          if (parsed && typeof parsed === 'object') aboutPage = parsed;
+        } catch (_e) {
+          aboutPage = {};
+        }
+      }
+      const paragraphs = Array.isArray(aboutPage.paragraphs) ? aboutPage.paragraphs : [];
+      const d = this.ABOUT_PAGE_DEFAULTS;
+      const esc = (v) => utils.escapeHtml(v || '');
+
+      container.innerHTML = `
+        <div class="content-card">
+          <h5 class="mb-1"><i class="bi bi-file-text me-2"></i>About Page (about.html)</h5>
+          <p class="text-muted small mb-3">Leave a field blank to fall back to the page's existing default text.</p>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="wcAbout_eyebrow" class="form-label small">Eyebrow</label>
+              <input type="text" class="form-control form-control-sm" id="wcAbout_eyebrow" value="${esc(aboutPage.eyebrow)}" placeholder="${utils.escapeHtml(d.eyebrow)}">
+            </div>
+            <div class="col-md-6">
+              <label for="wcAbout_heading" class="form-label small">Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcAbout_heading" value="${esc(aboutPage.heading)}" placeholder="${utils.escapeHtml(d.heading)}">
+            </div>
+          </div>
+          <div class="fw-semibold small mb-2">Body Paragraphs</div>
+          ${Array.from({ length: this.ABOUT_PAGE_PARAGRAPH_SLOT_COUNT })
+            .map((_, i) => {
+              const placeholder = d.paragraphs[i] || 'Additional paragraph (optional)';
+              return `
+            <div class="mb-2">
+              <label for="wcAbout_para${i}" class="form-label small">Paragraph ${i + 1}</label>
+              <textarea class="form-control form-control-sm" id="wcAbout_para${i}" rows="2" placeholder="${utils.escapeHtml(placeholder)}">${esc(paragraphs[i])}</textarea>
+            </div>`;
+            })
+            .join('')}
+          <div class="row g-3 mt-2">
+            <div class="col-md-3">
+              <label for="wcAbout_cta1Text" class="form-label small">CTA 1 Text</label>
+              <input type="text" class="form-control form-control-sm" id="wcAbout_cta1Text" value="${esc(aboutPage.cta1Text)}" placeholder="${utils.escapeHtml(d.cta1Text)}">
+            </div>
+            <div class="col-md-3">
+              <label for="wcAbout_cta1Href" class="form-label small">CTA 1 Destination</label>
+              <input type="text" class="form-control form-control-sm" id="wcAbout_cta1Href" value="${esc(aboutPage.cta1Href)}" placeholder="${utils.escapeHtml(d.cta1Href)}">
+            </div>
+            <div class="col-md-3">
+              <label for="wcAbout_cta2Text" class="form-label small">CTA 2 Text</label>
+              <input type="text" class="form-control form-control-sm" id="wcAbout_cta2Text" value="${esc(aboutPage.cta2Text)}" placeholder="${utils.escapeHtml(d.cta2Text)}">
+            </div>
+            <div class="col-md-3">
+              <label for="wcAbout_cta2Href" class="form-label small">CTA 2 Destination</label>
+              <input type="text" class="form-control form-control-sm" id="wcAbout_cta2Href" value="${esc(aboutPage.cta2Href)}" placeholder="${utils.escapeHtml(d.cta2Href)}">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveAboutPage">
+            <i class="bi bi-save me-1"></i>Save About Page
+          </button>
+        </div>`;
+    } catch (e) {
+      container.innerHTML = '<div class="alert alert-warning py-2">Could not load About Page settings.</div>';
+    }
+  },
+
+  async saveAboutPage() {
+    const paragraphs = [];
+    for (let i = 0; i < this.ABOUT_PAGE_PARAGRAPH_SLOT_COUNT; i++) {
+      paragraphs.push(document.getElementById(`wcAbout_para${i}`).value.trim());
+    }
+    const aboutPage = {
+      eyebrow: document.getElementById('wcAbout_eyebrow').value.trim(),
+      heading: document.getElementById('wcAbout_heading').value.trim(),
+      paragraphs,
+      cta1Text: document.getElementById('wcAbout_cta1Text').value.trim(),
+      cta1Href: document.getElementById('wcAbout_cta1Href').value.trim(),
+      cta2Text: document.getElementById('wcAbout_cta2Text').value.trim(),
+      cta2Href: document.getElementById('wcAbout_cta2Href').value.trim(),
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'about_page', value: JSON.stringify(aboutPage), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('About Page saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save About Page: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async renderBecomeASponsorSettings() {
+    const container = document.getElementById('wcBecomeASponsorContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm"></div></div>';
+    try {
+      const { data } = await apiClient.select('cms_config', {
+        select: 'key, value',
+        filters: { key: { in: this.BECOME_A_SPONSOR_KEYS } },
+      });
+      const row = (data || []).find((r) => r.key === 'become_a_sponsor_hero');
+      let hero = {};
+      if (row && row.value) {
+        try {
+          const parsed = JSON.parse(row.value);
+          if (parsed && typeof parsed === 'object') hero = parsed;
+        } catch (_e) {
+          hero = {};
+        }
+      }
+      const d = this.BECOME_A_SPONSOR_HERO_DEFAULTS;
+      const esc = (v) => utils.escapeHtml(v || '');
+
+      container.innerHTML = `
+        <div class="content-card">
+          <h5 class="mb-1"><i class="bi bi-megaphone me-2"></i>Become a Sponsor -- Hero (become-a-sponsor.html)</h5>
+          <p class="text-muted small mb-3">Leave a field blank to fall back to the page's existing default text. The sponsorship package catalogue below the hero is already admin-driven elsewhere, out of scope here.</p>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label for="wcSponsorHero_eyebrow" class="form-label small">Eyebrow</label>
+              <input type="text" class="form-control form-control-sm" id="wcSponsorHero_eyebrow" value="${esc(hero.eyebrow)}" placeholder="${utils.escapeHtml(d.eyebrow)}">
+            </div>
+            <div class="col-md-4">
+              <label for="wcSponsorHero_heading" class="form-label small">Heading</label>
+              <input type="text" class="form-control form-control-sm" id="wcSponsorHero_heading" value="${esc(hero.heading)}" placeholder="${utils.escapeHtml(d.heading)}">
+            </div>
+            <div class="col-md-4">
+              <label for="wcSponsorHero_subtext" class="form-label small">Subtext</label>
+              <input type="text" class="form-control form-control-sm" id="wcSponsorHero_subtext" value="${esc(hero.subtext)}" placeholder="${utils.escapeHtml(d.subtext)}">
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm mt-3" data-action="websiteContentModule.saveBecomeASponsorHero">
+            <i class="bi bi-save me-1"></i>Save Become a Sponsor Hero
+          </button>
+        </div>`;
+    } catch (e) {
+      container.innerHTML = '<div class="alert alert-warning py-2">Could not load Become a Sponsor settings.</div>';
+    }
+  },
+
+  async saveBecomeASponsorHero() {
+    const hero = {
+      eyebrow: document.getElementById('wcSponsorHero_eyebrow').value.trim(),
+      heading: document.getElementById('wcSponsorHero_heading').value.trim(),
+      subtext: document.getElementById('wcSponsorHero_subtext').value.trim(),
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'become_a_sponsor_hero', value: JSON.stringify(hero), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Become a Sponsor hero saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save Become a Sponsor hero: ' + e.message, 'error');
     } finally {
       utils.hideLoading();
     }

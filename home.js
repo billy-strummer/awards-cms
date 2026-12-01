@@ -152,6 +152,33 @@
 
       renderGrid(sectorCats, sectorMeta);
 
+      // Latest known base (pre-marketing-overlay) cat/meta maps -- updated
+      // by the custom-sectors merge below, read by the marketing-overrides
+      // overlay further down so either promise, resolving in either order,
+      // always re-renders from the most current base state (same pattern
+      // as the region picker's live-area re-render further down this file).
+      let latestCats = sectorCats;
+      let latestMeta = sectorMeta;
+
+      function applyMarketingOverrides(metaMap, overrides) {
+        if (!overrides || !overrides.sectors) return metaMap;
+        const out = {};
+        Object.keys(metaMap).forEach(function (key) {
+          out[key] = Object.assign({}, metaMap[key]);
+          const o = overrides.sectors[key];
+          if (o) {
+            if (o.displayName) out[key].displayName = o.displayName;
+            if (o.description) out[key].description = o.description;
+          }
+        });
+        return out;
+      }
+
+      let latestMarketingOverrides = null;
+      function rerenderWithOverrides() {
+        renderGrid(latestCats, applyMarketingOverrides(latestMeta, latestMarketingOverrides));
+      }
+
       homepageDataPromise.then(function (res) {
         const cms = res || {};
         const hasCustomSectors = cms.sectors && cms.sectors.length > 0;
@@ -197,7 +224,31 @@
           });
         }
 
-        renderGrid(mergedCats, mergedMeta);
+        latestCats = mergedCats;
+        latestMeta = mergedMeta;
+        rerenderWithOverrides();
+      });
+
+      // Marketing-copy overlay (BTA-120+): never touches sector/category
+      // NAMES (the canonical identifiers used everywhere else in the CMS
+      // stay exactly as they are) -- only overlays displayName/description
+      // text, keyed by those same existing names.
+      publicDataPromise.then(function (data) {
+        const hc = data.homepage_content || {};
+        latestMarketingOverrides = hc.category_marketing_overrides || null;
+        if (latestMarketingOverrides) rerenderWithOverrides();
+
+        if (hc.categories_copy && hc.categories_copy.intro) {
+          const introEl = document.getElementById('categories-intro');
+          if (introEl) {
+            introEl.textContent = hc.categories_copy.intro;
+            introEl.style.display = '';
+          }
+        }
+        if (hc.categories_copy && hc.categories_copy.heading) {
+          const headingEl = document.getElementById('categories-heading');
+          if (headingEl) headingEl.textContent = hc.categories_copy.heading;
+        }
       });
     })();
   } catch (e) {
@@ -853,6 +904,15 @@
       if (!modal) return;
 
       let currentSectorParam = '';
+      // BTA-120+: admin-editable description overrides, keyed by the same
+      // canonical category name CATEGORY_DESCRIPTIONS already uses -- never
+      // grants a detail view to a category that didn't already have one.
+      let categoryDescriptionOverrides = {};
+      publicDataPromise.then(function (data) {
+        const hc = data.homepage_content || {};
+        const overrides = hc.category_marketing_overrides || {};
+        categoryDescriptionOverrides = overrides.categories || {};
+      });
 
       function showListView() {
         if (listView) listView.style.display = '';
@@ -860,7 +920,9 @@
       }
 
       function showDetailView(catName, sectorParam) {
-        const desc = CATEGORY_DESCRIPTIONS[catName];
+        const desc =
+          (categoryDescriptionOverrides[catName] && categoryDescriptionOverrides[catName].description) ||
+          CATEGORY_DESCRIPTIONS[catName];
         if (!desc) return;
         if (detailName) detailName.textContent = catName;
         if (detailDesc) detailDesc.textContent = desc;
@@ -1324,6 +1386,100 @@
 
         (hc.key_dates || []).forEach(function (item) {
           if (item && item.id && item.desc) setText('key-date-' + item.id + '-desc', item.desc);
+        });
+
+        // How It Works
+        const howItWorks = hc.how_it_works || {};
+        setText('how-heading', howItWorks.heading);
+        setText('how-subheading', howItWorks.subheading);
+        (howItWorks.steps || []).forEach(function (step, i) {
+          if (!step) return;
+          setText('how-step' + i + '-title', step.title);
+          setText('how-step' + i + '-description', step.description);
+        });
+
+        // Sponsors Bar
+        const sponsorsBar = hc.sponsors_bar || {};
+        setText('sponsors-label', sponsorsBar.label);
+        setText('sponsors-bar-cta-text', sponsorsBar.ctaText);
+        setHref('sponsors-bar-cta', sponsorsBar.ctaHref);
+
+        // Regional section intro (heading two-tone styling is kept by
+        // default and only flattened to plain text if actually overridden)
+        const regionsCopy = hc.regions_copy || {};
+        setText('regions-heading', regionsCopy.heading);
+        if (regionsCopy.intro) {
+          const regionsIntroEl = document.getElementById('regions-intro');
+          if (regionsIntroEl) {
+            regionsIntroEl.textContent = regionsCopy.intro;
+            regionsIntroEl.style.display = '';
+          }
+        }
+
+        // Find a Trade
+        const findATrade = hc.find_a_trade || {};
+        setText('find-heading', findATrade.heading);
+        setText('find-a-trade-subtext', findATrade.subtext);
+        setText('find-a-trade-badge', findATrade.badgeText);
+        if (findATrade.badgeVisible === false) {
+          const badgeEl = document.getElementById('find-a-trade-badge');
+          if (badgeEl) badgeEl.style.display = 'none';
+        }
+        setText('find-results-text', findATrade.noResultsMessage);
+
+        // Testimonials -- a true variable-count list: the whole grid is
+        // replaced only when the CMS actually has at least one item,
+        // otherwise the 3 hardcoded default cards are left exactly as-is.
+        const testimonials = hc.testimonials || {};
+        setText('testimonials-heading', testimonials.heading);
+        const testimonialItems = (testimonials.items || []).filter(function (t) {
+          return t && (t.quote || t.name || t.role);
+        });
+        if (testimonialItems.length) {
+          const grid = document.getElementById('testimonials-grid');
+          if (grid) {
+            grid.innerHTML = testimonialItems
+              .map(function (t, i) {
+                return (
+                  '<div class="testimonial-card reveal' +
+                  (i > 0 ? ' reveal-delay-' + Math.min(i, 2) : '') +
+                  '">' +
+                  '<p class="testimonial-quote">"' +
+                  escapeHtml(t.quote || '') +
+                  '"</p>' +
+                  '<div class="testimonial-author">' +
+                  '<div class="testimonial-name">' +
+                  escapeHtml(t.name || '') +
+                  '</div>' +
+                  '<div class="testimonial-role">' +
+                  escapeHtml(t.role || '') +
+                  '</div>' +
+                  '</div>' +
+                  '</div>'
+                );
+              })
+              .join('');
+            grid.querySelectorAll('.reveal').forEach(function (el) {
+              el.classList.add('visible');
+            });
+          }
+        }
+
+        // Newsletter
+        const newsletter = hc.newsletter || {};
+        setText('newsletter-heading', newsletter.heading);
+        setText('newsletter-subtext', newsletter.subtext);
+        setText('newsletter-success', newsletter.successMessage);
+
+        // Homepage FAQ -- 6 fixed slots; a blank slot (no override AND no
+        // hardcoded default for that index) hides itself rather than
+        // showing an empty question/answer pair.
+        const faq = hc.faq || {};
+        setText('faq-heading', faq.heading);
+        (faq.items || []).forEach(function (item, i) {
+          if (!item) return;
+          setText('faq-' + i + '-question', item.question);
+          setText('faq-' + i + '-answer', item.answer);
         });
       });
     })();

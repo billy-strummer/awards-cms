@@ -4075,3 +4075,45 @@ Five new keys, all added to `WEBSITE_CONTENT_CMS_CONFIG_KEYS` in `api/data-proxy
 ### XXVI.7 — Git/worktree state
 
 Branch `claude/homepage-stage-switcher` (off `main`, at PR 1's merge commit `8cf7cd7`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**. PR 2b (the remaining, originally-scoped Homepage/About/Become a Sponsor evergreen sections: How It Works, Categories overlay, Sponsors Bar copy, Regional intro, Find a Trade copy, Testimonials, Newsletter, homepage FAQ, About Page, Become a Sponsor hero) is separate, future work off a fresh branch from `main` once this merges.
+
+---
+
+## XXVII. Website Content Module — PR 2b: Homepage evergreen sections + About Page + Become a Sponsor hero (2026-12-01)
+
+Follow-up to Section XXVI (PR 2a, the 3-stage switcher). Completes the originally-scoped PR 2 work: every remaining homepage section, plus the About Page and Become a Sponsor hero, become editable from the Website Content module.
+
+### XXVII.1 — New `cms_config` keys (11 total)
+
+All added to `WEBSITE_CONTENT_CMS_CONFIG_KEYS` in `api/data-proxy.js` (marketing-editable) and to `get_public_data`'s response in `api/entry-proxy.js`:
+
+- Nested under the existing `homepage_content` object (PR 2a's namespace): `home_how_it_works`, `home_categories_copy`, `category_marketing_overrides`, `home_sponsors_bar`, `home_regions_copy`, `home_find_a_trade`, `home_testimonials`, `home_newsletter`, `home_faq`.
+- New top-level fields (not homepage-specific): `about_page`, `become_a_sponsor_hero` — surfaced via `public-site-settings.js` (the shared script already loaded by `about.html`/`become-a-sponsor.html` for footer/SEO), extended with two new no-op-elsewhere apply functions (`applyAboutPage`, `applyBecomeASponsorHero`) rather than a new endpoint.
+
+### XXVII.2 — Admin UI: 8 new Homepage cards + 2 new sub-tabs
+
+`website-content.js`'s Homepage sub-tab gained 8 more cards after PR 2a's 5 (How It Works, Categories & Sectors Marketing Copy, Sponsors Bar, Regional Section Copy, Find a Trade, Testimonials, Newsletter, Homepage FAQ), plus two brand-new top-level sub-tabs in `12-website-content.html`: **About Page** and **Become a Sponsor**.
+
+Key design decisions, made and explicitly documented here for review rather than asked about mid-build:
+
+- **How It Works stays a fixed 4-slot list, not free add/remove** — each step has a hand-crafted SVG icon baked into `home.html` with no equivalent for a 5th/6th slot, so only the existing 4 steps' text is editable.
+- **Testimonials and Homepage FAQ are true variable-count lists in effect** (no per-item icon to preserve) — up to 6 slots each, pre-filled with 3 (testimonials) or 6 (FAQ) sensible defaults; a blank slot is simply dropped on save. `home.js` replaces the entire rendered grid only when the CMS has at least one real item, otherwise the hardcoded default cards are left completely untouched.
+- **Categories & Sectors Marketing Copy never lets staff retype sector/category names** — the canonical list is read live from the existing global `SECTORS`/`STANDARD_CATEGORIES` constants (`config.js`, already the canonical source used throughout the admin app), never duplicated. Only `displayName`/`description` overrides are editable, keyed by those same existing names. The 62 categories are grouped by sector in collapsible native `<details>` elements to keep the card usable; sector-level placeholders show the real current marketing copy (mirrored once from `home-data.js`'s `SECTOR_META`, with the same acknowledged drift risk as every other mirrored-constant pair in this codebase — flagged, not solved, since a real fix would mean refactoring `home-data.js` itself, out of scope here).
+- **Find a Trade's badge gets a visibility toggle** (not just text) per the user's explicit ask, so staff can turn it off the day the real directory launches without needing a code change.
+- **Homepage FAQ is v1, homepage-only**, exactly as decided earlier in this project — the standalone `faqs.html` page is untouched and stays as the more complete resource; this new section is additive, inserted after Newsletter and before the footer, styled with native `<details>`/`<summary>` (zero new JS needed for expand/collapse).
+- **About Page's 3rd paragraph is never blanked by a partial override** — if an admin's saved `paragraphs` array has fewer than 3 entries, the untouched indices keep their original hardcoded default text rather than going empty (same safe-fallback contract as every other field in this module). Paragraph slots 4/5 are new, empty, hidden-until-filled additions for genuinely longer stories.
+- **Become a Sponsor scope is exactly as originally planned**: hero eyebrow/heading/subtext only — the sponsorship package catalogue below it is already admin-driven elsewhere and explicitly out of scope here.
+- **Two-tone gold headings** (Categories, Regions, Find a Trade, Testimonials, Newsletter, FAQ, About Page's `<span class="gold">`, Become a Sponsor's `<em>`) keep their styled default markup untouched when nothing is configured, and only flatten to plain text if an admin actually saves an override — consistent with the same trade-off already established in PR 2a for the Hero/Featured headings.
+
+### XXVII.3 — `home.js`: category/sector marketing overlay architecture
+
+The existing `initCategoryGrid()` IIFE already merges custom sectors/categories from `homepageDataPromise` (Roadmap 2.1) into the rendered grid. Adding the marketing-copy overlay from the *separate* `publicDataPromise` (entry-proxy) risked a race: whichever promise resolved first would render without knowing about the other's contribution. Solved with the same pattern already used by the region picker's live-area re-render: `latestCats`/`latestMeta` are lifted to shared, mutable outer-scope state, and *both* promise handlers call a single `rerenderWithOverrides()` that always reads the current combined state — so regardless of resolution order, the final render reflects both the custom-sector merge and the marketing-copy overlay. The category modal's `showDetailView()` gets the equivalent treatment for its own `CATEGORY_DESCRIPTIONS` lookup, with a guard that an override can never grant a detail view to a category that didn't already have one (it only replaces the text shown, never the navigation behaviour).
+
+### XXVII.4 — Verification
+
+- `npm run lint`: clean (0 errors) across all touched files.
+- `npm test`: **94/94 suites, 7,395/7,395 tests pass** (full suite; +52 net new since PR 2a merged).
+- `npm run build`: succeeds from a clean `dist/` (`rm -rf dist && npm run build`); confirmed the new ids/sub-tabs are present in `dist/home.html`, `dist/about.html`, `dist/become-a-sponsor.html` and `dist/index.html`.
+
+### XXVII.5 — Git/worktree state
+
+Branch `claude/website-content-homepage-subpages` (off `main`, at PR 2a's merge commit `8de9604`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**. This completes the originally-scoped PR 2 (Homepage/About/Become a Sponsor editable sections) — no further PR is currently queued for this initiative.

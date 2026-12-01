@@ -595,6 +595,17 @@ const WEBSITE_CONTENT_CMS_CONFIG_KEYS = new Set([
   'home_action_boxes_stages',
   'home_key_dates',
   'home_featured_stages',
+  'home_how_it_works',
+  'home_categories_copy',
+  'category_marketing_overrides',
+  'home_sponsors_bar',
+  'home_regions_copy',
+  'home_find_a_trade',
+  'home_testimonials',
+  'home_newsletter',
+  'home_faq',
+  'about_page',
+  'become_a_sponsor_hero',
 ]);
 
 /**

@@ -226,6 +226,54 @@
     }
   }
 
+  function setText(id, text) {
+    if (!text) return;
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  function setHref(id, href) {
+    if (!href) return;
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('href', href);
+  }
+
+  // BTA-120+ Website Content module: about.html's eyebrow/heading/body
+  // paragraphs/2 CTAs. A no-op on every other page (the ids simply don't
+  // exist there). Extra paragraph slots (4/5) stay hidden unless an admin
+  // has actually filled them in -- never shown empty.
+  function applyAboutPage(aboutPage) {
+    if (!aboutPage) return;
+    setText('about-eyebrow', aboutPage.eyebrow);
+    setText('about-heading', aboutPage.heading);
+    const paragraphs = Array.isArray(aboutPage.paragraphs) ? aboutPage.paragraphs : [];
+    for (let i = 0; i < 5; i++) {
+      const el = document.getElementById('about-para-' + (i + 1));
+      if (!el) continue;
+      const text = paragraphs[i];
+      if (text) {
+        el.textContent = text;
+        el.style.display = '';
+      } else if (i >= 3) {
+        // Slots 4/5 don't exist in the page's own default copy -- stay
+        // hidden rather than showing an empty paragraph.
+        el.style.display = 'none';
+      }
+    }
+    setText('about-cta1-text', aboutPage.cta1Text);
+    setHref('about-cta1', aboutPage.cta1Href);
+    setText('about-cta2-text', aboutPage.cta2Text);
+    setHref('about-cta2', aboutPage.cta2Href);
+  }
+
+  // BTA-120+ Website Content module: become-a-sponsor.html's hero
+  // eyebrow/heading/subtext. A no-op on every other page.
+  function applyBecomeASponsorHero(hero) {
+    if (!hero) return;
+    setText('sponsor-hero-eyebrow', hero.eyebrow);
+    setText('sponsor-hero-heading', hero.heading);
+    setText('sponsor-hero-subtext', hero.subtext);
+  }
+
   // Keeps "&copy; 2026 British Trade Awards" current without needing a
   // CMS field for it -- the year itself is never a business decision.
   function applyCopyrightYear() {
@@ -282,6 +330,16 @@
         applyPageSeo(settings.page_seo);
       } catch (e) {
         console.warn('[BTA] public-site-settings: page SEO', e);
+      }
+      try {
+        applyAboutPage(data && data.about_page);
+      } catch (e) {
+        console.warn('[BTA] public-site-settings: about page', e);
+      }
+      try {
+        applyBecomeASponsorHero(data && data.become_a_sponsor_hero);
+      } catch (e) {
+        console.warn('[BTA] public-site-settings: become-a-sponsor hero', e);
       }
     })
     .catch(function (e) {

@@ -1363,6 +1363,62 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     await websiteContentModule.saveTermsAndConditions();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to save Terms & Conditions'), 'error');
   });
+
+  test('every section has a real "current text" default that renders differently from a bare clause number (regression: fields used to be unreadable/unwritable placeholders only)', () => {
+    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS;
+    expect(d.sections).toHaveLength(10);
+    d.sections.forEach((def) => {
+      expect(def.heading.length).toBeGreaterThan(5);
+      expect(def.body.length).toBeGreaterThan(20);
+    });
+    // Sections 1, 6 and 8 (index 0, 5, 7) have nested lists/sub-headings on
+    // the live page -- confirms their defaults were expanded to the full
+    // verbatim clause text, not the earlier lossy one-line summary.
+    expect(d.sections[0].body).toContain('"Organiser" means the entity responsible');
+    expect(d.sections[0].body).toContain('"Publication Channels" means');
+    expect(d.sections[5].body).toContain('6.9.1 The British Trade Awards website');
+    expect(d.sections[5].body).toContain('6.9.3 Consumers remain solely responsible');
+    expect(d.sections[7].body).toContain('8.3.1 The lawful bases for processing');
+    expect(d.sections[7].body).toContain('8.7.3 Individuals also have the right to lodge a complaint');
+  });
+
+  test("loadSectionDefaultText() loads the real current heading/body into just that section's fields", () => {
+    websiteContentModule.loadSectionDefaultText('1');
+
+    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS.sections[1];
+    expect(document.getElementById('wcTerms_s1_heading').value).toBe(d.heading);
+    expect(document.getElementById('wcTerms_s1_body').value).toBe(d.body);
+    expect(document.getElementById('wcTerms_s1_heading').value).toBe('2. Eligibility');
+  });
+
+  test('loadSectionDefaultText() leaves every other section untouched', () => {
+    document.getElementById('wcTerms_s3_heading').value = 'Admin was already editing this one';
+
+    websiteContentModule.loadSectionDefaultText('1');
+
+    expect(document.getElementById('wcTerms_s0_heading').value).toBe('');
+    expect(document.getElementById('wcTerms_s3_heading').value).toBe('Admin was already editing this one');
+  });
+
+  test('loadSectionDefaultText() does not save anything by itself', () => {
+    websiteContentModule.loadSectionDefaultText('0');
+    expect(apiClient.upsert).not.toHaveBeenCalled();
+  });
+
+  test('loadSectionDefaultText() is a no-op for an out-of-range index', () => {
+    expect(() => websiteContentModule.loadSectionDefaultText('99')).not.toThrow();
+  });
+
+  test('a section loaded via loadSectionDefaultText(), then saved unchanged, round-trips the exact current text', async () => {
+    websiteContentModule.loadSectionDefaultText('5');
+    await websiteContentModule.saveTermsAndConditions();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS.sections[5];
+    expect(saved.sections[5]).toEqual({ heading: d.heading, body: d.body });
+    // Every other section is still blank -- untouched on the live page.
+    expect(saved.sections[0]).toEqual({ heading: '', body: '' });
+  });
 });
 
 describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-121+)', () => {

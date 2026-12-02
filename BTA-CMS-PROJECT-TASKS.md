@@ -4291,4 +4291,4 @@ Read `src/partials/12-website-content.html` and `website-content.js` end to end 
 
 ### XXXII.4 — Git/worktree state
 
-Branch `claude/website-content-frontend-url-indicator` (off `main`, at PR #391's merge commit `9d14457`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.
+Branch `claude/website-content-frontend-url-indicator` (off `main`, at PR #391's merge commit `9d14457`). All of the above committed and pushed to this branch; PR #393 opened against `main`, **held unmerged pending user review**.

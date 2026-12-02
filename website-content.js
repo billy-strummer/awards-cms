@@ -573,7 +573,18 @@ const websiteContentModule = {
           '1.1 These Terms and Conditions (the "Terms") govern participation in the British Trade Awards (the "Awards"). By submitting an entry, being nominated or voted for, or by taking part in any public voting or awards-related activity, you (the "Entrant", "Nominee", "Winner" or "Voter") agree to be bound by these Terms.\n\n' +
           '1.2 The Awards are organised to recognise excellence in the construction, building and trade services sectors across England, Scotland and Wales.\n\n' +
           '1.3 Any FAQs, guidance, information or other materials published on the British Trade Awards website are provided for general information only. If there is any conflict or inconsistency between those materials and these Terms, these Terms will prevail.\n\n' +
-          '1.4 Definitions of "Organiser", "Entrant", "Nominator", "Voter", "Nominee", "Winner", "Finalist", "Top 3", "Marks", "Contact Details" and "Publication Channels" used throughout these Terms are set out in full on the live page.',
+          '1.4 In these Terms:\n\n' +
+          '"Organiser" means the entity responsible for administering the British Trade Awards.\n\n' +
+          '"Entrant" means any individual, sole trader or business that submits an entry.\n\n' +
+          '"Nominator" means any individual who submits a nomination of a tradesperson, sole trader or business to the Awards, including but not limited to homeowners, landlords, commercial clients and main contractors.\n\n' +
+          '"Voter" means any individual who participates in public voting.\n\n' +
+          '"Nominee" means any tradesperson, sole trader or business that has been vetted and shortlisted by the Organiser, whether resulting from a direct entry, a third-party nomination or direct selection by the Organiser.\n\n' +
+          '"Winner" means a Nominee who receives the highest number of valid votes in their category or is selected as a winner under these Terms.\n\n' +
+          '"Finalist" means a Nominee who has been officially shortlisted for a final placement in their category following the public vote or judging process.\n\n' +
+          '"Top 3" means a Nominee who has officially secured a first, second, or third place ranking within their respective category.\n\n' +
+          '"Marks" means all official British Trade Awards branding, including the Nominee Shield, Winner Shield, Finalist Shield and Top 3 Shield.\n\n' +
+          '"Contact Details" means any business contact information provided by an Entrant in connection with the Awards, including business telephone number, business email address, business website URL, trading address, and social media handles where applicable.\n\n' +
+          '"Publication Channels" means the official British Trade Awards website, social media accounts, email newsletters, printed materials, press releases, and any other marketing or promotional media used by the Organiser in relation to the Awards.',
       },
       {
         heading: '2. Eligibility',
@@ -618,15 +629,20 @@ const websiteContentModule = {
       {
         heading: '6. Intellectual Property, Branding and Publication',
         body:
-          '6.1 By entering, the Entrant grants the Organiser a non-exclusive, royalty-free, perpetual and worldwide licence to use their business name, logo, trading style and submission materials for promotional purposes related to the Awards.\n\n' +
-          '6.2 Use of official British Trade Awards branding (the "Marks") is permitted exclusively under a formal brand licence granted by the Organiser.\n\n' +
-          '6.3 Public Announcements and Claiming Titles: Nominees may publicly announce their nominated status without a brand licence; Winners, Finalists and Top 3 placements require a valid brand licence before publicly claiming or promoting their title in any capacity.\n\n' +
-          "6.4 Unauthorized promotion of an award status or unauthorized use of the Marks constitutes a material breach of these Terms and may result in revocation of the Entrant's award status.\n\n" +
-          '6.5 Photography and Filming: by attending any awards ceremony or event, Entrants, Nominees and Winners consent to being photographed, filmed or recorded for promotional purposes.\n\n' +
-          '6.6 The Organiser may revoke any Award, Title or Branding Licence with immediate effect for a breach of these Terms, insolvency, or significant adverse media or legal judgments.\n\n' +
-          '6.7 Nominee or Winner status must not be represented as an endorsement, certification, guarantee, accreditation or assurance by the Organiser.\n\n' +
-          '6.8 Consumers and other third parties must make their own independent enquiries before engaging any Entrant, Nominee or Winner.\n\n' +
-          '6.9 British Trade Awards Guide and Website Listings: the website and any "British Trade Awards Guide" listings are for general information only; the Organiser is not a party to any contract between consumers and tradespeople, and consumers remain solely responsible for their own checks before instructing any tradesperson.',
+          '6.1 By entering, the Entrant grants the Organiser a non-exclusive, royalty-free, perpetual and worldwide licence to use their business name, logo, trading style and submission materials for promotional purposes related to the Awards and associated marketing activities.\n\n' +
+          '6.2 Use of official British Trade Awards branding, including the Nominee Shield, Winner Shield, Finalist Shield, and Top 3 Shield (the "Marks"), is permitted exclusively under a formal brand licence granted by the Organiser. Nominees and Winners must hold a valid licence to use any Marks across any medium (including but not limited to websites, vehicles and marketing materials) and must comply strictly with the relevant licence terms and brand guidelines.\n\n' +
+          "6.3 Public Announcements and Claiming Titles: The rights regarding public text-based announcements and claims of award status differ depending on the Entrant's standing:\n\n" +
+          '6.3.1 Nominees: Nominees are permitted to publicly announce their nominated status (for example, in text-based social media posts or press releases) without requiring a brand licence. However, any use of the visual Marks remains subject to Clause 6.2.\n\n' +
+          '6.3.2 Winners, Finalists, and Top 3: To protect the integrity of the Awards, any Nominee achieving Winner, Finalist, or Top 3 status is strictly prohibited from publicly claiming their title, announcing their success, or promoting their placement in any capacity (including text-only announcements on social media, websites, or press releases) unless they hold a valid brand licence issued by the Organiser. Purchasing the official brand licence is a mandatory requirement for Entrants to publicly promote their success.\n\n' +
+          "6.4 Breach of Branding and Announcement Terms: Unauthorized promotion of an award status or unauthorized use of the Marks constitutes a material breach of these Terms. The Organiser reserves the right to immediately revoke the Entrant's award status, publicly retract the Title, and pursue further legal action.\n\n" +
+          '6.5 Photography and Filming: By attending any awards ceremony or event organised by the British Trade Awards, Entrants, Nominees and Winners consent to being photographed, filmed or recorded. The Organiser may use such footage and imagery for promotional, marketing, broadcast and archival purposes across any media without further consent or payment.\n\n' +
+          '6.6 The Organiser may revoke any Award, Title or Branding Licence with immediate effect if the Entrant is found to have breached these Terms, ceases trading or enters insolvency, or becomes subject to significant adverse media or legal judgments that could damage the reputation of the Awards.\n\n' +
+          '6.7 Nominee or Winner status must not be represented as an endorsement, certification, guarantee, accreditation or assurance by the Organiser as to the quality, safety, legality, suitability or financial standing of any Entrant, Nominee or Winner.\n\n' +
+          '6.8 Consumers and other third parties must make their own independent enquiries, checks and assessments before engaging any Entrant, Nominee or Winner. The Organiser accepts no responsibility or liability for any decision by a consumer or third party to select, instruct, purchase from, contract with or otherwise rely upon the status of any Entrant, Nominee or Winner in connection with the Awards.\n\n' +
+          '6.9 British Trade Awards Guide and Website Listings\n\n' +
+          '6.9.1 The British Trade Awards website, including any search tools, maps, filters or "British Trade Awards Guide" listings, is provided for general information only. It is intended to help members of the public identify tradespeople who have participated in the Awards, but it does not constitute professional advice or a recommendation to select any particular tradesperson.\n\n' +
+          '6.9.2 The Organiser is not a party to any contract between consumers and tradespeople identified through the website or guide and has no control over, and accepts no responsibility or liability for, any quotations, advice, workmanship, services or outcomes arising from such engagements. All contracts for work are entered into directly between the consumer and the tradesperson.\n\n' +
+          '6.9.3 Consumers remain solely responsible for carrying out their own checks (including identity, qualifications, insurance, references and suitability) before instructing any tradesperson, and for complying with their own legal obligations. Use of the guide or any website listing does not replace independent enquiries or due diligence.',
       },
       {
         heading: '7. Limitation of Liability',
@@ -637,13 +653,33 @@ const websiteContentModule = {
       {
         heading: '8. Data Protection and Privacy',
         body:
-          "8.1 Personal data collected during entry, nomination, vetting, events and voting will be processed by the Organiser as Data Controller in accordance with the Organiser's Privacy Policy and current UK data protection legislation, including UK GDPR and the Data Protection Act 2018.\n\n" +
-          '8.2 The Organiser will process personal data for administering the Awards, operating and verifying the public voting process, communicating with participants, and publishing information about Nominees and Winners.\n\n' +
-          "8.3 Lawful Basis for Processing: performance of a contract, and the Organiser's legitimate interests in administering, promoting and publicising the Awards and maintaining the integrity of the voting process.\n\n" +
-          '8.4 Publication of Nominee and Winner Details: the Organiser will normally publish only business-related Contact Details; Entrants may request correction or non-publication of particular personal Contact Details.\n\n' +
-          '8.5 Data Sharing and International Transfers: personal data may be shared with third-party service providers strictly for the purposes described in these Terms, subject to appropriate safeguards.\n\n' +
-          '8.6 Retention of Personal Data and Published Information: personal data is retained only as long as necessary; Nominee/Winner listings may remain published for the award year plus an archival period.\n\n' +
-          '8.7 Data Subject Rights: individuals have the rights of access, rectification, erasure, restriction, portability and objection under UK data protection legislation, and may complain to the ICO.',
+          "8.1 Personal data collected during entry, nomination, vetting, events and voting will be processed by the Organiser as Data Controller in accordance with the Organiser's Privacy Policy and current UK data protection legislation, including the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018.\n\n" +
+          '8.2 The Organiser will process personal data for the following purposes:\n\n' +
+          'administering the Awards, including receipt and review of entries, nominations, vetting, shortlisting, judging and awarding Titles;\n\n' +
+          'operating and verifying the public voting process, including fraud prevention and security checks;\n\n' +
+          'communicating with Entrants, Nominees, Winners and Voters about the Awards;\n\n' +
+          'publishing information about Nominees and Winners on the Publication Channels as described in clause 8.4; and\n\n' +
+          "other purposes described in the Organiser's Privacy Policy.\n\n" +
+          '8.3 Lawful Basis for Processing\n\n' +
+          '8.3.1 The lawful bases for processing personal data in connection with the Awards are:\n\n' +
+          'performance of a contract, including administering entries, nominations, voting, vetting and awarding Titles; and\n\n' +
+          "the Organiser's legitimate interests in administering, promoting and publicising the Awards, recognising excellence in the trade industry, maintaining the integrity of the voting process and communicating with Entrants, Nominees and Winners.\n\n" +
+          "8.3.2 Publication of Nominee and Winner details on the Publication Channels as described in clause 8.4 is carried out under the Organiser's legitimate interests. The Organiser has considered the potential impact on Entrants, Nominees and Winners and has concluded that the benefits of publication for the Awards, the trades sector and consumers are not overridden by the interests or fundamental rights and freedoms of the individuals concerned.\n\n" +
+          '8.3.3 Where consent is relied upon for any specific processing (for example, optional marketing communications from sponsors), this will be requested separately and may be withdrawn at any time without affecting participation in the Awards.\n\n' +
+          '8.4 Publication of Nominee and Winner Details\n\n' +
+          '8.4.1 The Organiser will normally publish only business-related Contact Details. Where Contact Details relate to a sole trader or individual (for example, a personal mobile number or personal email address used for business), the Entrant acknowledges that these may be published as part of their business contact information unless they request an alternative contact detail.\n\n' +
+          '8.4.2 Entrants may at any time request correction of Contact Details, or ask the Organiser not to publish particular personal Contact Details (such as a personal mobile number). The Organiser will work with the Entrant to identify suitable alternative business contact information where reasonably possible.\n\n' +
+          '8.5 Data Sharing and International Transfers\n\n' +
+          '8.5.1 Personal data may be shared with third-party service providers engaged by the Organiser (such as website hosts, email service providers, voting platforms and event venues) strictly for the purposes described in these Terms and in the Privacy Policy, and subject to appropriate contractual safeguards.\n\n' +
+          '8.5.2 Where personal data is transferred outside the UK, the Organiser will ensure that appropriate safeguards are in place in accordance with UK data protection law.\n\n' +
+          '8.6 Retention of Personal Data and Published Information\n\n' +
+          "8.6.1 Personal data will be retained only for as long as is necessary for the purposes for which it was collected, in accordance with the Organiser's retention policies.\n\n" +
+          '8.6.2 Nominee and Winner listings, including published Contact Details, may remain on the Publication Channels for as long as the Organiser reasonably considers necessary to preserve an accurate record of the Awards and promote the trade industry, usually for the award year plus an archival period of up to a number of years specified in the Privacy Policy.\n\n' +
+          '8.6.3 Even where certain Contact Details are removed at the request of an individual, the Organiser may retain a minimal record of the Award outcome (for example, business name, category and year) for historical, accounting or audit purposes.\n\n' +
+          '8.7 Data Subject Rights\n\n' +
+          '8.7.1 Individuals whose personal data is processed in connection with the Awards have the rights set out in UK data protection legislation, including the rights of access, rectification, erasure (where applicable), restriction, portability and the right to object to processing based on legitimate interests.\n\n' +
+          "8.7.2 Requests to exercise these rights should be submitted using the contact details provided in the Organiser's Privacy Policy. The Organiser will respond to such requests within the timeframes required by law.\n\n" +
+          "8.7.3 Individuals also have the right to lodge a complaint with the Information Commissioner's Office (ICO) or any other competent supervisory authority if they consider that their data protection rights have been infringed.",
       },
       {
         heading: '9. Amendments to These Terms',
@@ -2052,7 +2088,7 @@ const websiteContentModule = {
       const customized = !!row;
 
       const bodyHtml = `
-        <p class="text-muted small mb-3">Leave the Page Title/Last Updated fields blank to keep their existing default text. Leave a section's Heading/Body blank to keep that section's existing default clauses -- including any lists or sub-headings, which a plain-text Body override cannot reproduce.</p>
+        <p class="text-muted small mb-3">Each section starts blank, which keeps its exact current clauses live on the page -- including any lists or sub-headings a plain-text override can't reproduce. To edit a section's wording, click "Load Current Text to Edit" to bring its exact current text into the fields below, make your changes, then save. Only the sections you've loaded and changed will be affected on the live page; every other section keeps its current formatting untouched.</p>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label for="wcTerms_pageTitle" class="form-label small">Page Title</label>
@@ -2069,10 +2105,15 @@ const websiteContentModule = {
             const def = d.sections[i];
             return `
         <div class="mb-3 pb-3 border-bottom">
-          <label for="wcTerms_s${i}_heading" class="form-label small fw-semibold">Section ${i + 1} Heading</label>
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <label for="wcTerms_s${i}_heading" class="form-label small fw-semibold mb-0">Section ${i + 1} Heading</label>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadSectionDefaultText" data-id="${i}">
+              <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
+            </button>
+          </div>
           <input type="text" class="form-control form-control-sm mb-2" id="wcTerms_s${i}_heading" value="${esc(entry.heading)}" placeholder="${utils.escapeHtml(def.heading)}">
           <label for="wcTerms_s${i}_body" class="form-label small">Section ${i + 1} Body</label>
-          <textarea class="form-control form-control-sm" id="wcTerms_s${i}_body" rows="3" placeholder="${utils.escapeHtml(def.body)}">${esc(entry.body)}</textarea>
+          <textarea class="form-control form-control-sm" id="wcTerms_s${i}_body" rows="6" placeholder="${utils.escapeHtml(def.body)}">${esc(entry.body)}</textarea>
         </div>`;
           })
           .join('')}
@@ -2091,6 +2132,27 @@ const websiteContentModule = {
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load Terms & Conditions settings.</div>';
     }
+  },
+
+  /**
+   * Copies one section's real current heading/body text into its own
+   * editable fields, as a starting point for editing it in place --
+   * every other section's fields are left exactly as they were. This is
+   * the only way to see/edit the section's actual current wording: the
+   * fields otherwise start blank (showing the current text only as a
+   * placeholder, which is never selectable) so that saving without
+   * touching a section leaves its real, richly-formatted clauses on the
+   * live page untouched. Doesn't save anything by itself.
+   * @param {string} indexStr
+   */
+  loadSectionDefaultText(indexStr) {
+    const i = Number(indexStr);
+    const def = this.TERMS_AND_CONDITIONS_DEFAULTS.sections[i];
+    if (!def) return;
+    const headingEl = document.getElementById(`wcTerms_s${i}_heading`);
+    const bodyEl = document.getElementById(`wcTerms_s${i}_body`);
+    if (headingEl) headingEl.value = def.heading;
+    if (bodyEl) bodyEl.value = def.body;
   },
 
   async saveTermsAndConditions() {

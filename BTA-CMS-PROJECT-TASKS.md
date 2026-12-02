@@ -4196,4 +4196,35 @@ Since neither page has a `<footer>` (so `public-site-settings.js` is a dead end 
 
 ### XXIX.6 — Git/worktree state
 
-Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR #390 opened against `main`, **held unmerged pending user review**.
+Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR #390 opened against `main`, held unmerged pending user review. **Update: PR #390 reviewed and merged to `main` (merge commit `b75c76a`)** — see the Status Log for confirmation.
+
+## XXX. Fix: Terms & Conditions sections couldn't actually be edited in the CMS (2026-12-02)
+
+User reported that the Terms & Conditions sub-tab (shipped in Section XXIX / PR #390) wasn't letting them edit the current text. Investigated end-to-end per the user's own 3-point checklist before changing anything.
+
+### XXX.1 — Investigation findings
+
+- **Admin UI (root cause):** no `disabled`/`readonly` attributes anywhere, and the accordion toggle mechanism works correctly (verified against passing tests) — this wasn't a broken-control or hidden-content bug. The actual problem: every section's Heading/Body field started **completely blank**, showing the section's current clause text only as a `placeholder` attribute — which browsers never let you select, click into, or edit; it simply vanishes the instant you type. There was no way to bring the real current text into a field to tweak it, only to retype an entire legal clause from scratch. That's "not letting me edit the current text," exactly.
+- **Compounding the problem:** for 3 of the 10 sections (1, 6, 8 — the ones with nested bullet lists/sub-headings on the live page), the placeholder text itself wasn't even the complete clause — Section XXIX's own implementation had deliberately summarized them into one shortened paragraph each (documented and flagged as a known simplification at the time) to avoid fabricating a flattened version of the real legal text. Fixing the primary bug required fixing this too: a "load the current text" feature is only safe once the text it loads is actually complete.
+- **Backend & Permissions:** confirmed clean, not the cause. `terms_and_conditions` is correctly present in `WEBSITE_CONTENT_CMS_CONFIG_KEYS` (`api/data-proxy.js`) and in `get_public_data` (`api/entry-proxy.js`). The `marketing` role has table-level write access to `cms_config` (`ROLE_PERMISSIONS.marketing.write`), and both `checkPermission()` and `getCmsConfigKeyViolation()` pass for this key given a normal upsert request. The `cms_config` schema (`key TEXT PRIMARY KEY, value TEXT NOT NULL`) poses no first-save initialization problem: `apiClient.upsert(..., { onConflict: 'key' })` handles both the insert (no row yet) and update (row exists) cases identically, and `value` is never blank (`JSON.stringify` of the saved object always produces a real string).
+- **Public page & policy guardrails:** confirmed clean. `terms-and-conditions.js` only ever reads `cms_config` via the public endpoint and never blocks a save; `CLAUDE.md`'s legal-page exclusion note (added in Section XXIX) already correctly scopes the freeze to visual/structural changes only, with content edits through this CMS path explicitly carved out.
+- **Noted, not fixed (out of scope for this report):** `app.js` re-calls `websiteContentModule.init()` — which fully re-renders every Website Content sub-tab, including Terms & Conditions — every time the Website Content sidebar tab is *clicked*, not just once on first load. Re-clicking it while mid-edit would discard unsaved typing. This is pre-existing, shared behaviour across the entire Website Content module (not specific to Terms & Conditions), so fixing it is a separate, broader piece of work; it's also a much less likely explanation for "not letting me edit" than the placeholder-vs-value issue above, which explains the report precisely.
+
+### XXX.2 — Fix
+
+Chosen deliberately over "just pre-fill every field with its default value on load," which would have caused the *first* save of any single section (even to fix one typo) to silently flatten **every other, untouched section's** rich HTML formatting too — the opposite of the "safe fallback" design this module was built around.
+
+- Rewrote `TERMS_AND_CONDITIONS_DEFAULTS`' sections 1, 6 and 8 (`website-content.js`) from one-paragraph summaries to the full, lossless verbatim clause text — every definition, sub-clause and sub-heading from the real page, broken into its own paragraph. Only the bullet-point/sub-heading *visual styling* is lost if a section is ever actually saved; no legal content is dropped.
+- Added a **"Load Current Text to Edit"** button to each of the 10 sections, wired to a new `loadSectionDefaultText(i)` method: copies that one section's real current heading/body text into its own fields, as a starting point for editing, without touching any other section's fields and without saving anything by itself. This is the only way to see/edit a section's actual wording — exactly the missing capability the user reported.
+- Reworded the card's help text to explain this workflow plainly, and widened the Body textareas (`rows="3"` → `rows="6"`) since the real clause text is now what's actually being edited in them.
+- No backend, public-page, or `CLAUDE.md` changes needed — all three were already correct per the investigation above.
+
+### XXX.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **96/96 suites, 7,440/7,440 tests pass** (full suite; +6 net new: defaults-completeness regression test, `loadSectionDefaultText()` loads/isolates/no-op/doesn't-auto-save, and a load-then-save round-trip test).
+- `npm run build`: succeeds from a clean `dist/` (`rm -rf dist && npm run build`).
+
+### XXX.4 — Git/worktree state
+
+Branch `claude/fix-terms-conditions-editing` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #392 opened against `main`, **held unmerged pending user review**.

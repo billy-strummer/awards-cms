@@ -86,7 +86,8 @@
     "nomineeBadgeModule": "readonly",
     "loadChunk": "readonly",
     "judgingWorkspaceModule": "readonly",
-    "winnerPackModule": "readonly"
+    "winnerPackModule": "readonly",
+    "awardSealGeneratorModule": "readonly"
   },
   "parserOptions": {
     "ecmaVersion": 2022,

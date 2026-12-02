@@ -232,6 +232,14 @@ syncWindowToGlobal();
 require('../organisations.js');
 syncWindowToGlobal();
 
+// Award Seal Asset Generator (BTA-125) -- renderSealAssetsCell() calls into
+// the real module rather than a stub, so its own well-tested tier-resolution
+// logic is exercised here too, not duplicated.
+require('../award-seal-generator.js');
+syncWindowToGlobal();
+global.winnersModule = { downloadSVGAsImage: jest.fn().mockResolvedValue() };
+global.window.winnersModule = global.winnersModule;
+
 // ---------------------------------------------------------------------------
 // Shared test data factory
 // ---------------------------------------------------------------------------
@@ -7197,5 +7205,79 @@ describe('Organisations Module - _applySegmentAsFilter()', () => {
     expect(STATE.filteredOrganisations.length).toBe(2);
     expect(orgsModule._currentPage).toBe(1);
     toastSpy.mockRestore();
+  });
+});
+
+describe('Organisations Module - renderSealAssetsCell() (BTA-125)', () => {
+  const org = { company_name: "Kent's Finest Locks Ltd" };
+
+  test('renders a "Generate Nominee Assets" button for a not-yet-announced entry', () => {
+    const html = orgsModule.renderSealAssetsCell(org, {
+      status: 'nominated',
+      award_name: 'Locksmith',
+      county: 'Kent',
+    });
+    expect(html).toContain('Generate Nominee Assets');
+    expect(html).toContain('data-action="awardSealGeneratorModule.generateSealAssets"');
+  });
+
+  test('renders a "Generate Winner Assets" button for winner_position 1', () => {
+    const html = orgsModule.renderSealAssetsCell(org, {
+      status: 'winner',
+      winner_position: 1,
+      award_name: 'Locksmith',
+      county: 'Kent',
+    });
+    expect(html).toContain('Generate Winner Assets');
+  });
+
+  test('renders a "Generate Top 3 Assets" button for winner_position 2 or 3', () => {
+    const html2 = orgsModule.renderSealAssetsCell(org, { status: 'winner', winner_position: 2 });
+    const html3 = orgsModule.renderSealAssetsCell(org, { status: 'winner', winner_position: 3 });
+    expect(html2).toContain('Generate Top 3 Assets');
+    expect(html3).toContain('Generate Top 3 Assets');
+  });
+
+  test('renders a "Generate Finalist Assets" button for an announced entry with no top-3 position', () => {
+    const html = orgsModule.renderSealAssetsCell(org, { status: 'winner', winner_position: null });
+    expect(html).toContain('Generate Finalist Assets');
+  });
+
+  test('renders a dash, not a button, for a rejected entry', () => {
+    const html = orgsModule.renderSealAssetsCell(org, { status: 'rejected' });
+    expect(html).toContain('text-muted');
+    expect(html).not.toContain('<button');
+  });
+
+  test('pre-wires the button to the exact category name and tier via data-args', () => {
+    const html = orgsModule.renderSealAssetsCell(org, {
+      status: 'winner',
+      winner_position: 1,
+      award_name: 'Locksmith',
+      county: 'Kent',
+    });
+    const match = html.match(/data-args='(.*?)'/);
+    expect(match).not.toBeNull();
+    const args = JSON.parse(match[1]);
+    expect(args[0]).toContain('Kent'); // company_name escaped
+    expect(args[1]).toBe('Kent&#39;s Best Locksmith');
+    expect(args[2]).toBe('winner');
+  });
+
+  test('each category row gets its own independently-wired button (multi-category org)', () => {
+    const winnerHtml = orgsModule.renderSealAssetsCell(org, {
+      status: 'winner',
+      winner_position: 1,
+      award_name: 'Locksmith',
+      county: 'Kent',
+    });
+    const nomineeHtml = orgsModule.renderSealAssetsCell(org, {
+      status: 'nominated',
+      award_name: 'Plumber',
+      county: 'Essex',
+    });
+    expect(winnerHtml).toContain('Generate Winner Assets');
+    expect(nomineeHtml).toContain('Generate Nominee Assets');
+    expect(winnerHtml).not.toBe(nomineeHtml);
   });
 });

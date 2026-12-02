@@ -1063,6 +1063,32 @@ const orgsModule = {
     }
   },
   /**
+   * Renders the Award History table's "Seal Assets" cell for one category
+   * entry: a "Generate [Tier] Assets" button pre-wired to that exact
+   * category name and seal tier (BTA-125), or a dash for a rejected entry
+   * (no promotional tier applies). Extracted from openCompanyProfile's
+   * render so it can be unit-tested without the full profile-modal setup.
+   * @param {{company_name?: string}} org
+   * @param {{status?: string, winner_position?: number|null}} award
+   * @returns {string} HTML
+   */
+  renderSealAssetsCell(org, award) {
+    if (award.status === 'rejected') return '<span class="text-muted">-</span>';
+    const sealTier = awardSealGeneratorModule.resolveSealTier(award);
+    const sealLabel = awardSealGeneratorModule.SEAL_TIER_LABELS[sealTier];
+    const categoryName = awardSealGeneratorModule.buildCategoryName(award);
+    return `<button type="button" class="btn btn-sm btn-outline-primary"
+      data-action="awardSealGeneratorModule.generateSealAssets"
+      data-args='${JSON.stringify([
+        utils.escapeHtml(org.company_name).replace(/'/g, '&#39;'),
+        utils.escapeHtml(categoryName).replace(/'/g, '&#39;'),
+        sealTier,
+      ])}'>
+      <i class="bi bi-patch-check me-1"></i>Generate ${sealLabel} Assets
+    </button>`;
+  },
+
+  /**
    * Open company profile modal
    * @param {string} orgId - Organisation ID
    * @param {string} companyName - Company name for display
@@ -1127,7 +1153,7 @@ const orgsModule = {
 
       // Fetch related awards through award_assignments using explicit FK
       const assignmentsResult = await apiClient.select('award_assignments', {
-        select: 'status, awards:award_years!award_assignments_award_id_fkey (*)',
+        select: 'status, winner_position, awards:award_years!award_assignments_award_id_fkey (*)',
         filters: { organisation_id: orgId },
         pageSize: 1000,
       });
@@ -1139,6 +1165,7 @@ const orgsModule = {
         .map((a) => ({
           ...a.awards,
           status: a.status, // Use assignment status (nominated/shortlisted/winner)
+          winner_position: a.winner_position, // 1/2/3/null — drives the seal tier (BTA-125)
           package_type: 'bronze', // Default package type
           enhanced_profile: false, // Default enhanced profile
         }))
@@ -1523,6 +1550,7 @@ const orgsModule = {
                     <th>Status</th>
                     <th>Package</th>
                     <th class="text-center">Enhanced</th>
+                    <th class="text-center">Seal Assets</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1556,6 +1584,9 @@ const orgsModule = {
                             ? '<i class="bi bi-star-fill text-warning" title="Enhanced Profile" style="font-size: 1.2rem;"></i>'
                             : '<i class="bi bi-star text-muted" title="Standard Profile" style="font-size: 1.2rem; opacity: 0.3;"></i>'
                         }
+                      </td>
+                      <td class="text-center">
+                        ${this.renderSealAssetsCell(org, award)}
                       </td>
                     </tr>
                   `

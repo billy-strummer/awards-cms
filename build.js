@@ -33,6 +33,7 @@ const JS_FILES = [
   'judging-workspace.js',
   'winner-pack.js',
   'nominee-badge.js',
+  'award-seal-generator.js',
   'ai-vetting.js',
   'marketing.js',
   'email-builder.js',

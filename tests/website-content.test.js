@@ -196,6 +196,134 @@ describe('Website Content Module - renderPublicSiteSettings (BTA-069)', () => {
   });
 });
 
+describe('Website Content Module - renderFrontendLinkBanner', () => {
+  test('renders a single safe, read-only link for one page', () => {
+    const html = websiteContentModule.renderFrontendLinkBanner({
+      pages: [{ label: 'about.html', path: '/about.html' }],
+    });
+    expect(html).toContain('Live page:');
+    expect(html).not.toContain('Live pages:');
+    expect(html).toContain('href="/about.html"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('>about.html<');
+  });
+
+  test('renders a comma-separated link for every page when given more than one', () => {
+    const html = websiteContentModule.renderFrontendLinkBanner({
+      pages: [
+        { label: 'home.html', path: '/home.html' },
+        { label: 'about.html', path: '/about.html' },
+      ],
+    });
+    expect(html).toContain('Live pages:');
+    expect(html).toContain('href="/home.html"');
+    expect(html).toContain('href="/about.html"');
+  });
+
+  test('includes the optional note text when provided, and omits it when not', () => {
+    const withNote = websiteContentModule.renderFrontendLinkBanner({
+      pages: [{ label: 'home.html', path: '/home.html' }],
+      note: 'Site-wide note here.',
+    });
+    expect(withNote).toContain('Site-wide note here.');
+
+    const withoutNote = websiteContentModule.renderFrontendLinkBanner({
+      pages: [{ label: 'home.html', path: '/home.html' }],
+    });
+    expect(withoutNote).not.toContain('class="small text-muted mt-1"');
+  });
+
+  test('escapes HTML in page labels/paths and note text (no editable/raw-HTML injection)', () => {
+    const html = websiteContentModule.renderFrontendLinkBanner({
+      pages: [{ label: '<script>x</script>', path: '/"><script>x</script>' }],
+      note: '<img src=x onerror=alert(1)>',
+    });
+    expect(html).not.toContain('<script>x</script>');
+    expect(html).not.toContain('<img src=x onerror=alert(1)>');
+  });
+
+  test('never renders an editable input/textarea/select -- display only', () => {
+    const html = websiteContentModule.renderFrontendLinkBanner({
+      pages: [{ label: 'home.html', path: '/home.html' }],
+      note: 'A note.',
+    });
+    expect(html).not.toMatch(/<input|<textarea|<select/);
+  });
+});
+
+describe('Website Content Module - front-end URL indicator per sub-tab', () => {
+  test('Homepage sub-tab links to home.html only', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    const html = document.getElementById('wcHomepageContainer').innerHTML;
+    expect(html).toContain('href="/home.html"');
+    expect(html).toContain('Live page:');
+  });
+
+  test('Site-Wide sub-tab links to home.html and notes its multi-page/footer scope', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderPublicSiteSettings();
+    const html = document.getElementById('wcSiteWideContainer').innerHTML;
+    expect(html).toContain('href="/home.html"');
+    expect(html).toContain('footer of every public page');
+  });
+
+  test('Page SEO sub-tab lists all 6 SEO_PAGES as individual links', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderPublicSiteSettings();
+    const html = document.getElementById('wcPageSeoContainer').innerHTML;
+    for (const page of websiteContentModule.SEO_PAGES) {
+      expect(html).toContain(`href="/${page.slug}.html"`);
+    }
+  });
+
+  test('Form Content sub-tab lists all 3 public form pages as individual links', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderPublicSiteSettings();
+    const html = document.getElementById('wcFormContentContainer').innerHTML;
+    expect(html).toContain('href="/submit-entry.html"');
+    expect(html).toContain('href="/industry-leader.html"');
+    expect(html).toContain('href="/nominate.html"');
+  });
+
+  test('About Page sub-tab links to about.html only', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderAboutPageSettings();
+    const html = document.getElementById('wcAboutPageContainer').innerHTML;
+    expect(html).toContain('href="/about.html"');
+  });
+
+  test('Become a Sponsor sub-tab links to become-a-sponsor.html only', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderBecomeASponsorSettings();
+    const html = document.getElementById('wcBecomeASponsorContainer').innerHTML;
+    expect(html).toContain('href="/become-a-sponsor.html"');
+  });
+
+  test('Terms & Conditions sub-tab links to terms-and-conditions.html only', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    const html = document.getElementById('wcTermsContainer').innerHTML;
+    expect(html).toContain('href="/terms-and-conditions.html"');
+  });
+
+  test('FAQs Page sub-tab links to faqs.html only', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderFaqsPageSettings();
+    const html = document.getElementById('wcFaqsPageContainer').innerHTML;
+    expect(html).toContain('href="/faqs.html"');
+  });
+
+  test('every rendered banner link opens safely in a new tab', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderHomepageSettings();
+    const html = document.getElementById('wcHomepageContainer').innerHTML;
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+});
+
 describe('Website Content Module - isValidOptionalUrl', () => {
   test('accepts an empty value', () => {
     expect(websiteContentModule.isValidOptionalUrl('')).toBe(true);

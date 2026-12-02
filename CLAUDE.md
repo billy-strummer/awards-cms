@@ -37,12 +37,12 @@
 - When making UI changes to any public page, use `home.html` as the reference.
 
 ### Pages Excluded from Design Updates
-The following pages serve a **legal purpose** and must **not** be restyled, restructured, or have their HTML modified as part of any design or branding update:
+The following pages serve a **legal purpose** and must **not** be restyled, restructured, or have their visual layout changed as part of any design or branding update:
 
 - **`privacy-policy.html`** — Legal document. Content and structure must remain as-is.
-- **`terms-and-conditions.html`** — Legal document. Content and structure must remain as-is.
+- **`terms-and-conditions.html`** — Legal document. Visual layout, section numbering and table-of-contents structure must remain as-is. **Exception (as of 2026-12-02, explicit user authorization):** this page's *content* (page title, "last updated" date, and each of its 10 numbered sections' heading/body text) is now CMS-managed via the admin **Website Content** tab's Terms & Conditions sub-tab (`terms_and_conditions` cms_config key), falling back to the original hardcoded copy when unset. The exclusion above now covers only *unrequested* visual redesigns or structural layout changes — not content edits made deliberately through the CMS, and not the markup additions (ids/wrapper elements) needed to make that possible.
 
-These pages intentionally use a plain/light design to ensure readability and legal clarity. Future design sweeps, brand refreshes, and UI improvements **must exclude these two files**.
+These pages intentionally use a plain/light design to ensure readability and legal clarity. Future design sweeps, brand refreshes, and UI improvements **must exclude these two files**' visual design — `privacy-policy.html` remains fully untouched (including its content); `terms-and-conditions.html`'s content now flows through the CMS as described above, but its look and feel must not change without a separate, explicit request.
 
 ---
 

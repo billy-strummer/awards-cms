@@ -1,0 +1,178 @@
+/**
+ * Tests for faqs-page.js -- the dedicated script that applies the
+ * CMS-managed `faqs_page` override to faqs.html's intro and 6 Q&A
+ * accordion categories. This page has no <footer>, so (unlike
+ * about.html/become-a-sponsor.html) it does not go through the shared
+ * public-site-settings.js; it has no exports (a plain IIFE, like home.js),
+ * so it is verified end-to-end via the real fetch -> DOM-update pipeline
+ * it runs on load, following the same convention as
+ * tests/public-site-settings.test.js.
+ */
+
+const { JSDOM } = require('jsdom');
+
+function buildDom() {
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head></head><body>
+      <p id="faq-intro">Default intro text.</p>
+      <h2 id="s1"><span id="faq-cat-about-heading">About British Trade Awards</span></h2>
+      <div class="accordion" id="faq-about">
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q1-1">Default question 1?</button></h3>
+          <div id="q1-1" class="accordion-collapse collapse" data-bs-parent="#faq-about">
+            <div class="accordion-body"><p>Default answer 1.</p></div>
+          </div>
+        </div>
+      </div>
+      <h2 id="s2"><span id="faq-cat-entering-heading">Entering &amp; Nominations</span></h2>
+      <div class="accordion" id="faq-entering">
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q2-1">Default entering question?</button></h3>
+          <div id="q2-1" class="accordion-collapse collapse" data-bs-parent="#faq-entering">
+            <div class="accordion-body"><p>Default entering answer.</p></div>
+          </div>
+        </div>
+      </div>
+    </body></html>`,
+    { url: 'http://localhost/faqs.html' }
+  );
+  global.window = dom.window;
+  global.document = dom.window.document;
+  return dom;
+}
+
+function mockPublicData(data) {
+  global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve(data) });
+  global.window.fetch = global.fetch;
+}
+
+async function flush() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+describe('faqs-page.js', () => {
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  test('leaves all default copy in place when faqs_page is not configured', async () => {
+    buildDom();
+    mockPublicData({});
+    require('../faqs-page.js');
+    await flush();
+
+    expect(document.getElementById('faq-intro').textContent).toBe('Default intro text.');
+    expect(document.getElementById('faq-cat-about-heading').textContent).toBe('About British Trade Awards');
+    expect(document.getElementById('faq-about').querySelectorAll('.accordion-item')).toHaveLength(1);
+    expect(document.getElementById('q1-1')).not.toBeNull();
+  });
+
+  test('overrides the intro text when configured', async () => {
+    buildDom();
+    mockPublicData({ faqs_page: { intro: 'Custom intro text.' } });
+    require('../faqs-page.js');
+    await flush();
+
+    expect(document.getElementById('faq-intro').textContent).toBe('Custom intro text.');
+  });
+
+  test('overrides a category heading and regenerates its accordion items', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            heading: 'Custom About Heading',
+            items: [
+              { question: 'Custom Q1?', answer: 'Custom A1.' },
+              { question: 'Custom Q2?', answer: 'Custom A2.' },
+            ],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    expect(document.getElementById('faq-cat-about-heading').textContent).toBe('Custom About Heading');
+    const items = document.getElementById('faq-about').querySelectorAll('.accordion-item');
+    expect(items).toHaveLength(2);
+    expect(items[0].querySelector('.accordion-button').textContent).toBe('Custom Q1?');
+    expect(items[0].querySelector('.accordion-body p').textContent).toBe('Custom A1.');
+    // The default item's own id is gone -- the whole category container
+    // was regenerated from the override data.
+    expect(document.getElementById('q1-1')).toBeNull();
+  });
+
+  test('escapes HTML in overridden questions/answers rather than rendering it', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [{ id: 'about', items: [{ question: '<img src=x onerror=alert(1)>?', answer: 'Safe answer.' }] }],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const container = document.getElementById('faq-about');
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.innerHTML).toContain('&lt;img');
+  });
+
+  test('leaves a category untouched when its override has zero complete items', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [{ id: 'about', heading: 'Renamed Heading', items: [{ question: 'Incomplete, no answer' }] }],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    // Heading still updates independently of the items array...
+    expect(document.getElementById('faq-cat-about-heading').textContent).toBe('Renamed Heading');
+    // ...but the accordion itself keeps its original default item, since
+    // the one override item is incomplete (no answer).
+    expect(document.getElementById('q1-1')).not.toBeNull();
+  });
+
+  test('leaves a category fully untouched when it has no override entry at all', async () => {
+    buildDom();
+    mockPublicData({ faqs_page: { categories: [{ id: 'about', heading: 'Only About Changed' }] } });
+    require('../faqs-page.js');
+    await flush();
+
+    expect(document.getElementById('faq-cat-about-heading').textContent).toBe('Only About Changed');
+    // "entering" is the 2nd category in CATEGORIES order -- no override
+    // entry was provided for it at all (array has only 1 item).
+    expect(document.getElementById('faq-cat-entering-heading').textContent).toBe('Entering & Nominations');
+    expect(document.getElementById('q2-1')).not.toBeNull();
+  });
+
+  test('does not throw when the fetch fails', async () => {
+    buildDom();
+    global.fetch = jest.fn().mockRejectedValue(new Error('network down'));
+    global.window.fetch = global.fetch;
+
+    expect(() => require('../faqs-page.js')).not.toThrow();
+    await flush();
+
+    expect(document.getElementById('faq-intro').textContent).toBe('Default intro text.');
+  });
+
+  test('does not throw on a page with no faq-* ids (e.g. home.html)', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body></body></html>`, {
+      url: 'http://localhost/home.html',
+    });
+    global.window = dom.window;
+    global.document = dom.window.document;
+    mockPublicData({ faqs_page: { intro: 'Should Not Appear Anywhere' } });
+
+    expect(() => require('../faqs-page.js')).not.toThrow();
+    await flush();
+  });
+});

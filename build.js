@@ -423,6 +423,8 @@ async function build() {
     'home-inline.js',
     'public-site-settings.js',
     'become-a-sponsor-packages.js',
+    'terms-and-conditions.js',
+    'faqs-page.js',
   ];
 
   publicJsFiles.forEach((file) => {

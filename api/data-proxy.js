@@ -606,6 +606,8 @@ const WEBSITE_CONTENT_CMS_CONFIG_KEYS = new Set([
   'home_faq',
   'about_page',
   'become_a_sponsor_hero',
+  'terms_and_conditions',
+  'faqs_page',
 ]);
 
 /**

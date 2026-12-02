@@ -14,6 +14,8 @@ const websiteContentModule = {
       this.renderHomepageSettings(),
       this.renderAboutPageSettings(),
       this.renderBecomeASponsorSettings(),
+      this.renderTermsAndConditionsSettings(),
+      this.renderFaqsPageSettings(),
     ]);
   },
 
@@ -291,6 +293,8 @@ const websiteContentModule = {
 
   ABOUT_PAGE_KEYS: ['about_page'],
   BECOME_A_SPONSOR_KEYS: ['become_a_sponsor_hero'],
+  TERMS_AND_CONDITIONS_KEYS: ['terms_and_conditions'],
+  FAQS_PAGE_KEYS: ['faqs_page'],
 
   // Safe fallbacks for every stage's Hero copy -- pre-populated with the
   // site's existing Stage 1/Stage 2 copy (identical headline/subheadline on
@@ -548,6 +552,320 @@ const websiteContentModule = {
     heading: "Partner with Britain's Most Celebrated Trade Awards",
     subtext:
       "Put your brand in front of thousands of Britain's best trade professionals, business owners, and industry leaders across England, Scotland, and Wales.",
+  },
+
+  // BTA-120+: terms-and-conditions.html's page title, "last updated" date,
+  // and all 10 numbered sections, mirrored here only as admin-UI
+  // placeholder text (same acknowledged drift risk as every other
+  // mirrored-constant pair in this codebase). Each section's body is
+  // flattened to plain paragraphs separated by a blank line -- the live
+  // page's own nested lists/sub-headings in sections 1, 6 and 8 are NOT
+  // reproducible through this plain-text field; leaving a section's body
+  // blank keeps that section's existing richly-formatted default exactly
+  // as it renders today, which is the only way to preserve that formatting.
+  TERMS_AND_CONDITIONS_DEFAULTS: {
+    pageTitle: 'Terms & Conditions',
+    lastUpdated: '3 September 2026',
+    sections: [
+      {
+        heading: '1. Introduction and Acceptance',
+        body:
+          '1.1 These Terms and Conditions (the "Terms") govern participation in the British Trade Awards (the "Awards"). By submitting an entry, being nominated or voted for, or by taking part in any public voting or awards-related activity, you (the "Entrant", "Nominee", "Winner" or "Voter") agree to be bound by these Terms.\n\n' +
+          '1.2 The Awards are organised to recognise excellence in the construction, building and trade services sectors across England, Scotland and Wales.\n\n' +
+          '1.3 Any FAQs, guidance, information or other materials published on the British Trade Awards website are provided for general information only. If there is any conflict or inconsistency between those materials and these Terms, these Terms will prevail.\n\n' +
+          '1.4 Definitions of "Organiser", "Entrant", "Nominator", "Voter", "Nominee", "Winner", "Finalist", "Top 3", "Marks", "Contact Details" and "Publication Channels" used throughout these Terms are set out in full on the live page.',
+      },
+      {
+        heading: '2. Eligibility',
+        body:
+          '2.1 The Awards are open to businesses, sole traders and organisations operating within the construction, building and trade services sectors.\n\n' +
+          '2.2 To be eligible, the Entrant must have a primary place of business registered in, or substantially operate within, a county or city in England, Scotland or Wales.\n\n' +
+          '2.3 The individual submitting an entry must be aged 18 or over at the time of entry. Where an entry is submitted on behalf of a business or organisation, the authorised representative must be aged 18 or over.\n\n' +
+          '2.4 Employees of the Organiser, their immediate families, sponsors, or anyone professionally connected with the Awards are not eligible to enter.\n\n' +
+          '2.5 Professional Conduct: By entering, the Entrant agrees to uphold high standards of workmanship, safety and professional conduct, and to communicate clearly, honestly and lawfully with customers. The Organiser may disqualify any Entrant or revoke a Title from any Winner who brings the industry or the Awards into disrepute.',
+      },
+      {
+        heading: '3. Submission of Entries',
+        body:
+          '3.1 Entries must be submitted via the official website or other method specified by the Organiser.\n\n' +
+          '3.2 Entrants must ensure that all information provided is accurate, truthful, current and complete to the best of their knowledge, and that they hold all necessary rights and permissions for any materials submitted.\n\n' +
+          '3.3 Multiple entries across different categories are permitted, subject to any maximum limits published by the Organiser and provided the Entrant meets the criteria for each category.\n\n' +
+          '3.4 The Organiser accepts no responsibility for entries that are lost, delayed, misdirected or corrupted due to technical failure or internet malfunctions.\n\n' +
+          '3.5 The Organiser reserves the right to vet and shortlist any nominated or directly selected business to become a Nominee. Any business selected as a Nominee without direct entry will be notified where practicable and reserves the right to withdraw from the Awards and have their details removed from the Publication Channels upon written request.',
+      },
+      {
+        heading: '4. Voting Rules and Integrity',
+        body:
+          '4.1 Winners in publicly-voted categories are determined by a public vote using a first-past-the-post system, subject to the validation, audit and integrity provisions in these Terms. For judged categories, Winners may be determined by an independent panel.\n\n' +
+          '4.2 Voting Period: Voting will be open for the period published on the official website. The Organiser may extend, shorten, suspend, postpone or cancel the voting period where reasonably necessary.\n\n' +
+          '4.3 One Vote Per Person: Only one vote per individual per category is permitted. Multiple votes from the same IP address, device, email address or other identifier may be investigated and may be disqualified.\n\n' +
+          '4.4 Voters may be required to provide a valid email address and any other verification information reasonably requested by the Organiser in order to verify their vote.\n\n' +
+          '4.5 The Organiser may use verification tools and anti-fraud measures to assess the legitimacy of votes, including email confirmation, CAPTCHA, rate-limiting, IP analysis, device checks, geolocation checks and duplicate detection.\n\n' +
+          '4.6 Any attempt to manipulate the voting process is strictly prohibited and may result in vote removal, disqualification, revocation of Titles and/or a permanent ban from future participation.\n\n' +
+          '4.7 Nominees may encourage genuine supporters to vote, provided all campaigning is lawful, truthful, non-defamatory, non-misleading and compliant with these Terms.\n\n' +
+          '4.8 The Organiser may audit any vote, voter account, IP address, device pattern, referral source, traffic source or nominee activity where irregularities are suspected.\n\n' +
+          '4.9 The Organiser may reject or disregard any vote that is incomplete, illegible, unverifiable, duplicated, artificially generated or otherwise considered suspicious or unfair.\n\n' +
+          '4.10 All decisions made by the Organiser in relation to voting eligibility, vote validity, disqualification, tie-breaking, shortlisting and winners are final and binding.',
+      },
+      {
+        heading: '5. Judging and Selection',
+        body:
+          '5.1 The Organiser will vet entries to ensure they meet category requirements and may request evidence such as proof of public liability insurance, photo identification, proof of trading address and evidence of relevant qualifications or accreditations.\n\n' +
+          '5.2 The Organiser may reallocate an entry to a more appropriate category if deemed necessary. Where practicable, the Organiser will endeavour to notify the Entrant of any such reallocation.\n\n' +
+          '5.3 Shortlisting or winning status may be withdrawn if later information reveals ineligibility, misconduct or breach of these Terms.\n\n' +
+          '5.4 All decisions made by the Organiser regarding eligibility, shortlisting, vetting, category allocation and winners are final and binding.',
+      },
+      {
+        heading: '6. Intellectual Property, Branding and Publication',
+        body:
+          '6.1 By entering, the Entrant grants the Organiser a non-exclusive, royalty-free, perpetual and worldwide licence to use their business name, logo, trading style and submission materials for promotional purposes related to the Awards.\n\n' +
+          '6.2 Use of official British Trade Awards branding (the "Marks") is permitted exclusively under a formal brand licence granted by the Organiser.\n\n' +
+          '6.3 Public Announcements and Claiming Titles: Nominees may publicly announce their nominated status without a brand licence; Winners, Finalists and Top 3 placements require a valid brand licence before publicly claiming or promoting their title in any capacity.\n\n' +
+          "6.4 Unauthorized promotion of an award status or unauthorized use of the Marks constitutes a material breach of these Terms and may result in revocation of the Entrant's award status.\n\n" +
+          '6.5 Photography and Filming: by attending any awards ceremony or event, Entrants, Nominees and Winners consent to being photographed, filmed or recorded for promotional purposes.\n\n' +
+          '6.6 The Organiser may revoke any Award, Title or Branding Licence with immediate effect for a breach of these Terms, insolvency, or significant adverse media or legal judgments.\n\n' +
+          '6.7 Nominee or Winner status must not be represented as an endorsement, certification, guarantee, accreditation or assurance by the Organiser.\n\n' +
+          '6.8 Consumers and other third parties must make their own independent enquiries before engaging any Entrant, Nominee or Winner.\n\n' +
+          '6.9 British Trade Awards Guide and Website Listings: the website and any "British Trade Awards Guide" listings are for general information only; the Organiser is not a party to any contract between consumers and tradespeople, and consumers remain solely responsible for their own checks before instructing any tradesperson.',
+      },
+      {
+        heading: '7. Limitation of Liability',
+        body:
+          '7.1 To the fullest extent permitted by law, the Organiser and its representatives shall have no liability to any Entrant, Nominee, Winner or Voter for any loss, damage, cost, expense or injury arising out of or in connection with the Awards.\n\n' +
+          '7.2 Nothing in these Terms excludes or limits liability for death or personal injury caused by negligence, fraud or other liability that cannot lawfully be excluded or limited.',
+      },
+      {
+        heading: '8. Data Protection and Privacy',
+        body:
+          "8.1 Personal data collected during entry, nomination, vetting, events and voting will be processed by the Organiser as Data Controller in accordance with the Organiser's Privacy Policy and current UK data protection legislation, including UK GDPR and the Data Protection Act 2018.\n\n" +
+          '8.2 The Organiser will process personal data for administering the Awards, operating and verifying the public voting process, communicating with participants, and publishing information about Nominees and Winners.\n\n' +
+          "8.3 Lawful Basis for Processing: performance of a contract, and the Organiser's legitimate interests in administering, promoting and publicising the Awards and maintaining the integrity of the voting process.\n\n" +
+          '8.4 Publication of Nominee and Winner Details: the Organiser will normally publish only business-related Contact Details; Entrants may request correction or non-publication of particular personal Contact Details.\n\n' +
+          '8.5 Data Sharing and International Transfers: personal data may be shared with third-party service providers strictly for the purposes described in these Terms, subject to appropriate safeguards.\n\n' +
+          '8.6 Retention of Personal Data and Published Information: personal data is retained only as long as necessary; Nominee/Winner listings may remain published for the award year plus an archival period.\n\n' +
+          '8.7 Data Subject Rights: individuals have the rights of access, rectification, erasure, restriction, portability and objection under UK data protection legislation, and may complain to the ICO.',
+      },
+      {
+        heading: '9. Amendments to These Terms',
+        body:
+          '9.1 The Organiser may amend, update, replace, suspend or withdraw these Terms at any time. Any changes will be posted on the official website and shall take effect from the time of posting.\n\n' +
+          '9.2 Continued participation in the Awards following the posting of changes constitutes acceptance of the revised Terms.',
+      },
+      {
+        heading: '10. Governing Law',
+        body:
+          '10.1 These Terms are governed by and construed in accordance with the laws of England and Wales.\n\n' +
+          '10.2 Any disputes arising in connection with these Terms or the Awards shall be subject to the exclusive jurisdiction of the courts of England and Wales, except that a resident of or business registered in Scotland may also bring proceedings in the Scottish courts.',
+      },
+    ],
+  },
+  TERMS_AND_CONDITIONS_SECTION_COUNT: 10,
+
+  // BTA-120+: faqs.html's intro and its 6 accordion categories, mirrored
+  // here only as admin-UI placeholder text/data. Slot counts below are the
+  // real current item count per category plus 2 headroom slots, so staff
+  // can add a couple of new Q&As to any category without a code change;
+  // blank slots are dropped on save exactly like Testimonials/Homepage FAQ.
+  FAQS_PAGE_DEFAULTS: {
+    intro:
+      'Whether you are entering your business, nominating a trade professional, or voting for a favourite local business, here is what you need to know about British Trade Awards.',
+    categories: [
+      {
+        id: 'about',
+        heading: 'About British Trade Awards',
+        slotCount: 5,
+        items: [
+          {
+            question: 'What is British Trade Awards?',
+            answer:
+              'British Trade Awards celebrates exceptional trade and building services professionals across England, Scotland and Wales. From groundworks and roofing to fit-out and green energy, we recognise professionals delivering outstanding expertise and service in their local area.',
+          },
+          {
+            question: 'Who can enter British Trade Awards?',
+            answer:
+              'British Trade Awards is open to businesses, sole traders and organisations operating in construction and trade services. Every size of business is welcome, provided they meet the relevant eligibility and category requirements. All entrants must be aged 18 or over.',
+          },
+          {
+            question: 'Which areas do you cover?',
+            answer:
+              'British Trade Awards operates across England, Scotland and Wales, covering every county and major city. To enter, a business must be located in, or substantially operate within, the county or city for which it is applying.',
+          },
+        ],
+      },
+      {
+        id: 'entering',
+        heading: 'Entering & Nominations',
+        slotCount: 12,
+        items: [
+          {
+            question: 'Can I enter my own business?',
+            answer:
+              'Yes. If you are a sole trader, company or organisation providing services that meet the relevant category and geographic criteria, you can enter your own business.',
+          },
+          {
+            question: 'Can I nominate someone else?',
+            answer:
+              'Yes. Homeowners, landlords, commercial clients and main contractors can nominate a trade professional or company that has delivered exceptional service.',
+          },
+          {
+            question: 'Is there a fee to enter British Trade Awards?',
+            answer:
+              'No, entering your business or nominating a trade professional is completely free and takes 3 minutes to complete.',
+          },
+          {
+            question: 'Does entering British Trade Awards automatically make my business a nominee?',
+            answer:
+              'No. Submitting an entry does not automatically make a business a nominee. All entries are reviewed against the relevant eligibility and category requirements.',
+          },
+          {
+            question: 'What information do I need to enter?',
+            answer:
+              'You will be asked for your company name, website, business contact details, county or city, and category.',
+          },
+          {
+            question: 'Which category should I enter?',
+            answer:
+              'Our awards cover eight main sectors: Building & Construction, Mechanical, Electrical & Plumbing, Carpentry & Joinery, Fit-Out & Finishing, Outdoor & Landscaping, Tech & Green Energy, Specialist Trades, and Industry Leadership.',
+          },
+          {
+            question: 'Can I enter more than one category?',
+            answer:
+              'Yes, provided your business meets the requirements for each category. Any published maximum entry limits will apply.',
+          },
+          {
+            question: 'How are entries reviewed?',
+            answer:
+              'British Trade Awards reviews all entries to ensure that they meet the relevant eligibility, geography and category requirements, and may request evidence to verify your entry.',
+          },
+          {
+            question: 'What happens if my entry is successful?',
+            answer:
+              'Eligible entries may progress to become nominees. Nominees will be notified directly by email and officially announced on the date shown on our Key Dates section.',
+          },
+          {
+            question: 'Can you move my entry to another category?',
+            answer:
+              'Yes. If another category or location is a better fit, British Trade Awards may reallocate an entry and will aim to let you know where practicable.',
+          },
+        ],
+      },
+      {
+        id: 'voting',
+        heading: 'Voting',
+        slotCount: 9,
+        items: [
+          {
+            question: 'When can I vote?',
+            answer: 'The current public voting period is shown on our Key Dates and Vote sections of the website.',
+          },
+          {
+            question: 'Is it free to vote?',
+            answer:
+              'Yes. Casting a vote for your chosen trade professional or business is completely free and conducted online directly through the official website.',
+          },
+          {
+            question: 'How does voting operate?',
+            answer:
+              'Once nominees are announced, the public and industry can vote for their preferred trade professional or business in each category and region during the voting period.',
+          },
+          { question: 'How many times can I vote?', answer: 'You may cast one vote per person, per category.' },
+          {
+            question: 'Will I need to verify my vote?',
+            answer: 'You may be asked to provide a valid email address or other information to verify your vote.',
+          },
+          {
+            question: 'How do you protect the vote?',
+            answer:
+              'We may use verification and anti-fraud measures such as email confirmation, rate limiting, IP and device checks, and audits.',
+          },
+          {
+            question: 'Can nominees campaign for vote?',
+            answer:
+              'Yes. Nominees are welcome to encourage genuine customers, colleagues and supporters to vote, provided campaigning is lawful, truthful and respectful.',
+          },
+        ],
+      },
+      {
+        id: 'winners',
+        heading: 'Winners & Recognition',
+        slotCount: 8,
+        items: [
+          {
+            question: 'How are winners selected?',
+            answer:
+              'Categories are publicly voted, and the nominee with the highest number of votes is declared the category winner, subject to verification, audit, and integrity checks.',
+          },
+          {
+            question: 'When will winners be announced?',
+            answer: 'Winner announcement dates are published on our Key Dates page.',
+          },
+          {
+            question: 'Are there events for winners?',
+            answer:
+              'Yes. Winners are invited to our champions receptions, taking place across England, Scotland and Wales.',
+          },
+          {
+            question:
+              'Can a winner, finalist, or top 3 placement promote their success or use British Trade Awards branding?',
+            answer: 'Yes, provided you hold a valid brand licence issued by British Trade Awards.',
+          },
+          {
+            question: 'Can a nominee announce their nomination?',
+            answer:
+              'Yes. Nominees are free to publicly announce their nomination. A valid brand licence is only needed to use our official shield or logo.',
+          },
+          {
+            question: 'Does nominee, finalist, top 3 or winner status guarantee work quality?',
+            answer:
+              'No. Award status must not be represented as an endorsement, certification, guarantee, accreditation or assurance by the Organiser.',
+          },
+        ],
+      },
+      {
+        id: 'consumers',
+        heading: 'Consumers',
+        slotCount: 3,
+        items: [
+          {
+            question: 'How can I use the British Trade Awards to find a local tradesperson?',
+            answer:
+              "Consumers can use the 'Find a Trade' search tool on our website to source tradespeople in their area. Enter your County or City and select a specific trade from the category dropdown.",
+          },
+        ],
+      },
+      {
+        id: 'info',
+        heading: 'Your Information',
+        slotCount: 7,
+        items: [
+          {
+            question: 'What information do you collect?',
+            answer:
+              'The information we collect depends on how you interact with us. Entrants provide business and eligibility information; voters may provide contact and verification details.',
+          },
+          {
+            question: 'Will my business details be published?',
+            answer:
+              'Yes. For nominees and winners, we may publish business information such as the business name, category, website and business contact details.',
+          },
+          {
+            question: 'What if I am a sole trader and use my personal phone or email?',
+            answer:
+              'If you use a personal number or email for your business and prefer to keep it private, just let us know and we will not publish it.',
+          },
+          {
+            question: 'Can I update or remove published contact details?',
+            answer:
+              'Yes. Entrants, nominees, and winners can contact us at any time to request a correction or non-publication of particular contact details.',
+          },
+          {
+            question: 'How do you use cookies?',
+            answer:
+              'We use essential cookies to make the website and forms work securely. Other cookies are used only where appropriate consent has been given.',
+          },
+        ],
+      },
+    ],
   },
 
   // BTA-120+: current marketing description for each of the 8 canonical
@@ -1704,6 +2022,210 @@ const websiteContentModule = {
       utils.showToast('Become a Sponsor hero saved', 'success');
     } catch (e) {
       utils.showToast('Failed to save Become a Sponsor hero: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async renderTermsAndConditionsSettings() {
+    const container = document.getElementById('wcTermsContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm"></div></div>';
+    try {
+      const { data } = await apiClient.select('cms_config', {
+        select: 'key, value',
+        filters: { key: { in: this.TERMS_AND_CONDITIONS_KEYS } },
+      });
+      const row = (data || []).find((r) => r.key === 'terms_and_conditions');
+      let tc = {};
+      if (row && row.value) {
+        try {
+          const parsed = JSON.parse(row.value);
+          if (parsed && typeof parsed === 'object') tc = parsed;
+        } catch (_e) {
+          tc = {};
+        }
+      }
+      const sections = Array.isArray(tc.sections) ? tc.sections : [];
+      const d = this.TERMS_AND_CONDITIONS_DEFAULTS;
+      const esc = (v) => utils.escapeHtml(v || '');
+      const customized = !!row;
+
+      const bodyHtml = `
+        <p class="text-muted small mb-3">Leave the Page Title/Last Updated fields blank to keep their existing default text. Leave a section's Heading/Body blank to keep that section's existing default clauses -- including any lists or sub-headings, which a plain-text Body override cannot reproduce.</p>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="wcTerms_pageTitle" class="form-label small">Page Title</label>
+            <input type="text" class="form-control form-control-sm" id="wcTerms_pageTitle" value="${esc(tc.pageTitle)}" placeholder="${utils.escapeHtml(d.pageTitle)}">
+          </div>
+          <div class="col-md-6">
+            <label for="wcTerms_lastUpdated" class="form-label small">Last Updated</label>
+            <input type="text" class="form-control form-control-sm" id="wcTerms_lastUpdated" value="${esc(tc.lastUpdated)}" placeholder="${utils.escapeHtml(d.lastUpdated)}">
+          </div>
+        </div>
+        ${Array.from({ length: this.TERMS_AND_CONDITIONS_SECTION_COUNT })
+          .map((_, i) => {
+            const entry = sections[i] || {};
+            const def = d.sections[i];
+            return `
+        <div class="mb-3 pb-3 border-bottom">
+          <label for="wcTerms_s${i}_heading" class="form-label small fw-semibold">Section ${i + 1} Heading</label>
+          <input type="text" class="form-control form-control-sm mb-2" id="wcTerms_s${i}_heading" value="${esc(entry.heading)}" placeholder="${utils.escapeHtml(def.heading)}">
+          <label for="wcTerms_s${i}_body" class="form-label small">Section ${i + 1} Body</label>
+          <textarea class="form-control form-control-sm" id="wcTerms_s${i}_body" rows="3" placeholder="${utils.escapeHtml(def.body)}">${esc(entry.body)}</textarea>
+        </div>`;
+          })
+          .join('')}
+        <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveTermsAndConditions">
+          <i class="bi bi-save me-1"></i>Save Terms & Conditions
+        </button>`;
+
+      container.innerHTML = this.renderAccordionCard({
+        id: 'termsAndConditions',
+        icon: 'bi-file-earmark-text',
+        title: 'Terms & Conditions (terms-and-conditions.html)',
+        description: 'Page title, last-updated date and all 10 numbered sections.',
+        customized,
+        bodyHtml,
+      });
+    } catch (e) {
+      container.innerHTML = '<div class="alert alert-warning py-2">Could not load Terms & Conditions settings.</div>';
+    }
+  },
+
+  async saveTermsAndConditions() {
+    const sections = [];
+    for (let i = 0; i < this.TERMS_AND_CONDITIONS_SECTION_COUNT; i++) {
+      sections.push({
+        heading: document.getElementById(`wcTerms_s${i}_heading`).value.trim(),
+        body: document.getElementById(`wcTerms_s${i}_body`).value.trim(),
+      });
+    }
+    const tc = {
+      pageTitle: document.getElementById('wcTerms_pageTitle').value.trim(),
+      lastUpdated: document.getElementById('wcTerms_lastUpdated').value.trim(),
+      sections,
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'terms_and_conditions', value: JSON.stringify(tc), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('Terms & Conditions saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save Terms & Conditions: ' + e.message, 'error');
+    } finally {
+      utils.hideLoading();
+    }
+  },
+
+  async renderFaqsPageSettings() {
+    const container = document.getElementById('wcFaqsPageContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="text-center py-2"><div class="spinner-border spinner-border-sm"></div></div>';
+    try {
+      const { data } = await apiClient.select('cms_config', {
+        select: 'key, value',
+        filters: { key: { in: this.FAQS_PAGE_KEYS } },
+      });
+      const row = (data || []).find((r) => r.key === 'faqs_page');
+      let faqsPage = {};
+      if (row && row.value) {
+        try {
+          const parsed = JSON.parse(row.value);
+          if (parsed && typeof parsed === 'object') faqsPage = parsed;
+        } catch (_e) {
+          faqsPage = {};
+        }
+      }
+      const categories = Array.isArray(faqsPage.categories) ? faqsPage.categories : [];
+      const d = this.FAQS_PAGE_DEFAULTS;
+      const esc = (v) => utils.escapeHtml(v || '');
+      const customized = !!row;
+
+      const bodyHtml = `
+        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Leave a category's Heading blank to keep its existing default heading. Leave a question/answer slot blank to drop it -- blank slots are never shown on the live page.</p>
+        <div class="mb-3">
+          <label for="wcFaqs_intro" class="form-label small">Page Intro</label>
+          <textarea class="form-control form-control-sm" id="wcFaqs_intro" rows="2" placeholder="${utils.escapeHtml(d.intro)}">${esc(faqsPage.intro)}</textarea>
+        </div>
+        ${d.categories
+          .map((catDef, ci) => {
+            const catEntry = categories[ci] || {};
+            const items = Array.isArray(catEntry.items) ? catEntry.items : [];
+            return `
+        <details class="mb-3">
+          <summary class="fw-semibold small">${utils.escapeHtml(catDef.heading)} (${catDef.items.length} default Q&amp;As)</summary>
+          <div class="ps-3 pt-2">
+            <label for="wcFaqsCat_${catDef.id}_heading" class="form-label small">Category Heading</label>
+            <input type="text" class="form-control form-control-sm mb-2" id="wcFaqsCat_${catDef.id}_heading" value="${esc(catEntry.heading)}" placeholder="${utils.escapeHtml(catDef.heading)}">
+            ${Array.from({ length: catDef.slotCount })
+              .map((_, i) => {
+                const itemDef = catDef.items[i] || { question: '', answer: '' };
+                const itemEntry = items[i] || {};
+                return `
+            <div class="row g-2 align-items-start mb-2">
+              <div class="col-md-1 pt-2"><span class="small text-muted">${i + 1}</span></div>
+              <div class="col-md-5">
+                <input type="text" class="form-control form-control-sm" id="wcFaqsCat_${catDef.id}_q${i}" value="${esc(itemEntry.question)}" placeholder="${utils.escapeHtml(itemDef.question || 'Question (optional)')}">
+              </div>
+              <div class="col-md-6">
+                <input type="text" class="form-control form-control-sm" id="wcFaqsCat_${catDef.id}_a${i}" value="${esc(itemEntry.answer)}" placeholder="${utils.escapeHtml(itemDef.answer || 'Answer (optional)')}">
+              </div>
+            </div>`;
+              })
+              .join('')}
+          </div>
+        </details>`;
+          })
+          .join('')}
+        <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveFaqsPage">
+          <i class="bi bi-save me-1"></i>Save FAQs Page
+        </button>`;
+
+      container.innerHTML = this.renderAccordionCard({
+        id: 'faqsPage',
+        icon: 'bi-question-circle',
+        title: 'Full FAQs Page (faqs.html)',
+        description: 'Page intro plus the 6 Q&A categories shown on the standalone FAQs page.',
+        customized,
+        bodyHtml,
+      });
+    } catch (e) {
+      container.innerHTML = '<div class="alert alert-warning py-2">Could not load FAQs Page settings.</div>';
+    }
+  },
+
+  async saveFaqsPage() {
+    const d = this.FAQS_PAGE_DEFAULTS;
+    const categories = d.categories.map((catDef) => {
+      const heading = document.getElementById(`wcFaqsCat_${catDef.id}_heading`).value.trim();
+      const items = [];
+      for (let i = 0; i < catDef.slotCount; i++) {
+        const question = document.getElementById(`wcFaqsCat_${catDef.id}_q${i}`).value.trim();
+        const answer = document.getElementById(`wcFaqsCat_${catDef.id}_a${i}`).value.trim();
+        if (question && answer) items.push({ question, answer });
+      }
+      return { id: catDef.id, heading, items };
+    });
+    const faqsPage = {
+      intro: document.getElementById('wcFaqs_intro').value.trim(),
+      categories,
+    };
+
+    try {
+      utils.showLoading();
+      await apiClient.upsert(
+        'cms_config',
+        { key: 'faqs_page', value: JSON.stringify(faqsPage), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      utils.showToast('FAQs Page saved', 'success');
+    } catch (e) {
+      utils.showToast('Failed to save FAQs Page: ' + e.message, 'error');
     } finally {
       utils.hideLoading();
     }

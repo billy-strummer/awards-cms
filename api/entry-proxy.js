@@ -594,6 +594,8 @@ async function handleGetPublicData(_req, res) {
         'home_faq',
         'about_page',
         'become_a_sponsor_hero',
+        'terms_and_conditions',
+        'faqs_page',
       ]),
     supabase
       .from('award_seasons')
@@ -761,6 +763,8 @@ async function handleGetPublicData(_req, res) {
     },
     about_page: parseJsonObject(config['about_page']),
     become_a_sponsor_hero: parseJsonObject(config['become_a_sponsor_hero']),
+    terms_and_conditions: parseJsonObject(config['terms_and_conditions']),
+    faqs_page: parseJsonObject(config['faqs_page']),
     site_settings: {
       company_name: config['company_name'] || null,
       company_registration_number: config['company_registration_number'] || null,

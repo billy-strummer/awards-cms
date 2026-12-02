@@ -4155,4 +4155,45 @@ Both cards' 3 stacked `Stage 1: Entries` / `Stage 2: Voting` / `Stage 3: Winners
 
 ### XXVIII.6 — Git/worktree state
 
-Branch `claude/website-content-accordion-ui` (off `main`, at PR 2b's merge commit `e7bc2b4`). All of the above committed and pushed to this branch; PR #389 opened against `main`, **held unmerged pending user review**.
+Branch `claude/website-content-accordion-ui` (off `main`, at PR 2b's merge commit `e7bc2b4`). All of the above committed and pushed to this branch; PR #389 opened against `main`, held unmerged pending user review. **Update: PR #389 reviewed and merged to `main` (merge commit `d8ab8c7`)** — see the Status Log for confirmation.
+
+## XXIX. Website Content Module — Terms & Conditions and full FAQs Page brought under CMS control (2026-12-02)
+
+New initiative requested directly (not a pre-existing roadmap item): bring `terms-and-conditions.html` and the standalone `faqs.html` under admin control via Website Content, matching the About Page/Become a Sponsor pattern already shipped.
+
+### XXIX.1 — Read-only audit first, per standing protocol
+
+Both pages were audited before any code was written, per usual: `terms-and-conditions.html` (189 lines, 10 numbered sections `s1`–`s10`) and `faqs.html` (333 lines, 6 accordion categories, 31 Q&As total) are both **fully static HTML with no `<footer>` and no existing JS** (`terms-and-conditions.html` had zero `<script>` tags at all; `faqs.html` only loaded Bootstrap's bundle + `cookie-consent.js`). Neither loads `public-site-settings.js` — that script's whole fetch is gated on a `<footer>` existing (`if (!footerEl()) return;`), so it would be a silent no-op on either page even if included. No PDF version of the T&Cs exists anywhere in the repo.
+
+**Flagged discrepancy, reported before acting (not silently resolved):** `CLAUDE.md`'s "Pages Excluded from Design Updates" section explicitly named `terms-and-conditions.html` as content-and-structure-frozen ("must remain as-is"), which directly conflicted with the user's ask. Raised this via `AskUserQuestion` before writing any code; the user explicitly authorized overriding the exclusion for *content* specifically, while keeping the page's visual layout/section numbering/table-of-contents structure untouched, and asked for `CLAUDE.md` itself to be updated to reflect the narrowed scope of the exclusion. `CLAUDE.md` updated accordingly (see its own file for the exact wording) — `privacy-policy.html` remains **fully** excluded and was not touched in any way.
+
+The user also chose, when asked: structured editable sections in `cms_config` (not a PDF upload) for T&Cs, matching the existing About Page precedent.
+
+### XXIX.2 — Backend: 2 new cms_config keys
+
+Added `terms_and_conditions` and `faqs_page` to `WEBSITE_CONTENT_CMS_CONFIG_KEYS` in `api/data-proxy.js` (so `marketing` can edit them) and to the `cms_config` select list + response in `api/entry-proxy.js`'s `handleGetPublicData` (`terms_and_conditions`/`faqs_page` parsed via the existing `parseJsonObject` helper, same pattern as `about_page`/`become_a_sponsor_hero`). `faqs_page` is **deliberately a separate key from the pre-existing `home_faq`** (PR 2b's homepage FAQ teaser) — the two are unrelated content with different shapes and must never collide. No new serverless function — both ride the existing `get_public_data` endpoint, keeping the Vercel Hobby 12-function limit untouched.
+
+### XXIX.3 — Admin UI: 2 new Website Content sub-tabs
+
+`website-content.js` gained `renderTermsAndConditionsSettings()`/`saveTermsAndConditions()` and `renderFaqsPageSettings()`/`saveFaqsPage()`, each wrapped in the existing `renderAccordionCard()` helper (collapsed by default, `Customized`/`Default` badge) — consistent with the just-shipped accordion UI from Section XXVIII. `12-website-content.html` gained 2 new sub-tab nav items/panes (**Terms & Conditions**, **FAQs Page**), each with a single card and no Expand All/Collapse All (same precedent as About Page/Become a Sponsor, which also have exactly one card each).
+
+- **Terms & Conditions card:** Page Title, Last Updated, and all 10 numbered sections (Heading input + Body textarea each). `TERMS_AND_CONDITIONS_DEFAULTS` mirrors the live page's real clause text as admin-UI placeholders — **flattened to plain paragraphs for sections 1, 6 and 8**, which have nested `<ul>`/`<h3>` sub-structure in their live, unoverridden markup; this is placeholder text only, not binding, and is explicitly flagged rather than silently approximated.
+- **FAQs Page card:** Page Intro plus 6 collapsible `<details>` blocks (one per category, mirroring the Categories & Sectors Marketing Copy card's own `<details>`-per-group pattern), each with a Category Heading field and a slot count equal to its real current item count **plus 2 headroom slots** (`about`: 3→5, `entering`: 10→12, `voting`: 7→9, `winners`: 6→8, `consumers`: 1→3, `info`: 5→7), so staff can add a couple of new Q&As to any category without a code change. Blank slots, and any slot with only a question or only an answer, are dropped on save.
+- Both saves always write every section/slot's current value (including blanks), the same "always write" convention as `saveAboutPage`, relying on the public pages' own `setText`-style no-op-on-falsy guards to preserve defaults.
+
+### XXIX.4 — Public pages: dedicated apply scripts (no `<footer>` precedent)
+
+Since neither page has a `<footer>` (so `public-site-settings.js` is a dead end for them), each got its **own small dedicated script** — `terms-and-conditions.js` and `faqs-page.js` — fetching `get_public_data` directly, exactly matching the established precedent for the *other* footer-less public pages (`submit-entry.js`, `nominate.js` already do their own fetch for the same reason). Both registered in `build.js`'s `publicJsFiles` copy list.
+
+- `terms-and-conditions.html`: page title and the 10 section headings wrapped in inner `<span id="tc-sN-heading">` tags (nested inside the existing `<h2 id="sN">` anchor used by the table of contents, so TOC links keep working unchanged); each section's content wrapped in a `<div id="tc-sN-body">`. `terms-and-conditions.js` applies `pageTitle`/`lastUpdated`/each section's heading via plain `setText` (no-op on blank), and a configured body is split on blank lines into freshly-built, **escaped** `<p>` elements — deliberately plain text, not raw HTML, since no sanitization library exists anywhere in this codebase and introducing one just for this field was judged out of proportion; a section with no configured body is left **completely untouched**, preserving its original nested lists/sub-headings exactly as before.
+- `faqs.html`: intro paragraph and all 6 category headings given ids; the existing per-category `<div class="accordion" id="faq-X">` containers are reused as-is. `faqs-page.js` only regenerates a category's entire accordion markup (fresh ids, escaped question/answer text, correct `data-bs-toggle`/`data-bs-parent` wiring) when that category's override has **at least one complete item** — a category with no override, or only incomplete items, keeps its original hardcoded accordion exactly as rendered today. This mirrors the "whole grid only replaced when the CMS has real items" contract already established for Testimonials/Homepage FAQ in `home.js` (PR 2b).
+
+### XXIX.5 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **96/96 suites, 7,434/7,434 tests pass** (full suite; +27 net new: 12 admin render/save tests in `tests/website-content.test.js`, 7 in new `tests/terms-and-conditions.test.js`, 8 in new `tests/faqs-page.test.js`).
+- `npm run build`: succeeds from a clean `dist/` (`rm -rf dist && npm run build`); confirmed `dist/terms-and-conditions.js`/`dist/faqs-page.js` exist and are referenced from `dist/terms-and-conditions.html`/`dist/faqs.html` ("Public pages: copied 72 files to dist/", +2 from before).
+
+### XXIX.6 — Git/worktree state
+
+Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.

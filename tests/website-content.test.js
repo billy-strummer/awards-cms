@@ -25,6 +25,8 @@ const dom = new JSDOM(
   <div id="wcFormContentContainer"></div>
   <div id="wcAboutPageContainer"></div>
   <div id="wcBecomeASponsorContainer"></div>
+  <div id="wcTermsContainer"></div>
+  <div id="wcFaqsPageContainer"></div>
 </body></html>`,
   { url: 'http://localhost' }
 );
@@ -1272,5 +1274,175 @@ describe('Website Content Module - Stage pill switcher (Hero & Key Action/Previe
     expect(saved.stage_3_winners.headline).toBe('Winners Headline');
 
     utils.showToast.mockRestore?.();
+  });
+});
+
+describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsAndConditions (BTA-121+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders pre-filled from cms_config, pre-filling all 10 sections', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'terms_and_conditions',
+          value: JSON.stringify({
+            pageTitle: 'Custom Title',
+            lastUpdated: '1 January 2027',
+            sections: [{ heading: 'Custom Heading 1', body: 'Custom body text.' }],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+
+    expect(document.getElementById('wcTerms_pageTitle').value).toBe('Custom Title');
+    expect(document.getElementById('wcTerms_lastUpdated').value).toBe('1 January 2027');
+    expect(document.getElementById('wcTerms_s0_heading').value).toBe('Custom Heading 1');
+    expect(document.getElementById('wcTerms_s0_body').value).toBe('Custom body text.');
+    // Section 2 wasn't in the override -- input is blank (the live page
+    // itself keeps its own default, this is just the admin-UI field state).
+    expect(document.getElementById('wcTerms_s1_heading').value).toBe('');
+    // All 10 sections are rendered, not just the ones with saved data.
+    expect(document.getElementById('wcTerms_s9_heading')).not.toBeNull();
+  });
+
+  test('shows a warning when loading fails', async () => {
+    apiClient.select = jest.fn().mockRejectedValue(new Error('db down'));
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    expect(document.getElementById('wcTermsContainer').innerHTML).toContain('Could not load');
+  });
+
+  test('is collapsed by default and shows a Default badge when unconfigured', async () => {
+    const card = document.querySelector('[data-wc-card-id="termsAndConditions"]');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.wc-accordion-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(card.querySelector('.wc-status-badge').textContent).toBe('Default');
+  });
+
+  test('shows a Customized badge when a cms_config override is saved', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'terms_and_conditions', value: JSON.stringify({ pageTitle: 'Custom Title' }) }],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    const card = document.querySelector('[data-wc-card-id="termsAndConditions"]');
+    expect(card.querySelector('.wc-status-badge').textContent).toBe('Customized');
+  });
+
+  test('saves pageTitle/lastUpdated and all 10 sections as one JSON object', async () => {
+    document.getElementById('wcTerms_pageTitle').value = 'New Title';
+    document.getElementById('wcTerms_lastUpdated').value = '2 February 2027';
+    document.getElementById('wcTerms_s0_heading').value = 'New Section 1 Heading';
+    document.getElementById('wcTerms_s0_body').value = 'New section 1 body.';
+
+    await websiteContentModule.saveTermsAndConditions();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({ key: 'terms_and_conditions' }),
+      { onConflict: 'key' }
+    );
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.pageTitle).toBe('New Title');
+    expect(saved.lastUpdated).toBe('2 February 2027');
+    expect(saved.sections).toHaveLength(10);
+    expect(saved.sections[0]).toEqual({ heading: 'New Section 1 Heading', body: 'New section 1 body.' });
+    expect(saved.sections[1]).toEqual({ heading: '', body: '' });
+    expect(utils.showToast).toHaveBeenCalledWith('Terms & Conditions saved', 'success');
+  });
+
+  test('shows an error toast when the save fails', async () => {
+    apiClient.upsert = jest.fn().mockRejectedValue(new Error('network down'));
+    await websiteContentModule.saveTermsAndConditions();
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to save Terms & Conditions'), 'error');
+  });
+});
+
+describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-121+)', () => {
+  beforeEach(async () => {
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    await websiteContentModule.renderFaqsPageSettings();
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('renders pre-filled from cms_config, one block per category', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'faqs_page',
+          value: JSON.stringify({
+            intro: 'Custom intro text.',
+            categories: [{ id: 'about', heading: 'Custom About Heading', items: [{ question: 'Q1?', answer: 'A1.' }] }],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderFaqsPageSettings();
+
+    expect(document.getElementById('wcFaqs_intro').value).toBe('Custom intro text.');
+    expect(document.getElementById('wcFaqsCat_about_heading').value).toBe('Custom About Heading');
+    expect(document.getElementById('wcFaqsCat_about_q0').value).toBe('Q1?');
+    expect(document.getElementById('wcFaqsCat_about_a0').value).toBe('A1.');
+    // All 6 categories are rendered even when only one has saved data.
+    expect(document.getElementById('wcFaqsCat_entering_heading')).not.toBeNull();
+    expect(document.getElementById('wcFaqsCat_info_heading')).not.toBeNull();
+  });
+
+  test('renders every category with headroom slots beyond its current default item count', async () => {
+    // "entering" has 10 real defaults -- slotCount is 12 (2 headroom slots).
+    expect(document.getElementById('wcFaqsCat_entering_q11')).not.toBeNull();
+    // "consumers" has 1 real default -- slotCount is 3 (2 headroom slots).
+    expect(document.getElementById('wcFaqsCat_consumers_q2')).not.toBeNull();
+  });
+
+  test('shows a warning when loading fails', async () => {
+    apiClient.select = jest.fn().mockRejectedValue(new Error('db down'));
+    await websiteContentModule.renderFaqsPageSettings();
+    expect(document.getElementById('wcFaqsPageContainer').innerHTML).toContain('Could not load');
+  });
+
+  test('is collapsed by default and shows a Default badge when unconfigured', async () => {
+    const card = document.querySelector('[data-wc-card-id="faqsPage"]');
+    expect(card).not.toBeNull();
+    expect(card.querySelector('.wc-accordion-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(card.querySelector('.wc-status-badge').textContent).toBe('Default');
+  });
+
+  test('saves only complete (question AND answer) slots per category, dropping incomplete ones', async () => {
+    document.getElementById('wcFaqs_intro').value = 'New intro.';
+    document.getElementById('wcFaqsCat_about_heading').value = 'New About Heading';
+    document.getElementById('wcFaqsCat_about_q0').value = 'New Q1?';
+    document.getElementById('wcFaqsCat_about_a0').value = 'New A1.';
+    // Slot 1 has a question but no answer -- must be dropped, not saved half-blank.
+    document.getElementById('wcFaqsCat_about_q1').value = 'Incomplete question with no answer?';
+
+    await websiteContentModule.saveFaqsPage();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith('cms_config', expect.objectContaining({ key: 'faqs_page' }), {
+      onConflict: 'key',
+    });
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.intro).toBe('New intro.');
+    expect(saved.categories).toHaveLength(6);
+    const about = saved.categories.find((c) => c.id === 'about');
+    expect(about.heading).toBe('New About Heading');
+    expect(about.items).toEqual([{ question: 'New Q1?', answer: 'New A1.' }]);
+  });
+
+  test('shows an error toast when the save fails', async () => {
+    apiClient.upsert = jest.fn().mockRejectedValue(new Error('network down'));
+    await websiteContentModule.saveFaqsPage();
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to save FAQs Page'), 'error');
   });
 });

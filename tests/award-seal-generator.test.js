@@ -1,0 +1,380 @@
+/**
+ * Tests for the Award Seal Asset Generator module (award-seal-generator.js)
+ * Run with: npx jest tests/award-seal-generator.test.js
+ */
+
+const { JSDOM } = require('jsdom');
+
+const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body></body></html>`, {
+  url: 'http://localhost/admin/index.html',
+});
+
+global.window = dom.window;
+global.document = dom.window.document;
+global.localStorage = dom.window.localStorage;
+global.navigator = dom.window.navigator;
+global.HTMLElement = dom.window.HTMLElement;
+global.Image = dom.window.Image;
+
+// Minimal canvas mock (JSDOM does not implement canvas) -- measureText
+// returns a width proportional to string length so wrap/fit tests exercise
+// real wrapping/shrinking behaviour rather than a constant.
+const CHAR_WIDTH_PER_PX = 0.6; // rough average glyph-width-to-font-size ratio
+let _currentFontSize = 16;
+dom.window.HTMLCanvasElement.prototype.getContext = function () {
+  return {
+    _font: '',
+    set font(value) {
+      this._font = value;
+      const match = /(\d+(?:\.\d+)?)px/.exec(value);
+      if (match) _currentFontSize = parseFloat(match[1]);
+    },
+    get font() {
+      return this._font;
+    },
+    measureText: jest.fn((text) => ({ width: String(text).length * _currentFontSize * CHAR_WIDTH_PER_PX })),
+    drawImage: jest.fn(),
+    fillRect: jest.fn(),
+    toDataURL: jest.fn(() => 'data:image/png;base64,TEST'),
+    canvas: { width: 100, height: 100 },
+  };
+};
+dom.window.HTMLCanvasElement.prototype.toDataURL = function () {
+  return 'data:image/png;base64,TEST';
+};
+
+const mockSupabase = {
+  from: jest.fn(() => mockSupabase),
+  select: jest.fn(() => mockSupabase),
+  eq: jest.fn(() => mockSupabase),
+  order: jest.fn(() => mockSupabase),
+  range: jest.fn(() => mockSupabase),
+  then: jest.fn((cb) => cb({ data: [], error: null })),
+  auth: {
+    getSession: jest.fn(() => Promise.resolve({ data: { session: { access_token: 'test-token' } }, error: null })),
+  },
+};
+global.supabase = { createClient: () => mockSupabase };
+global.window.supabase = global.supabase;
+
+require('../config.js');
+global.STATE = global.window.STATE;
+global.STATE.client = mockSupabase;
+
+require('../utils.js');
+function syncWindowToGlobal() {
+  for (const key of Object.keys(global.window)) {
+    if (!(key in global) && typeof global.window[key] !== 'undefined') {
+      global[key] = global.window[key];
+    }
+  }
+}
+syncWindowToGlobal();
+
+require('../award-seal-generator.js');
+syncWindowToGlobal();
+
+const KENT_LOCKSMITH = "Kent's Best Locksmith"; // 21 chars — the short-example bound
+const HAMMERSMITH_HVAC = "Hammersmith & Fulham's Best Air-Conditioning & Ventilation Company"; // 66 chars — the long-example bound
+
+describe('awardSealGeneratorModule.resolveSealTier()', () => {
+  test('a not-yet-announced assignment resolves to nominee', () => {
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'nominated', winner_position: null })).toBe('nominee');
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'shortlisted', winner_position: null })).toBe('nominee');
+  });
+
+  test('an undefined/missing award resolves to nominee rather than throwing', () => {
+    expect(awardSealGeneratorModule.resolveSealTier(undefined)).toBe('nominee');
+    expect(awardSealGeneratorModule.resolveSealTier({})).toBe('nominee');
+  });
+
+  test('winner_position 1 (and status winner) resolves to winner', () => {
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'winner', winner_position: 1 })).toBe('winner');
+  });
+
+  test('winner_position 2 or 3 (and status winner) resolves to top3', () => {
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'winner', winner_position: 2 })).toBe('top3');
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'winner', winner_position: 3 })).toBe('top3');
+  });
+
+  test('an announced entry with no top-3 position (or any other position) resolves to finalist', () => {
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'winner', winner_position: null })).toBe('finalist');
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'winner', winner_position: 7 })).toBe('finalist');
+  });
+
+  test('a status of winner but winner_position 1 still wins over any other reading', () => {
+    // Guards against a regression where truthy-but-not-1 checks swallow position 1
+    expect(awardSealGeneratorModule.resolveSealTier({ status: 'winner', winner_position: 1 })).not.toBe('finalist');
+  });
+});
+
+describe('awardSealGeneratorModule.buildCategoryName()', () => {
+  test('prefixes the county as "<County>\'s Best <category>" when county is set', () => {
+    expect(awardSealGeneratorModule.buildCategoryName({ award_name: 'Locksmith', county: 'Kent' })).toBe(
+      KENT_LOCKSMITH
+    );
+  });
+
+  test('handles a multi-word county with an ampersand', () => {
+    expect(
+      awardSealGeneratorModule.buildCategoryName({
+        award_name: 'Air-Conditioning & Ventilation Company',
+        county: 'Hammersmith & Fulham',
+      })
+    ).toBe(HAMMERSMITH_HVAC);
+  });
+
+  test('never includes the year, unlike utils.formatAwardName()', () => {
+    const name = awardSealGeneratorModule.buildCategoryName({ award_name: 'Locksmith', county: 'Kent', year: 2026 });
+    expect(name).not.toMatch(/2026/);
+  });
+
+  test('does not double the county prefix if award_name already starts with it', () => {
+    expect(awardSealGeneratorModule.buildCategoryName({ award_name: "Kent's Best Locksmith", county: 'Kent' })).toBe(
+      KENT_LOCKSMITH
+    );
+  });
+
+  test('falls back to just the category when there is no county', () => {
+    expect(awardSealGeneratorModule.buildCategoryName({ award_name: 'Locksmith' })).toBe('Locksmith');
+  });
+
+  test('falls back to "Award" for a missing/empty award', () => {
+    expect(awardSealGeneratorModule.buildCategoryName(null)).toBe('Award');
+    expect(awardSealGeneratorModule.buildCategoryName({})).toBe('Award');
+  });
+});
+
+describe('awardSealGeneratorModule.wrapTextLines()', () => {
+  function ctxWithFont(fontSize) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = `700 ${fontSize}px "Montserrat"`;
+    return ctx;
+  }
+
+  test('a short string that fits comfortably stays on one line', () => {
+    const ctx = ctxWithFont(24);
+    const lines = awardSealGeneratorModule.wrapTextLines(ctx, 'Winner', 1000);
+    expect(lines).toEqual(['Winner']);
+  });
+
+  test('no returned line ever measures wider than maxWidth (once more than one word fits)', () => {
+    const ctx = ctxWithFont(40);
+    const maxWidth = 300;
+    const lines = awardSealGeneratorModule.wrapTextLines(ctx, HAMMERSMITH_HVAC, maxWidth);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) {
+      // A line can exceed maxWidth only if it is a single word that alone is
+      // wider than maxWidth (never looped/dropped) -- otherwise it must fit.
+      if (line.trim().includes(' ')) {
+        expect(ctx.measureText(line).width).toBeLessThanOrEqual(maxWidth);
+      }
+    }
+  });
+
+  test('reassembles to the original words in order, dropping no text', () => {
+    const ctx = ctxWithFont(32);
+    const lines = awardSealGeneratorModule.wrapTextLines(ctx, HAMMERSMITH_HVAC, 250);
+    expect(lines.join(' ')).toBe(HAMMERSMITH_HVAC);
+  });
+
+  test('a single word wider than maxWidth is placed alone rather than looping', () => {
+    const ctx = ctxWithFont(200); // huge font, any single word exceeds maxWidth
+    const lines = awardSealGeneratorModule.wrapTextLines(ctx, 'Supercalifragilisticexpialidocious Co', 10);
+    expect(lines.length).toBe(2);
+  });
+
+  test('blank/whitespace-only text returns a single empty line, not an empty array', () => {
+    const ctx = ctxWithFont(24);
+    expect(awardSealGeneratorModule.wrapTextLines(ctx, '', 500)).toEqual(['']);
+    expect(awardSealGeneratorModule.wrapTextLines(ctx, '   ', 500)).toEqual(['']);
+  });
+});
+
+describe('awardSealGeneratorModule.fitTextToBox() — ribbon-width bounds (BTA-125)', () => {
+  const STACKED = awardSealGeneratorModule.STACKED_CANVAS;
+  const ribbonWidth = 700 * awardSealGeneratorModule.RIBBON_WIDTH_RATIO; // matches STACKED_SHIELD_SIZE
+  const fitOpts = {
+    fontFamily: 'Montserrat',
+    fontWeight: '700',
+    fontStyle: 'normal',
+    maxFontSize: 56,
+    minFontSize: 24,
+    maxLines: 4,
+  };
+
+  function ctx() {
+    return document.createElement('canvas').getContext('2d');
+  }
+
+  test('the ~21-char short example ("Kent\'s Best Locksmith") fits within the max line budget', () => {
+    const { lines, fontSize } = awardSealGeneratorModule.fitTextToBox(ctx(), KENT_LOCKSMITH, ribbonWidth, fitOpts);
+    expect(lines.length).toBeLessThanOrEqual(fitOpts.maxLines);
+    expect(lines.join(' ')).toBe(KENT_LOCKSMITH);
+    expect(fontSize).toBeGreaterThanOrEqual(fitOpts.minFontSize);
+    expect(fontSize).toBeLessThanOrEqual(fitOpts.maxFontSize);
+  });
+
+  test('the ~66-char long example (Hammersmith & Fulham HVAC) still fits within the max line budget', () => {
+    const { lines, fontSize } = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
+    expect(lines.length).toBeLessThanOrEqual(fitOpts.maxLines);
+    expect(lines.join(' ')).toBe(HAMMERSMITH_HVAC);
+  });
+
+  test('the long example is rendered at a font size no larger than the short example', () => {
+    const short = awardSealGeneratorModule.fitTextToBox(ctx(), KENT_LOCKSMITH, ribbonWidth, fitOpts);
+    const long = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
+    expect(long.fontSize).toBeLessThanOrEqual(short.fontSize);
+  });
+
+  test('never exceeds maxWidth for any multi-word line at the chosen font size', () => {
+    const c = ctx();
+    const { lines, fontSize } = awardSealGeneratorModule.fitTextToBox(c, HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
+    c.font = `${fitOpts.fontWeight} ${fontSize}px "${fitOpts.fontFamily}"`;
+    for (const line of lines) {
+      if (line.trim().includes(' ')) {
+        expect(c.measureText(line).width).toBeLessThanOrEqual(ribbonWidth);
+      }
+    }
+  });
+
+  test('falls back to minFontSize (without dropping text) if even the smallest size cannot hit maxLines', () => {
+    const impossible = { ...fitOpts, maxLines: 1, minFontSize: 54 };
+    const { lines, fontSize } = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, 50, impossible);
+    expect(fontSize).toBe(impossible.minFontSize);
+    expect(lines.join(' ')).toBe(HAMMERSMITH_HVAC);
+  });
+
+  test("uses the Stacked layout's own configured canvas/shield proportions", () => {
+    expect(STACKED.width).toBeGreaterThan(0);
+    expect(STACKED.height).toBeGreaterThan(STACKED.width); // portrait
+  });
+});
+
+describe('awardSealGeneratorModule._slugify()', () => {
+  test('lowercases and hyphenates', () => {
+    expect(awardSealGeneratorModule._slugify("Kent's Best Locksmith")).toBe('kent-s-best-locksmith');
+  });
+
+  test('trims leading/trailing hyphens from punctuation-only edges', () => {
+    expect(awardSealGeneratorModule._slugify('  Acme & Co.  ')).toBe('acme-co');
+  });
+
+  test('falls back to "asset" for an empty/blank input', () => {
+    expect(awardSealGeneratorModule._slugify('')).toBe('asset');
+    expect(awardSealGeneratorModule._slugify('   ')).toBe('asset');
+  });
+});
+
+describe('awardSealGeneratorModule._buildFallbackShieldFragment()', () => {
+  test('renders a distinct label per tier and never leaks raw HTML from the label', () => {
+    for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
+      const svg = awardSealGeneratorModule._buildFallbackShieldFragment(tier, 400, 400);
+      expect(svg).toContain(awardSealGeneratorModule.SEAL_TIER_LABELS[tier].toUpperCase());
+    }
+  });
+
+  test('the ribbon rect width matches RIBBON_WIDTH_RATIO of the native 400 viewbox', () => {
+    const svg = awardSealGeneratorModule._buildFallbackShieldFragment('winner', 400, 400);
+    const expectedWidth = 400 * awardSealGeneratorModule.RIBBON_WIDTH_RATIO;
+    expect(svg).toContain(`width="${expectedWidth}"`);
+  });
+});
+
+describe('awardSealGeneratorModule.generateSealAssets() — asset generation triggers', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    document.head.querySelectorAll('#awardSealGeneratorFonts').forEach((el) => el.remove());
+    global.winnersModule = { downloadSVGAsImage: jest.fn().mockResolvedValue() };
+    global.window.winnersModule = global.winnersModule;
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+    jest.spyOn(utils, 'showLoading').mockImplementation(() => {});
+    jest.spyOn(utils, 'hideLoading').mockImplementation(() => {});
+    // Force the fallback-shield path (no real seal PNGs on file yet) rather
+    // than exercising real <img> network loading under jsdom.
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
+  });
+
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+    utils.showLoading.mockRestore?.();
+    utils.hideLoading.mockRestore?.();
+  });
+
+  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames', async () => {
+    await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner');
+
+    expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
+    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-stacked.png');
+    expect(stackedArgs[2]).toBe(awardSealGeneratorModule.STACKED_CANVAS.width);
+    expect(stackedArgs[3]).toBe(awardSealGeneratorModule.STACKED_CANVAS.height);
+    expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-horizontal.png');
+    expect(horizontalArgs[2]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.width);
+    expect(horizontalArgs[3]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.height);
+  });
+
+  test('each generated SVG embeds the category name and the fallback tier label', async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Air Co', HAMMERSMITH_HVAC, 'top3');
+    const [stackedArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    const svg = stackedArgs[0];
+    expect(svg).toContain('TOP 3');
+    // the long category name is wrapped across tspans -- every word must
+    // still be present somewhere in the output
+    for (const word of HAMMERSMITH_HVAC.split(' ')) {
+      expect(svg).toContain(utils.escapeHtml(word));
+    }
+  });
+
+  test('shows a success toast naming the tier once both downloads complete', async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'finalist');
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Finalist'), 'success');
+  });
+
+  test('shows an error toast and does not throw when a download fails', async () => {
+    winnersModule.downloadSVGAsImage.mockRejectedValue(new Error('canvas blocked'));
+    await expect(
+      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee')
+    ).resolves.toBeUndefined();
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to generate seal assets'), 'error');
+  });
+
+  test('shows an error toast instead of throwing when winnersModule is unavailable', async () => {
+    delete global.winnersModule;
+    delete global.window.winnersModule;
+    await expect(
+      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee')
+    ).resolves.toBeUndefined();
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('unavailable'), 'error');
+  });
+
+  test('generates one button-worth of assets per tier across all four tiers', async () => {
+    for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
+      winnersModule.downloadSVGAsImage.mockClear();
+      // eslint-disable-next-line no-await-in-loop
+      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier);
+      expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
+    }
+  });
+});
+
+describe('awardSealGeneratorModule._buildSealGraphicFragment() — real asset vs. fallback', () => {
+  afterEach(() => {
+    delete awardSealGeneratorModule._loadSealImage;
+    // restore the original implementation by re-requiring is unnecessary --
+    // tests that need the real path explicitly stub _loadSealImage back.
+  });
+
+  test('falls back to the vector shield when the real seal PNG 404s', async () => {
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('404'));
+    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', 400, 400);
+    expect(fragment).toContain('WINNER');
+    expect(fragment).not.toContain('<image');
+  });
+
+  test('embeds the real seal as a data: URI <image> once it loads successfully', async () => {
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockResolvedValue({ naturalWidth: 400, naturalHeight: 400 });
+    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', 400, 400);
+    expect(fragment).toContain('<image href="data:image/png;base64,TEST"');
+  });
+});

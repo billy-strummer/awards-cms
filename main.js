@@ -40,6 +40,7 @@ export { dashboardModule } from './dashboard.js';
 export { regionHubModule } from './region-hub.js';
 export { judgingWorkspaceModule } from './judging-workspace.js';
 export { winnerPackModule } from './winner-pack.js';
+export { awardSealGeneratorModule } from './award-seal-generator.js';
 
 // Settings & admin
 export { settingsModule } from './settings.js';

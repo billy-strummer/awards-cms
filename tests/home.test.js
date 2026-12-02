@@ -374,6 +374,37 @@ describe('home.js — Featured showcase: Nominees vs Winners (BTA-120+)', () => 
     expect(document.getElementById('nominees-grid').innerHTML).toContain('Acme');
   });
 
+  test('renders a nominee logo with the company name as alt text, not blank (SEO/accessibility)', async () => {
+    buildDom();
+    const fetchSpy = jest.fn().mockImplementation((url, opts) => {
+      const action = JSON.parse(opts.body).action;
+      if (action === 'load_entries') {
+        return Promise.resolve({
+          json: () =>
+            Promise.resolve({
+              entries: [
+                {
+                  id: 'e1',
+                  organisations: { company_name: 'Acme', logo_url: 'https://example.com/acme-logo.png' },
+                  awards: {},
+                },
+              ],
+            }),
+        });
+      }
+      return Promise.resolve({ json: () => Promise.resolve({}) });
+    });
+    global.fetch = fetchSpy;
+    global.window.fetch = fetchSpy;
+
+    require('../home.js');
+    await flush();
+
+    const html = document.getElementById('nominees-grid').innerHTML;
+    expect(html).toContain('alt="Acme"');
+    expect(html).not.toContain('alt=""');
+  });
+
   test('loads winners (not nominees) and applies Stage 3 featured copy at Stage 3', async () => {
     buildDom();
     const fetchSpy = jest.fn().mockImplementation((url, opts) => {
@@ -406,6 +437,38 @@ describe('home.js — Featured showcase: Nominees vs Winners (BTA-120+)', () => 
     expect(document.getElementById('nominees-grid').innerHTML).toContain('Champion Co');
     expect(document.getElementById('nominees-heading').textContent).toBe('Meet the Winners');
     expect(document.getElementById('nominees-cta-text').textContent).toBe('See All Winners');
+  });
+
+  test('renders a winner logo with the company name as alt text, not blank (SEO/accessibility)', async () => {
+    buildDom();
+    const fetchSpy = jest.fn().mockImplementation((url, opts) => {
+      const action = JSON.parse(opts.body).action;
+      if (action === 'load_winners') {
+        return Promise.resolve({
+          json: () =>
+            Promise.resolve({
+              winners: [
+                { company_name: 'Champion Co', logo_url: 'https://example.com/champion-logo.png', placement: 1 },
+              ],
+            }),
+        });
+      }
+      if (url === '/api/entry-proxy') {
+        return Promise.resolve({
+          json: () => Promise.resolve({ homepage_content: { active_stage: 'stage_3_winners' } }),
+        });
+      }
+      return Promise.resolve({ json: () => Promise.resolve({}) });
+    });
+    global.fetch = fetchSpy;
+    global.window.fetch = fetchSpy;
+
+    require('../home.js');
+    await flush();
+
+    const html = document.getElementById('nominees-grid').innerHTML;
+    expect(html).toContain('alt="Champion Co"');
+    expect(html).not.toContain('alt=""');
   });
 });
 

@@ -4196,4 +4196,39 @@ Since neither page has a `<footer>` (so `public-site-settings.js` is a dead end 
 
 ### XXIX.6 — Git/worktree state
 
-Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR #390 opened against `main`, **held unmerged pending user review**.
+Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR #390 opened against `main`, held unmerged pending user review. **Update: PR #390 reviewed and merged to `main` (merge commit `b75c76a`)** — see the Status Log for confirmation.
+
+## XXX. SEO audit implementation: canonical tags, Organization/WebSite/BreadcrumbList schema, sitemap.xml, llms.txt, alt-text fix (2026-12-02)
+
+User supplied a second copy of the same third-party developer's SEO recommendations (canonical URLs, schema markup, llms.txt, sitemap, alt-text complaint) already tracked in `SEO-AUDIT-TODO.md` (2026-09-08). Per standing protocol, did a fresh read-only audit against the *current* repo rather than trusting the September findings as still accurate — a lot had shipped since then (the whole Website Content CMS module didn't exist in September). Presented findings + an implementation plan and got explicit approval (including the bare-URL-canonical decision for `public-voting.html`) before writing any code.
+
+### XXX.1 — Re-audit findings beyond what September already covered
+
+- Confirmed `home.html`'s canonical tag is still hardcoded to the Vercel staging domain (SEO-C1 still live); every other public page still has none.
+- Confirmed clean URLs like `/best-electricians/manchester/` don't exist on this site at all — `vercel.json`'s only rewrite sends any extensionless path to `index.html` (the admin SPA); every real page is `name.html`.
+- Confirmed `sitemap.xml` still doesn't exist despite `robots.txt` pointing at it (SEO-H2 still a live 404).
+- Confirmed zero JSON-LD exists anywhere in the repo.
+- **New finding, not in the September audit:** `somerset-brickwork-masonry-simple.html` is a genuine, completely unlinked duplicate of `somerset-brickwork-masonry.html` (an orphaned alternate "stripped-back list view" of the same nominees) — exactly the "don't self-canonicalize a duplicate page" case the developer's own recommendations warn about.
+- **New finding:** `award-nominees.html`, `award_companies.html`, `company-profile.html` all require login (session-based navigation, no URL params) and render nothing but "Please log in..." without it, yet none had `noindex` or a `robots.txt` entry — unlike every other auth-gated page.
+- **New finding:** `home.js`'s `renderNominees()`/`renderWinners()` (the homepage's live featured-showcase grids) both rendered the company's actual logo with `alt=""` — empty, not a placeholder string, and a different bug from the one the developer originally reported (which still could not be reproduced — no literal `"Your logo"` string exists anywhere).
+- Confirmed `public-voting.html` already renders a real per-filter breadcrumb, flag and JS-set `document.title`, more landing-page-like than the September audit assumed — flagged as a real decision point (bare-URL vs exact-combination canonical) rather than defaulted into; the user chose bare-URL.
+
+### XXX.2 — Implementation
+
+- **`build.js`:** new `CANONICAL_PAGES` map (14 genuinely public/indexable pages, keyed by filename) + a `canonicalHref()` helper, both reused for two purposes so they can never drift apart: (1) inserting/replacing a self-referencing `<link rel="canonical">` templated from `APP_URL` during the existing per-page HTML processing loop (fixes `home.html`'s wrong-domain tag via the same code path — `home.html` maps to the bare root `/`, not `/home.html`; `public-voting.html`/`vote.html` map to their bare path, ignoring any query string); (2) generating `dist/sitemap.xml` from the same list afterward, excluding `somerset-brickwork-masonry-simple.html` (whose canonical points at the real page instead of itself). Also added a generic `__APP_URL__` template-token replacement (applied to every public HTML page) so any future static content needing an absolute URL has a ready-made mechanism that doesn't require hand-typing a real domain into source — exactly the anti-pattern SEO-C1 was about.
+- **`robots.txt` + 3 pages:** added `Disallow` entries and `<meta name="robots" content="noindex, nofollow">` to `award-nominees.html`, `award_companies.html`, `company-profile.html`.
+- **`public-site-settings.js`:** new `applyOrganizationSchema()` injects a single `<script type="application/ld+json">` (`@graph` of `Organization` + `WebSite`) into every page that already runs this shared script's footer-gated fetch. `name`/`url`/`logo` are always real (brand name; `window.location.origin` — correct in production and on a Vercel preview alike, no extra plumbing needed); `legalName`/`address`/`telephone`/`email`/`sameAs` are added only when the admin has actually configured the corresponding Website Content → Site-Wide field — the footer's own `"[Company Name Placeholder]"` text is pure static HTML that never flows through this data path, so there is no route by which placeholder copy could end up marked up as real data. `sameAs` further filters to visible `http(s)` links only.
+- **`BreadcrumbList`:** static JSON-LD on `somerset-brickwork-masonry.html` mirroring its real visible breadcrumb exactly (via the new `__APP_URL__` token); dynamic JSON-LD in `public-voting.js`'s `updateHero()`, built from the same `crumbs` array already used to render the visible breadcrumb — the current/last crumb has no `item` field in the schema either, matching Google's own documented examples, since it has no `href` in the visible breadcrumb.
+- **`llms.txt`:** new static root file (added to `build.js`'s `PUBLIC_ASSETS`), describing the programme and linking the pages with real content — written now per explicit instruction, ahead of the September audit's own "wait for the directory to launch" deferral, worded so nothing in it claims the directory is live.
+- **`home.js`:** fixed both `alt=""` bugs to use the company name, matching the existing fallback pattern (`'Nominee'`/`'Winner'`) already used for the visible text in the same functions.
+
+### XXX.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **96/96 suites, 7,444/7,444 tests pass** (full suite; +10 net new: 2 `home.js` alt-text tests, 4 Organization/WebSite JSON-LD tests, 4 BreadcrumbList tests).
+- `npm run build`: succeeds from a clean `dist/`; with a representative `APP_URL` set, manually inspected `dist/` output — confirmed every curated page's canonical tag, `sitemap.xml`'s 14 URLs (and `-simple.html`'s correct exclusion), `-simple.html`'s canonical pointing at the real page, the 3 auth-gated pages' `noindex` + absence of any canonical, and the resolved `__APP_URL__` token in the static `BreadcrumbList`. Also confirmed the build degrades gracefully (skips sitemap/canonicals, logs why) when `APP_URL` is unset, matching the existing `og:url` pattern's own fallback behaviour.
+- `SEO-AUDIT-TODO.md` updated in the same commit: SEO-C1/H1/H2/H3/L1 marked resolved, SEO-U1 marked partially resolved (new bugs found and fixed; the originally-reported string still not reproducible), SEO-M1 (meta descriptions) explicitly left open as out of this round's approved scope.
+
+### XXX.4 — Git/worktree state
+
+Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.

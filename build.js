@@ -286,6 +286,45 @@ async function build() {
   if (supabaseUrl) console.log('  Supabase: credentials injected from environment');
   console.log(`  Sentry: ${sentryDsn ? 'DSN injected from environment' : 'disabled (SENTRY_DSN not set)'}`);
 
+  // SEO: self-referencing canonical tags for the curated set of genuinely
+  // public, indexable pages. Keyed by filename; the value is the path
+  // appended to APP_URL ('' means the bare root, i.e. home.html's real
+  // URL is '/', not '/home.html'). Query-string-driven pages
+  // (public-voting.html, vote.html) canonicalize to their bare path,
+  // ignoring the query string, since neither has server-rendered
+  // per-combination content yet -- revisit if/when they do.
+  // somerset-brickwork-masonry-simple.html is a genuine duplicate of
+  // somerset-brickwork-masonry.html (an orphaned alternate rendering,
+  // linked from nowhere on the site) -- it canonicalizes to the real page
+  // instead of itself, and is excluded from the sitemap below, rather than
+  // asking Google to index the same nominee list twice.
+  // Everything NOT in this list (admin, auth-gated, transactional,
+  // internal-planning, the home-stage2.html redirect stub) gets no
+  // canonical tag and no sitemap entry, matching its existing
+  // noindex/robots.txt treatment.
+  const CANONICAL_PAGES = {
+    'home.html': '',
+    'about.html': 'about.html',
+    'become-a-sponsor.html': 'become-a-sponsor.html',
+    'faqs.html': 'faqs.html',
+    'terms-and-conditions.html': 'terms-and-conditions.html',
+    'privacy-policy.html': 'privacy-policy.html',
+    'cookie-policy.html': 'cookie-policy.html',
+    'public-voting.html': 'public-voting.html',
+    'vote.html': 'vote.html',
+    'public-winners.html': 'public-winners.html',
+    'submit-entry.html': 'submit-entry.html',
+    'nominate.html': 'nominate.html',
+    'industry-leader.html': 'industry-leader.html',
+    'somerset-brickwork-masonry.html': 'somerset-brickwork-masonry.html',
+    'somerset-brickwork-masonry-simple.html': 'somerset-brickwork-masonry.html',
+  };
+
+  function canonicalHref(target) {
+    const base = appUrl.replace(/\/$/, '');
+    return target ? `${base}/${target}` : `${base}/`;
+  }
+
   // 4. Copy public-facing pages and their assets
   // These standalone pages have their own JS/CSS (not part of the admin bundle)
   const PUBLIC_PAGES = [
@@ -332,6 +371,7 @@ async function build() {
   // Also copy shared assets needed by public pages
   const PUBLIC_ASSETS = [
     'robots.txt',
+    'llms.txt',
     'config.js',
     'images/logos/non-stacked/BTA_Corporate_Horizontal-Black-and-White-01.png',
     'images/logos/non-stacked/BTA_Corporate_Horizontal-Black-and-White-02.png',
@@ -383,6 +423,22 @@ async function build() {
               `$1\n  <meta property="og:url" content="${appUrl.replace(/\/$/, '')}/${file}">`
             );
           }
+          // Self-referencing canonical tag for the curated set of
+          // indexable pages (see CANONICAL_PAGES above). Replaces an
+          // existing tag if one's already there (e.g. home.html's own,
+          // previously hardcoded to the wrong domain) rather than adding
+          // a duplicate.
+          if (Object.prototype.hasOwnProperty.call(CANONICAL_PAGES, file)) {
+            const canonicalTag = `<link rel="canonical" href="${canonicalHref(CANONICAL_PAGES[file])}">`;
+            pageHtml = /<link rel="canonical"[^>]*>/.test(pageHtml)
+              ? pageHtml.replace(/<link rel="canonical"[^>]*>/, canonicalTag)
+              : pageHtml.replace(/(<meta name="viewport"[^>]*>)/, `$1\n  ${canonicalTag}`);
+          }
+          // Generic templating token for any other absolute-URL content a
+          // page needs at build time (e.g. a static JSON-LD block) --
+          // avoids hardcoding a real domain into source the way the
+          // canonical tags above previously did.
+          pageHtml = pageHtml.split('__APP_URL__').join(appUrl.replace(/\/$/, ''));
         }
         fs.writeFileSync(dest, pageHtml);
       } else {
@@ -391,6 +447,24 @@ async function build() {
       copiedCount++;
     }
   });
+
+  // Sitemap: generated from the same CANONICAL_PAGES list used for the
+  // canonical tags above, so it can never drift out of sync with what
+  // actually claims to be the preferred URL for its own content.
+  // somerset-brickwork-masonry-simple.html is deliberately excluded --
+  // its canonical points at the real page instead of itself, so listing
+  // it here too would tell Google to index the same content twice.
+  if (appUrl) {
+    const sitemapUrls = Object.keys(CANONICAL_PAGES)
+      .filter((file) => file !== 'somerset-brickwork-masonry-simple.html')
+      .map((file) => canonicalHref(CANONICAL_PAGES[file]));
+    const urlsXml = sitemapUrls.map((u) => `  <url>\n    <loc>${u}</loc>\n  </url>`).join('\n');
+    const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+    fs.writeFileSync(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml);
+    console.log(`  Sitemap: generated sitemap.xml with ${sitemapUrls.length} URLs`);
+  } else {
+    console.log('  Sitemap: skipped (APP_URL not set)');
+  }
 
   // Copy any JS files referenced by public pages that aren't in the bundle.
   // BTA-073: this list and PUBLIC_PAGES/PUBLIC_ASSETS above are maintained

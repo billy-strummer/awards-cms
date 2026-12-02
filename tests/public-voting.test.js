@@ -14,6 +14,8 @@ const dom = new JSDOM(
   <meta name="supabase-anon-key" content="test-key">
 </head><body>
   <div id="publicToastContainer"></div>
+  <p id="votingHeroTitle"></p>
+  <p id="votingBreadcrumb"></p>
   <div id="entriesGrid"></div>
   <div id="awardFilter"><option value="">All Categories</option></div>
   <span id="totalVotes">0</span>
@@ -968,5 +970,61 @@ describe('votingSystem.setupEventListeners()', () => {
     expect(sessionStorage.getItem('voterName')).toBeNull();
 
     submitSpy.mockRestore();
+  });
+});
+
+describe('votingSystem.updateHero() — BreadcrumbList structured data (SEO)', () => {
+  function getLdJson() {
+    const el = document.getElementById('bta-breadcrumb-ld-json');
+    return el ? JSON.parse(el.textContent) : null;
+  }
+
+  test('mirrors the visible category breadcrumb as BreadcrumbList schema', () => {
+    votingSystem.activeFilters = { category: 'Electrician', sector: null, city: null, country: null };
+    votingSystem.updateHero();
+
+    const ld = getLdJson();
+    expect(ld['@context']).toBe('https://schema.org');
+    expect(ld['@type']).toBe('BreadcrumbList');
+    expect(ld.itemListElement.map((i) => i.name)).toEqual(['Home', 'Categories', 'Electrician']);
+    expect(ld.itemListElement[0].item).toBe('http://localhost/home.html');
+    expect(ld.itemListElement[1].item).toBe('http://localhost/home.html#categories');
+    // The current/last crumb has no href in the visible breadcrumb, so it
+    // gets no "item" field in the schema either -- matches Google's own
+    // documented BreadcrumbList examples.
+    expect(ld.itemListElement[2].item).toBeUndefined();
+    expect(ld.itemListElement.map((i) => i.position)).toEqual([1, 2, 3]);
+  });
+
+  test('mirrors the city/country breadcrumb', () => {
+    votingSystem.activeFilters = { category: null, sector: null, city: 'Manchester', country: 'england' };
+    votingSystem.updateHero();
+
+    const ld = getLdJson();
+    expect(ld.itemListElement.map((i) => i.name)).toEqual(['Home', 'Locations', 'England', 'Manchester']);
+  });
+
+  test('falls back to a single "Vote Now" crumb with no filters', () => {
+    votingSystem.activeFilters = { category: null, sector: null, city: null, country: null };
+    votingSystem.updateHero();
+
+    const ld = getLdJson();
+    expect(ld.itemListElement.map((i) => i.name)).toEqual(['Home', 'Vote Now']);
+  });
+
+  test('is a no-op when the hero markup is absent from the page', () => {
+    const minimalDom = new JSDOM(`<!DOCTYPE html><html><head></head><body></body></html>`, {
+      url: 'http://localhost',
+    });
+    global.window = minimalDom.window;
+    global.document = minimalDom.window.document;
+
+    votingSystem.activeFilters = { category: 'Electrician' };
+    expect(() => votingSystem.updateHero()).not.toThrow();
+    expect(document.getElementById('bta-breadcrumb-ld-json')).toBeNull();
+
+    // Restore the shared fixture for any test file run after this one.
+    global.window = dom.window;
+    global.document = dom.window.document;
   });
 });

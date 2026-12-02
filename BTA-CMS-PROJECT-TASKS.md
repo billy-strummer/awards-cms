@@ -4227,4 +4227,4 @@ Chosen deliberately over "just pre-fill every field with its default value on lo
 
 ### XXX.4 — Git/worktree state
 
-Branch `claude/fix-terms-conditions-editing` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.
+Branch `claude/fix-terms-conditions-editing` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #392 opened against `main`, **held unmerged pending user review**.

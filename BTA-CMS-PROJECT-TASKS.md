@@ -4328,4 +4328,4 @@ User requested a one-click **Award Seal Asset Generator** inside the Organisatio
 
 ### XXXIII.4 — Git/worktree state
 
-Branch `claude/award-seal-asset-generator` (off `main`, at PR #393's merge commit `7bd808d`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review** — specifically pending confirmation of the exact seal asset paths/specs above before the real graphics are supplied.
+Branch `claude/award-seal-asset-generator` (off `main`, at PR #393's merge commit `7bd808d`). All of the above committed and pushed to this branch; PR #394 opened against `main`, **held unmerged pending user review** — specifically pending confirmation of the exact seal asset paths/specs above before the real graphics are supplied.

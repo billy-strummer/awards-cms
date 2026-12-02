@@ -4196,4 +4196,4 @@ Since neither page has a `<footer>` (so `public-site-settings.js` is a dead end 
 
 ### XXIX.6 — Git/worktree state
 
-Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.
+Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR #390 opened against `main`, **held unmerged pending user review**.

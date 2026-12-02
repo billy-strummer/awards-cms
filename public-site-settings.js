@@ -274,6 +274,70 @@
     setText('sponsor-hero-subtext', hero.subtext);
   }
 
+  // Creates, or updates in place, a <script type="application/ld+json">
+  // element in <head> holding the given data -- keyed by id so re-running
+  // this (there's no reason to, but it's cheap insurance) replaces rather
+  // than duplicates.
+  function injectJsonLd(id, data) {
+    let el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement('script');
+      el.type = 'application/ld+json';
+      el.id = id;
+      document.head.appendChild(el);
+    }
+    el.textContent = JSON.stringify(data);
+  }
+
+  // Organization + WebSite structured data (schema.org). name/url/logo are
+  // always real -- the brand itself, not something an admin configures --
+  // and url/logo are built from the page's own actual origin, so they're
+  // correct in production and on a Vercel preview deployment alike without
+  // needing a separate build-time-injected value.
+  //
+  // legalName/address/telephone/email/sameAs are added ONLY when an admin
+  // has actually set the corresponding field in Website Content -> Site-
+  // Wide -- the footer's own "[Company Name Placeholder]" etc. text is pure
+  // static HTML that never flows through this settings object, so there is
+  // no path by which placeholder copy could end up marked up as real data.
+  function applyOrganizationSchema(settings) {
+    const origin = window.location.origin;
+    const siteUrl = origin + '/';
+
+    const organization = {
+      '@type': 'Organization',
+      name: 'British Trade Awards',
+      url: siteUrl,
+      logo: origin + '/images/logos/non-stacked/BTA_Corporate_Horizontal-Texture.png',
+    };
+    if (settings.company_name) organization.legalName = settings.company_name;
+    if (settings.company_address) {
+      organization.address = { '@type': 'PostalAddress', streetAddress: settings.company_address };
+    }
+    if (settings.contact_phone) organization.telephone = settings.contact_phone;
+    if (settings.contact_email) organization.email = settings.contact_email;
+
+    const sameAs = (settings.social_links || [])
+      .filter(function (s) {
+        return s && isHttpUrl(s.url) && s.visible !== false;
+      })
+      .map(function (s) {
+        return s.url;
+      });
+    if (sameAs.length) organization.sameAs = sameAs;
+
+    const website = {
+      '@type': 'WebSite',
+      name: 'British Trade Awards',
+      url: siteUrl,
+    };
+
+    injectJsonLd('bta-ld-json', {
+      '@context': 'https://schema.org',
+      '@graph': [organization, website],
+    });
+  }
+
   // Keeps "&copy; 2026 British Trade Awards" current without needing a
   // CMS field for it -- the year itself is never a business decision.
   function applyCopyrightYear() {
@@ -340,6 +404,11 @@
         applyBecomeASponsorHero(data && data.become_a_sponsor_hero);
       } catch (e) {
         console.warn('[BTA] public-site-settings: become-a-sponsor hero', e);
+      }
+      try {
+        applyOrganizationSchema(settings);
+      } catch (e) {
+        console.warn('[BTA] public-site-settings: organization schema', e);
       }
     })
     .catch(function (e) {

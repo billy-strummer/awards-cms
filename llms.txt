@@ -1,0 +1,16 @@
+# British Trade Awards
+
+> British Trade Awards is a public-vote awards programme recognising outstanding trade and building services businesses — from groundworks and roofing to fit-out and green energy — across every county and major city in England, Scotland and Wales. Businesses are entered directly or nominated by customers and clients, vetted and shortlisted as Nominees, and Winners are decided by public vote in most categories (judging panels decide the Industry Leadership categories).
+
+## Key pages
+
+- [Homepage](https://britishtradeawards.com/home.html): the current stage of the programme (entries, voting or winners), key dates, award categories and regions covered.
+- [About](https://britishtradeawards.com/about.html): what British Trade Awards is and who it's for.
+- [Enter a business](https://britishtradeawards.com/submit-entry.html): entry form for a business to enter itself.
+- [Nominate a business](https://britishtradeawards.com/nominate.html): form for a customer, client or contractor to nominate a trade business.
+- [Vote](https://britishtradeawards.com/public-voting.html): cast a vote for a nominated business, filterable by category and location.
+- [Winners](https://britishtradeawards.com/public-winners.html): past and current award winners.
+- [FAQs](https://britishtradeawards.com/faqs.html): frequently asked questions about entering, voting and winning.
+- [Become a Sponsor](https://britishtradeawards.com/become-a-sponsor.html): sponsorship opportunities.
+- [Terms & Conditions](https://britishtradeawards.com/terms-and-conditions.html)
+- [Privacy Policy](https://britishtradeawards.com/privacy-policy.html)

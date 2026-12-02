@@ -1060,7 +1060,9 @@
             const logoHtml = org.logo_url
               ? '<div class="nominee-logo-wrap"><img src="' +
                 escapeHtml(org.logo_url) +
-                '" alt="" loading="lazy"></div>'
+                '" alt="' +
+                escapeHtml(org.company_name || 'Nominee') +
+                '" loading="lazy"></div>'
               : '<div class="nominee-logo-wrap" aria-hidden="true">' +
                 '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5">' +
                 '<rect x="2" y="7" width="20" height="14" rx="2"/>' +
@@ -1094,7 +1096,11 @@
         grid.innerHTML = winners
           .map(function (w) {
             const logoHtml = w.logo_url
-              ? '<div class="nominee-logo-wrap"><img src="' + escapeHtml(w.logo_url) + '" alt="" loading="lazy"></div>'
+              ? '<div class="nominee-logo-wrap"><img src="' +
+                escapeHtml(w.logo_url) +
+                '" alt="' +
+                escapeHtml(w.company_name || 'Winner') +
+                '" loading="lazy"></div>'
               : '<div class="nominee-logo-wrap" aria-hidden="true">' +
                 '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5">' +
                 '<rect x="2" y="7" width="20" height="14" rx="2"/>' +

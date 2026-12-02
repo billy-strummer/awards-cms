@@ -21,6 +21,9 @@ Disallow: /submit-entry-payment.html
 Disallow: /winners-portal.html
 Disallow: /check-in.html
 Disallow: /reset-password.html
+Disallow: /award-nominees.html
+Disallow: /award_companies.html
+Disallow: /company-profile.html
 Disallow: /api/
 
 Sitemap: https://britishtradeawards.com/sitemap.xml

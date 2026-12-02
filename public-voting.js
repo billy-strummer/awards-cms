@@ -46,6 +46,32 @@ function categoryIconSlug(catName) {
     .replace(/^-+|-+$/g, '');
 }
 
+// Mirrors the visible breadcrumb (built in updateHero(), from the same
+// `crumbs` array) as BreadcrumbList structured data -- the current/last
+// crumb has no href in the visible breadcrumb either, so it's omitted
+// from the schema's own "item" field too, matching Google's own
+// documented BreadcrumbList examples.
+function injectBreadcrumbSchema(crumbs) {
+  const origin = window.location.origin;
+  const itemListElement = crumbs.map(function (c, i) {
+    const item = { '@type': 'ListItem', position: i + 1, name: c.label };
+    if (c.href) item.item = origin + '/' + c.href;
+    return item;
+  });
+  let el = document.getElementById('bta-breadcrumb-ld-json');
+  if (!el) {
+    el = document.createElement('script');
+    el.type = 'application/ld+json';
+    el.id = 'bta-breadcrumb-ld-json';
+    document.head.appendChild(el);
+  }
+  el.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: itemListElement,
+  });
+}
+
 /**
  * Call the voting proxy API.
  * All database access is routed through /api/voting-proxy instead of
@@ -153,6 +179,7 @@ const votingSystem = {
           return sep + inner;
         })
         .join('');
+      injectBreadcrumbSchema(crumbs);
     }
 
     // Flag (only when the city has a known flag image)

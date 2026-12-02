@@ -578,3 +578,94 @@ describe('public-site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
     expect(document.getElementById('sponsor-hero-subtext').textContent).toBe('Custom subtext.');
   });
 });
+
+describe('public-site-settings.js — Organization/WebSite JSON-LD (SEO)', () => {
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  function mockFullData(data) {
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve(data) });
+    global.window.fetch = global.fetch;
+  }
+
+  function getLdJson() {
+    const el = document.getElementById('bta-ld-json');
+    return el ? JSON.parse(el.textContent) : null;
+  }
+
+  test('injects real name/url/logo with no placeholder fields when nothing is configured', async () => {
+    buildDom(FULL_FOOTER);
+    mockFullData({ site_settings: {} });
+    require('../public-site-settings.js');
+    await flush();
+
+    const ld = getLdJson();
+    expect(ld['@context']).toBe('https://schema.org');
+    const org = ld['@graph'].find((n) => n['@type'] === 'Organization');
+    const site = ld['@graph'].find((n) => n['@type'] === 'WebSite');
+    expect(org.name).toBe('British Trade Awards');
+    expect(org.url).toBe('http://localhost/');
+    expect(org.logo).toBe('http://localhost/images/logos/non-stacked/BTA_Corporate_Horizontal-Texture.png');
+    expect(site.name).toBe('British Trade Awards');
+    expect(site.url).toBe('http://localhost/');
+    // No legalName/address/telephone/email/sameAs -- nothing was configured,
+    // so nothing should be invented.
+    expect(org.legalName).toBeUndefined();
+    expect(org.address).toBeUndefined();
+    expect(org.telephone).toBeUndefined();
+    expect(org.sameAs).toBeUndefined();
+  });
+
+  test('adds legalName/address/telephone/email once an admin configures them', async () => {
+    buildDom(FULL_FOOTER);
+    mockFullData({
+      site_settings: {
+        company_name: 'British Trade Awards Ltd',
+        company_address: '1 Example Street, London',
+        contact_phone: '+44 20 1234 5678',
+        contact_email: 'hello@britishtradeawards.com',
+      },
+    });
+    require('../public-site-settings.js');
+    await flush();
+
+    const org = getLdJson()['@graph'].find((n) => n['@type'] === 'Organization');
+    expect(org.legalName).toBe('British Trade Awards Ltd');
+    expect(org.address).toEqual({ '@type': 'PostalAddress', streetAddress: '1 Example Street, London' });
+    expect(org.telephone).toBe('+44 20 1234 5678');
+    expect(org.email).toBe('hello@britishtradeawards.com');
+  });
+
+  test('adds sameAs only for visible http(s) social links, never a bare/invisible/non-http one', async () => {
+    buildDom(FULL_FOOTER);
+    mockFullData({
+      site_settings: {
+        social_links: [
+          { platform: 'linkedin', url: 'https://linkedin.com/company/bta', visible: true },
+          { platform: 'instagram', url: 'https://instagram.com/bta', visible: false },
+          { platform: 'facebook', url: 'javascript:alert(1)', visible: true },
+        ],
+      },
+    });
+    require('../public-site-settings.js');
+    await flush();
+
+    const org = getLdJson()['@graph'].find((n) => n['@type'] === 'Organization');
+    expect(org.sameAs).toEqual(['https://linkedin.com/company/bta']);
+  });
+
+  test('is a no-op on a page with no footer at all', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body><p>No footer here.</p></body></html>`, {
+      url: 'http://localhost',
+    });
+    global.window = dom.window;
+    global.document = dom.window.document;
+    mockFullData({ site_settings: { company_name: 'Should Not Appear' } });
+
+    require('../public-site-settings.js');
+    await flush();
+
+    expect(document.getElementById('bta-ld-json')).toBeNull();
+  });
+});

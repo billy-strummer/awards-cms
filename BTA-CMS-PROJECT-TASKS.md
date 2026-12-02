@@ -4198,11 +4198,42 @@ Since neither page has a `<footer>` (so `public-site-settings.js` is a dead end 
 
 Branch `claude/website-content-terms-faqs` (off `main`, at PR #389's merge commit `d8ab8c7`). All of the above committed and pushed to this branch; PR #390 opened against `main`, held unmerged pending user review. **Update: PR #390 reviewed and merged to `main` (merge commit `b75c76a`)** — see the Status Log for confirmation.
 
-## XXX. SEO audit implementation: canonical tags, Organization/WebSite/BreadcrumbList schema, sitemap.xml, llms.txt, alt-text fix (2026-12-02)
+## XXX. Fix: Terms & Conditions sections couldn't actually be edited in the CMS (2026-12-02)
+
+User reported that the Terms & Conditions sub-tab (shipped in Section XXIX / PR #390) wasn't letting them edit the current text. Investigated end-to-end per the user's own 3-point checklist before changing anything.
+
+### XXX.1 — Investigation findings
+
+- **Admin UI (root cause):** no `disabled`/`readonly` attributes anywhere, and the accordion toggle mechanism works correctly (verified against passing tests) — this wasn't a broken-control or hidden-content bug. The actual problem: every section's Heading/Body field started **completely blank**, showing the section's current clause text only as a `placeholder` attribute — which browsers never let you select, click into, or edit; it simply vanishes the instant you type. There was no way to bring the real current text into a field to tweak it, only to retype an entire legal clause from scratch. That's "not letting me edit the current text," exactly.
+- **Compounding the problem:** for 3 of the 10 sections (1, 6, 8 — the ones with nested bullet lists/sub-headings on the live page), the placeholder text itself wasn't even the complete clause — Section XXIX's own implementation had deliberately summarized them into one shortened paragraph each (documented and flagged as a known simplification at the time) to avoid fabricating a flattened version of the real legal text. Fixing the primary bug required fixing this too: a "load the current text" feature is only safe once the text it loads is actually complete.
+- **Backend & Permissions:** confirmed clean, not the cause. `terms_and_conditions` is correctly present in `WEBSITE_CONTENT_CMS_CONFIG_KEYS` (`api/data-proxy.js`) and in `get_public_data` (`api/entry-proxy.js`). The `marketing` role has table-level write access to `cms_config` (`ROLE_PERMISSIONS.marketing.write`), and both `checkPermission()` and `getCmsConfigKeyViolation()` pass for this key given a normal upsert request. The `cms_config` schema (`key TEXT PRIMARY KEY, value TEXT NOT NULL`) poses no first-save initialization problem: `apiClient.upsert(..., { onConflict: 'key' })` handles both the insert (no row yet) and update (row exists) cases identically, and `value` is never blank (`JSON.stringify` of the saved object always produces a real string).
+- **Public page & policy guardrails:** confirmed clean. `terms-and-conditions.js` only ever reads `cms_config` via the public endpoint and never blocks a save; `CLAUDE.md`'s legal-page exclusion note (added in Section XXIX) already correctly scopes the freeze to visual/structural changes only, with content edits through this CMS path explicitly carved out.
+- **Noted, not fixed (out of scope for this report):** `app.js` re-calls `websiteContentModule.init()` — which fully re-renders every Website Content sub-tab, including Terms & Conditions — every time the Website Content sidebar tab is *clicked*, not just once on first load. Re-clicking it while mid-edit would discard unsaved typing. This is pre-existing, shared behaviour across the entire Website Content module (not specific to Terms & Conditions), so fixing it is a separate, broader piece of work; it's also a much less likely explanation for "not letting me edit" than the placeholder-vs-value issue above, which explains the report precisely.
+
+### XXX.2 — Fix
+
+Chosen deliberately over "just pre-fill every field with its default value on load," which would have caused the *first* save of any single section (even to fix one typo) to silently flatten **every other, untouched section's** rich HTML formatting too — the opposite of the "safe fallback" design this module was built around.
+
+- Rewrote `TERMS_AND_CONDITIONS_DEFAULTS`' sections 1, 6 and 8 (`website-content.js`) from one-paragraph summaries to the full, lossless verbatim clause text — every definition, sub-clause and sub-heading from the real page, broken into its own paragraph. Only the bullet-point/sub-heading *visual styling* is lost if a section is ever actually saved; no legal content is dropped.
+- Added a **"Load Current Text to Edit"** button to each of the 10 sections, wired to a new `loadSectionDefaultText(i)` method: copies that one section's real current heading/body text into its own fields, as a starting point for editing, without touching any other section's fields and without saving anything by itself. This is the only way to see/edit a section's actual wording — exactly the missing capability the user reported.
+- Reworded the card's help text to explain this workflow plainly, and widened the Body textareas (`rows="3"` → `rows="6"`) since the real clause text is now what's actually being edited in them.
+- No backend, public-page, or `CLAUDE.md` changes needed — all three were already correct per the investigation above.
+
+### XXX.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **96/96 suites, 7,440/7,440 tests pass** (full suite; +6 net new: defaults-completeness regression test, `loadSectionDefaultText()` loads/isolates/no-op/doesn't-auto-save, and a load-then-save round-trip test).
+- `npm run build`: succeeds from a clean `dist/` (`rm -rf dist && npm run build`).
+
+### XXX.4 — Git/worktree state
+
+Branch `claude/fix-terms-conditions-editing` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #392 opened against `main` and **merged to `main`** (merge commit `02153ff`); local branch deleted after merge.
+
+## XXXI. SEO audit implementation: canonical tags, Organization/WebSite/BreadcrumbList schema, sitemap.xml, llms.txt, alt-text fix (2026-12-02)
 
 User supplied a second copy of the same third-party developer's SEO recommendations (canonical URLs, schema markup, llms.txt, sitemap, alt-text complaint) already tracked in `SEO-AUDIT-TODO.md` (2026-09-08). Per standing protocol, did a fresh read-only audit against the *current* repo rather than trusting the September findings as still accurate — a lot had shipped since then (the whole Website Content CMS module didn't exist in September). Presented findings + an implementation plan and got explicit approval (including the bare-URL-canonical decision for `public-voting.html`) before writing any code.
 
-### XXX.1 — Re-audit findings beyond what September already covered
+### XXXI.1 — Re-audit findings beyond what September already covered
 
 - Confirmed `home.html`'s canonical tag is still hardcoded to the Vercel staging domain (SEO-C1 still live); every other public page still has none.
 - Confirmed clean URLs like `/best-electricians/manchester/` don't exist on this site at all — `vercel.json`'s only rewrite sends any extensionless path to `index.html` (the admin SPA); every real page is `name.html`.
@@ -4213,7 +4244,7 @@ User supplied a second copy of the same third-party developer's SEO recommendati
 - **New finding:** `home.js`'s `renderNominees()`/`renderWinners()` (the homepage's live featured-showcase grids) both rendered the company's actual logo with `alt=""` — empty, not a placeholder string, and a different bug from the one the developer originally reported (which still could not be reproduced — no literal `"Your logo"` string exists anywhere).
 - Confirmed `public-voting.html` already renders a real per-filter breadcrumb, flag and JS-set `document.title`, more landing-page-like than the September audit assumed — flagged as a real decision point (bare-URL vs exact-combination canonical) rather than defaulted into; the user chose bare-URL.
 
-### XXX.2 — Implementation
+### XXXI.2 — Implementation
 
 - **`build.js`:** new `CANONICAL_PAGES` map (14 genuinely public/indexable pages, keyed by filename) + a `canonicalHref()` helper, both reused for two purposes so they can never drift apart: (1) inserting/replacing a self-referencing `<link rel="canonical">` templated from `APP_URL` during the existing per-page HTML processing loop (fixes `home.html`'s wrong-domain tag via the same code path — `home.html` maps to the bare root `/`, not `/home.html`; `public-voting.html`/`vote.html` map to their bare path, ignoring any query string); (2) generating `dist/sitemap.xml` from the same list afterward, excluding `somerset-brickwork-masonry-simple.html` (whose canonical points at the real page instead of itself). Also added a generic `__APP_URL__` template-token replacement (applied to every public HTML page) so any future static content needing an absolute URL has a ready-made mechanism that doesn't require hand-typing a real domain into source — exactly the anti-pattern SEO-C1 was about.
 - **`robots.txt` + 3 pages:** added `Disallow` entries and `<meta name="robots" content="noindex, nofollow">` to `award-nominees.html`, `award_companies.html`, `company-profile.html`.
@@ -4222,13 +4253,13 @@ User supplied a second copy of the same third-party developer's SEO recommendati
 - **`llms.txt`:** new static root file (added to `build.js`'s `PUBLIC_ASSETS`), describing the programme and linking the pages with real content — written now per explicit instruction, ahead of the September audit's own "wait for the directory to launch" deferral, worded so nothing in it claims the directory is live.
 - **`home.js`:** fixed both `alt=""` bugs to use the company name, matching the existing fallback pattern (`'Nominee'`/`'Winner'`) already used for the visible text in the same functions.
 
-### XXX.3 — Verification
+### XXXI.3 — Verification
 
 - `npm run lint`: clean (0 errors).
 - `npm test`: **96/96 suites, 7,444/7,444 tests pass** (full suite; +10 net new: 2 `home.js` alt-text tests, 4 Organization/WebSite JSON-LD tests, 4 BreadcrumbList tests).
 - `npm run build`: succeeds from a clean `dist/`; with a representative `APP_URL` set, manually inspected `dist/` output — confirmed every curated page's canonical tag, `sitemap.xml`'s 14 URLs (and `-simple.html`'s correct exclusion), `-simple.html`'s canonical pointing at the real page, the 3 auth-gated pages' `noindex` + absence of any canonical, and the resolved `__APP_URL__` token in the static `BreadcrumbList`. Also confirmed the build degrades gracefully (skips sitemap/canonicals, logs why) when `APP_URL` is unset, matching the existing `og:url` pattern's own fallback behaviour.
 - `SEO-AUDIT-TODO.md` updated in the same commit: SEO-C1/H1/H2/H3/L1 marked resolved, SEO-U1 marked partially resolved (new bugs found and fixed; the originally-reported string still not reproducible), SEO-M1 (meta descriptions) explicitly left open as out of this round's approved scope.
 
-### XXX.4 — Git/worktree state
+### XXXI.4 — Git/worktree state
 
-Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #391 opened against `main`, **held unmerged pending user review**.
+Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #391 opened against `main`.

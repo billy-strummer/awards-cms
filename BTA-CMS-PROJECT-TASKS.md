@@ -4262,4 +4262,33 @@ User supplied a second copy of the same third-party developer's SEO recommendati
 
 ### XXXI.4 — Git/worktree state
 
-Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #391 opened against `main`.
+Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #391 opened against `main` and **merged to `main`** (merge commit `9d14457`, after resolving a doc-section merge conflict with PR #392 — see below).
+
+## XXXII. Website Content: front-end URL indicator per sub-tab (2026-12-02)
+
+User requested, after PRs #391/#392 merged: a clear, read-only indicator at the top of every Website Content sub-tab/section naming the live public page(s) it controls, with a safe link to open each one (`target="_blank" rel="noopener noreferrer"`) — explicitly without any editable routing/canonical input that could break a route or an SEO canonical tag.
+
+### XXXII.1 — Audit: every sub-tab's real route(s)
+
+Read `src/partials/12-website-content.html` and `website-content.js` end to end and traced each `cms_config` key to its actual consumer (`home.js`, `public-site-settings.js`, or a page's own small dedicated apply script) to confirm scope empirically rather than from the sub-tab's label alone:
+
+- **Homepage** → `home.html` only (every key in `HOMEPAGE_CONTENT_KEYS`, including `sponsors_visible`, is consumed only by `home.js` — confirmed the Sponsors toggle living under the *Site-Wide* tab is actually homepage-only, a pre-existing minor label/scope mismatch not changed here, just documented and reflected accurately in its own tab's note).
+- **Site-Wide** → multi-page: Company Details/Social Links/Footer Links are consumed by `public-site-settings.js`'s shared footer-gated fetch, which runs on all 14 pages that both load that script and have a `<footer>` (confirmed by grep: `about.html`, `become-a-sponsor.html`, `home.html`, `judge-login.html`, `judge-portal.html`, `payment-cancelled.html`, `payment-success.html`, `public-voting.html`, `public-winners.html`, `register.html`, `submit-entry-payment.html`, `upload-documents.html`, `vote.html`, `winners-portal.html`); Navigation Labels are homepage-nav-only. `terms-and-conditions.html`/`faqs.html`/`submit-entry.html`/`nominate.html`/`industry-leader.html` have no `<footer>` at all, so none of this tab's settings reach them.
+- **Page SEO** → exactly the 6 pages in `SEO_PAGES` (`home`, `about`, `become-a-sponsor`, `public-voting`, `public-winners`, `vote`), each independent (confirmed via `applyPageSeo()`'s `currentPageSlug()` keying).
+- **Form Content** → exactly the 3 pages in `FORM_CONTENT_FORMS` (`submit-entry.html`, `industry-leader.html`, `nominate.html`), confirmed each reads `form_content.<key>` from its own dedicated script (`submit-entry.js`, `industry-leader.js`, `nominate.js`).
+- **About Page** → `about.html` only. **Become a Sponsor** → `become-a-sponsor.html` only (hero copy; the package catalogue below it is out of scope, as already documented). **Terms & Conditions** → `terms-and-conditions.html` only. **FAQs Page** → `faqs.html` only.
+
+### XXXII.2 — Implementation
+
+- New shared helper `renderFrontendLinkBanner({ pages, note })` in `website-content.js`: builds one read-only Bootstrap `alert-info` banner — an icon, "Live page(s):" label, one escaped `<a href="..." target="_blank" rel="noopener noreferrer">` per page (comma-separated when there's more than one), and an optional small muted note line for multi-page/site-wide context. No input/textarea/select anywhere in it; it only ever reflects the fixed page lists/mappings already defined elsewhere in the module (`SEO_PAGES`, `FORM_CONTENT_FORMS`, or a hardcoded single-page path), so there's no new editable surface that could ever drift from or break a real route or SEO canonical.
+- Prepended this banner to the top of all 8 containers' rendered HTML (`wcHomepageContainer`, `wcSiteWideContainer`, `wcPageSeoContainer`, `wcFormContentContainer`, `wcAboutPageContainer`, `wcBecomeASponsorContainer`, `wcTermsContainer`, `wcFaqsPageContainer`), before any accordion card/content-card. The Page SEO and Form Content banners build their link lists directly from `this.SEO_PAGES`/`this.FORM_CONTENT_FORMS` (a small `formPagePaths` lookup maps each form's existing `key` to its real filename) so they can never drift out of sync if those lists change. Links use root-relative paths (`/home.html`, `/about.html`, etc.) rather than `APP_URL`-templated absolute URLs, deliberately: the admin SPA and the public pages are the same Vercel deployment/origin (confirmed via `vercel.json`), so a root-relative link always opens the real page on whichever origin is currently serving the admin (production, or a preview deployment) — unlike a hardcoded `APP_URL`, which would silently point every preview's banner at production.
+
+### XXXII.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **96/96 suites, 7,464/7,464 tests pass** (full suite; +14 net new in `tests/website-content.test.js`: 5 for the `renderFrontendLinkBanner()` helper itself — single/multiple pages, optional note, HTML-escaping, no editable elements — plus 9 confirming each of the 8 sub-tabs' rendered banner links to the right page(s), and that every banner link opens safely in a new tab).
+- `npm run build`: succeeds from a clean `dist/`; confirmed `wc-frontend-link-banner` is present in the bundled `dist/app.min.js`.
+
+### XXXII.4 — Git/worktree state
+
+Branch `claude/website-content-frontend-url-indicator` (off `main`, at PR #391's merge commit `9d14457`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.

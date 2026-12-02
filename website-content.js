@@ -112,6 +112,38 @@ const websiteContentModule = {
     this.setAllAccordionCards(containerId, false);
   },
 
+  /**
+   * Builds a read-only banner, shown at the top of a sub-tab/section,
+   * naming the live public page(s) its settings control and linking to
+   * each one (opened safely in a new tab). Pure display -- there is no
+   * editable route or canonical input here, so this can never be used to
+   * accidentally break a route or an SEO canonical tag; it only reflects
+   * the fixed, curated page lists already defined above (SEO_PAGES,
+   * FORM_CONTENT_FORMS, etc.) and the hardcoded single-page mappings each
+   * sub-tab has always targeted.
+   * @param {{pages: Array<{label:string, path:string}>, note?:string}} opts
+   * @returns {string}
+   */
+  renderFrontendLinkBanner({ pages, note }) {
+    const list = Array.isArray(pages) ? pages : [];
+    const links = list
+      .map(
+        (p) =>
+          `<a href="${utils.escapeHtml(p.path)}" target="_blank" rel="noopener noreferrer" class="fw-semibold">${utils.escapeHtml(p.label)}</a>`
+      )
+      .join(', ');
+    const plural = list.length > 1;
+    return `
+      <div class="alert alert-info d-flex align-items-start gap-2 mb-3 py-2 wc-frontend-link-banner" role="note">
+        <i class="bi bi-box-arrow-up-right mt-1" aria-hidden="true"></i>
+        <div>
+          <span class="small">${plural ? 'Live pages' : 'Live page'}:</span>
+          <span class="small">${links}</span>
+          ${note ? `<div class="small text-muted mt-1">${utils.escapeHtml(note)}</div>` : ''}
+        </div>
+      </div>`;
+  },
+
   // the keys this module manages in cms_config, beyond sponsors_visible
   // (handled separately below for backward compatibility with its existing
   // toggle markup/tests).
@@ -1408,6 +1440,10 @@ const websiteContentModule = {
         </button>`;
 
       container.innerHTML =
+        this.renderFrontendLinkBanner({
+          pages: [{ label: 'home.html', path: '/home.html' }],
+          note: 'This is the public homepage. Everything in this tab is shown on this one page only.',
+        }) +
         this.renderAccordionCard({
           id: 'activeStage',
           icon: 'bi-signpost-split',
@@ -1910,7 +1946,11 @@ const websiteContentModule = {
       const d = this.ABOUT_PAGE_DEFAULTS;
       const esc = (v) => utils.escapeHtml(v || '');
 
-      container.innerHTML = `
+      container.innerHTML =
+        this.renderFrontendLinkBanner({
+          pages: [{ label: 'about.html', path: '/about.html' }],
+        }) +
+        `
         <div class="content-card">
           <h5 class="mb-1"><i class="bi bi-file-text me-2"></i>About Page (about.html)</h5>
           <p class="text-muted small mb-3">Leave a field blank to fall back to the page's existing default text.</p>
@@ -2014,7 +2054,12 @@ const websiteContentModule = {
       const d = this.BECOME_A_SPONSOR_HERO_DEFAULTS;
       const esc = (v) => utils.escapeHtml(v || '');
 
-      container.innerHTML = `
+      container.innerHTML =
+        this.renderFrontendLinkBanner({
+          pages: [{ label: 'become-a-sponsor.html', path: '/become-a-sponsor.html' }],
+          note: 'Hero copy only -- the sponsorship package catalogue below it on the same page is managed elsewhere.',
+        }) +
+        `
         <div class="content-card">
           <h5 class="mb-1"><i class="bi bi-megaphone me-2"></i>Become a Sponsor -- Hero (become-a-sponsor.html)</h5>
           <p class="text-muted small mb-3">Leave a field blank to fall back to the page's existing default text. The sponsorship package catalogue below the hero is already admin-driven elsewhere, out of scope here.</p>
@@ -2121,14 +2166,18 @@ const websiteContentModule = {
           <i class="bi bi-save me-1"></i>Save Terms & Conditions
         </button>`;
 
-      container.innerHTML = this.renderAccordionCard({
-        id: 'termsAndConditions',
-        icon: 'bi-file-earmark-text',
-        title: 'Terms & Conditions (terms-and-conditions.html)',
-        description: 'Page title, last-updated date and all 10 numbered sections.',
-        customized,
-        bodyHtml,
-      });
+      container.innerHTML =
+        this.renderFrontendLinkBanner({
+          pages: [{ label: 'terms-and-conditions.html', path: '/terms-and-conditions.html' }],
+        }) +
+        this.renderAccordionCard({
+          id: 'termsAndConditions',
+          icon: 'bi-file-earmark-text',
+          title: 'Terms & Conditions (terms-and-conditions.html)',
+          description: 'Page title, last-updated date and all 10 numbered sections.',
+          customized,
+          bodyHtml,
+        });
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load Terms & Conditions settings.</div>';
     }
@@ -2248,14 +2297,18 @@ const websiteContentModule = {
           <i class="bi bi-save me-1"></i>Save FAQs Page
         </button>`;
 
-      container.innerHTML = this.renderAccordionCard({
-        id: 'faqsPage',
-        icon: 'bi-question-circle',
-        title: 'Full FAQs Page (faqs.html)',
-        description: 'Page intro plus the 6 Q&A categories shown on the standalone FAQs page.',
-        customized,
-        bodyHtml,
-      });
+      container.innerHTML =
+        this.renderFrontendLinkBanner({
+          pages: [{ label: 'faqs.html', path: '/faqs.html' }],
+        }) +
+        this.renderAccordionCard({
+          id: 'faqsPage',
+          icon: 'bi-question-circle',
+          title: 'Full FAQs Page (faqs.html)',
+          description: 'Page intro plus the 6 Q&A categories shown on the standalone FAQs page.',
+          customized,
+          bodyHtml,
+        });
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load FAQs Page settings.</div>';
     }
@@ -2455,6 +2508,10 @@ const websiteContentModule = {
           </button>`;
 
         siteWideContainer.innerHTML =
+          this.renderFrontendLinkBanner({
+            pages: [{ label: 'home.html', path: '/home.html' }],
+            note: 'Site-wide: Company Details, Social Links and Footer Links appear in the footer of every public page. Navigation Labels and the Sponsors toggle affect the Homepage only.',
+          }) +
           this.renderAccordionCard({
             id: 'publicSiteSettings',
             icon: 'bi-globe',
@@ -2526,14 +2583,19 @@ const websiteContentModule = {
             <i class="bi bi-save me-1"></i>Save Page SEO
           </button>`;
 
-        seoContainer.innerHTML = this.renderAccordionCard({
-          id: 'pageSeo',
-          icon: 'bi-search',
-          title: 'Page SEO (Titles & Meta Descriptions)',
-          description: 'Overrides the browser-tab title and search-result description for each page below.',
-          customized: isCustomized('page_seo'),
-          bodyHtml: pageSeoBody,
-        });
+        seoContainer.innerHTML =
+          this.renderFrontendLinkBanner({
+            pages: this.SEO_PAGES.map((p) => ({ label: `${p.slug}.html`, path: `/${p.slug}.html` })),
+            note: 'Each page below gets its own title and description -- changing one never affects the others.',
+          }) +
+          this.renderAccordionCard({
+            id: 'pageSeo',
+            icon: 'bi-search',
+            title: 'Page SEO (Titles & Meta Descriptions)',
+            description: 'Overrides the browser-tab title and search-result description for each page below.',
+            customized: isCustomized('page_seo'),
+            bodyHtml: pageSeoBody,
+          });
       }
 
       if (formContainer) {
@@ -2587,14 +2649,28 @@ const websiteContentModule = {
             <i class="bi bi-save me-1"></i>Save Form Content
           </button>`;
 
-        formContainer.innerHTML = this.renderAccordionCard({
-          id: 'formContent',
-          icon: 'bi-ui-checks-grid',
-          title: 'Entry & Nomination Form Content',
-          description: 'Step headings, subtitles and confirmation messages for the public entry and nomination forms.',
-          customized: isCustomized('form_content'),
-          bodyHtml: formContentBody,
-        });
+        const formPagePaths = {
+          submit_entry: '/submit-entry.html',
+          industry_leader: '/industry-leader.html',
+          nominate: '/nominate.html',
+        };
+        formContainer.innerHTML =
+          this.renderFrontendLinkBanner({
+            pages: this.FORM_CONTENT_FORMS.map((form) => ({
+              label: (formPagePaths[form.key] || '').replace(/^\//, ''),
+              path: formPagePaths[form.key] || '#',
+            })),
+            note: "Each form's step headings, subtitles and confirmation copy are independent per page.",
+          }) +
+          this.renderAccordionCard({
+            id: 'formContent',
+            icon: 'bi-ui-checks-grid',
+            title: 'Entry & Nomination Form Content',
+            description:
+              'Step headings, subtitles and confirmation messages for the public entry and nomination forms.',
+            customized: isCustomized('form_content'),
+            bodyHtml: formContentBody,
+          });
       }
     } catch (e) {
       [siteWideContainer, seoContainer, formContainer].forEach((c) => {

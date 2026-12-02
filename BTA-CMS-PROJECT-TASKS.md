@@ -4231,4 +4231,4 @@ User supplied a second copy of the same third-party developer's SEO recommendati
 
 ### XXX.4 — Git/worktree state
 
-Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**.
+Branch `claude/seo-canonicals-schema-sitemap` (off `main`, at PR #390's merge commit `b75c76a`). All of the above committed and pushed to this branch; PR #391 opened against `main`, **held unmerged pending user review**.

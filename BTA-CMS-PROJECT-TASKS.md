@@ -4495,4 +4495,4 @@ User confirmed the main (Stacked/Horizontal) seal lockups from Sections XXXVI/XX
 
 ### XXXVIII.3 — Git/worktree state
 
-New branch `claude/vehicle-livery-seal`, created off the just-merged `main` (commit `05e3c4f`). Committed and pushed; PR to be opened against `main` and held unmerged pending the user's review of the 6 sample PNGs sent.
+New branch `claude/vehicle-livery-seal`, created off the just-merged `main` (commit `05e3c4f`). Committed, pushed, and PR #396 opened against `main` — **held unmerged**, pending the user's review of the 6 sample PNGs sent.

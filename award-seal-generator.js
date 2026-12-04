@@ -185,6 +185,57 @@ const awardSealGeneratorModule = (() => {
   const HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 5, lineHeightRatio: 1.2 };
 
   /* -------------------------------------------------- */
+  /* VEHICLE LIVERY SEAL (BTA-125, 2026-12-04)           */
+  /* A separate, signage-tuned export for vinyl/decal use  */
+  /* on vehicle livery -- real-world viewing distance and  */
+  /* arbitrary paint-colour backgrounds need a sturdier     */
+  /* font, no fine micro-ornament, and a solid high-contrast */
+  /* text treatment instead of the main lockup's subtle      */
+  /* gradient + rule-diamond divider. Placed in its own       */
+  /* "Vehicle livery seal/" subfolder within the download      */
+  /* package so it's clearly distinct from the standard seals.  */
+  /* -------------------------------------------------- */
+
+  // Playfair Display Bold's stroke contrast/weight holds together better
+  // at a distance and at vinyl-cut scale than Cormorant Garamond's fine
+  // hairlines -- a fixed design choice for livery, not caller-selectable
+  // the way the main lockup's fontKey is.
+  const LIVERY_FONT_KEY = 'playfair_display_bold';
+
+  // Downloaded livery files are prefixed with this folder, so a browser
+  // that honours a slash in the anchor `download` attribute (Chromium/Edge
+  // do, creating the subfolder under the default Downloads location) keeps
+  // them visibly separate from the two standard seal files in the same
+  // one-click package.
+  const LIVERY_EXPORT_FOLDER = 'Vehicle livery seal';
+
+  // Wider than the main lockup's 0.4px -- more open letterforms read more
+  // reliably at vehicle-signage viewing distances.
+  const LIVERY_LETTER_SPACING_PX = 0.6;
+
+  // Solid white text on a solid tier-coloured backing plate (not the main
+  // lockup's subtle gradient, which would wash out at distance) -- stays
+  // legible regardless of the vehicle panel's own paint colour behind the
+  // decal once cut/applied, light or dark.
+  const LIVERY_TEXT_COLOUR = '#ffffff';
+  const LIVERY_PLATE_PADDING_X = 28;
+  const LIVERY_PLATE_PADDING_Y = 18;
+  const LIVERY_PLATE_CORNER_RADIUS = 10;
+
+  const LIVERY_STACKED_CANVAS = { width: 1000, height: 1160 };
+  // Single clean gap, shield-bottom to plate-top -- no divider ornament to
+  // bridge (clean spacing + the plate's own strong contrast carry the
+  // hierarchy instead, per design feedback).
+  const LIVERY_GAP_SHIELD_TO_PLATE = 24;
+  const LIVERY_STACKED_TEXT = { maxFontSize: 58, minFontSize: 28, maxLines: 4, lineHeightRatio: 1.2 };
+
+  const LIVERY_HORIZONTAL_CANVAS = { width: 1400, height: 700 };
+  // Tighter than the main Horizontal lockup's 50px -- no divider needs its
+  // own clearance at all here.
+  const LIVERY_HORIZONTAL_TEXT_LEFT_PADDING = 40;
+  const LIVERY_HORIZONTAL_TEXT = { maxFontSize: 54, minFontSize: 26, maxLines: 5, lineHeightRatio: 1.2 };
+
+  /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
   /* -------------------------------------------------- */
 
@@ -596,6 +647,40 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
+   * The widest of a set of already-wrapped lines, measured in the ctx's
+   * currently-set font (including letter-spacing, where supported) -- used
+   * to size the Vehicle Livery backing plate to the text it actually holds.
+   * @param {CanvasRenderingContext2D} ctx - must already have .font (and
+   *   optionally .letterSpacing) set to match the text that will be drawn
+   * @param {string[]} lines
+   * @returns {number}
+   */
+  function _maxLineWidth(ctx, lines) {
+    return lines.reduce((max, line) => Math.max(max, ctx.measureText(line).width), 0);
+  }
+
+  /**
+   * The Vehicle Livery variant's text treatment: a solid, rounded backing
+   * plate in the tier's own ink colour, with solid white text on top --
+   * deliberately NOT the main lockup's subtle gradient or divider ornament,
+   * since both would be too subtle to read at vehicle-signage distance or
+   * against an arbitrary paint colour once cut/applied. High, fixed
+   * contrast (white-on-solid-ink) instead stays legible on light and dark
+   * vehicle surfaces alike.
+   * @param {number} centerX - horizontal centre of both the plate and the text
+   * @param {number} plateTop
+   * @param {number} plateWidth
+   * @param {number} plateHeight
+   * @param {string} plateColour
+   * @returns {string} SVG fragment (the plate <rect> only -- the <text>
+   *   itself is still built by the caller, which needs the lines/tspans)
+   */
+  function _buildLiveryPlateFragment(centerX, plateTop, plateWidth, plateHeight, plateColour) {
+    const plateLeft = centerX - plateWidth / 2;
+    return `<rect x="${plateLeft}" y="${plateTop}" width="${plateWidth}" height="${plateHeight}" rx="${LIVERY_PLATE_CORNER_RADIUS}" fill="${plateColour}"/>`;
+  }
+
+  /**
    * "Stacked" layout: shield on top, category name wrapped directly
    * underneath, wrapped to the width of the shield's own ribbon
    * (RIBBON_WIDTH_RATIO of the shield's rendered width).
@@ -739,6 +824,144 @@ const awardSealGeneratorModule = (() => {
   }
 
   /* -------------------------------------------------- */
+  /* 5b. VEHICLE LIVERY LAYOUT BUILDERS                  */
+  /* -------------------------------------------------- */
+
+  /**
+   * Vehicle Livery "Stacked" layout: same shield as the main Stacked seal,
+   * but the category name sits on a solid, rounded backing plate in the
+   * tier's own ink colour with bold solid-white Playfair Display text --
+   * no divider, no gradient -- so it stays legible at vinyl-cut scale and
+   * against whatever colour vehicle panel it's applied to.
+   * @param {string} tier
+   * @param {string|number} year
+   * @param {string} categoryName
+   * @returns {Promise<string>} full <svg>...</svg> markup
+   */
+  async function buildLiveryStackedSealSvg(tier, year, categoryName) {
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(LIVERY_FONT_KEY),
+    ]);
+    const font = FONT_PRESETS[LIVERY_FONT_KEY];
+    const shieldX = (LIVERY_STACKED_CANVAS.width - STACKED_SHIELD_SIZE) / 2;
+    const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
+      tier,
+      year,
+      STACKED_SHIELD_SIZE,
+      STACKED_SHIELD_SIZE
+    );
+
+    const maxTextWidth =
+      (STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO - 2 * LIVERY_PLATE_PADDING_X) * TEXT_WRAP_SAFETY_MARGIN;
+    const measureCtx = _measureCtx();
+    const { lines, fontSize } = fitTextToBox(measureCtx, categoryName, maxTextWidth, {
+      fontFamily: font.family,
+      fontWeight: font.weight,
+      fontStyle: font.style,
+      fontFallback: font.fallback,
+      maxFontSize: LIVERY_STACKED_TEXT.maxFontSize,
+      minFontSize: LIVERY_STACKED_TEXT.minFontSize,
+      maxLines: LIVERY_STACKED_TEXT.maxLines,
+      letterSpacingPx: LIVERY_LETTER_SPACING_PX,
+    });
+
+    const centerX = LIVERY_STACKED_CANVAS.width / 2;
+    const lineHeight = fontSize * LIVERY_STACKED_TEXT.lineHeightRatio;
+    const shieldBottom = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE;
+    const plateTop = shieldBottom + LIVERY_GAP_SHIELD_TO_PLATE;
+    const totalVisualTextHeight =
+      fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    const plateHeight = totalVisualTextHeight + 2 * LIVERY_PLATE_PADDING_Y;
+    const plateWidth = _maxLineWidth(measureCtx, lines) + 2 * LIVERY_PLATE_PADDING_X;
+    const plateColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const plateFragment = _buildLiveryPlateFragment(centerX, plateTop, plateWidth, plateHeight, plateColour);
+    const firstLineBaselineY = plateTop + LIVERY_PLATE_PADDING_Y + fontSize * TEXT_ASCENT_RATIO;
+    const tspans = lines
+      .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
+      .join('');
+    const fontFamilyAttr = font.fallback ? `${font.family}, ${font.fallback}` : font.family;
+
+    return `
+      <svg width="${LIVERY_STACKED_CANVAS.width}" height="${LIVERY_STACKED_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style></defs>
+        <rect width="${LIVERY_STACKED_CANVAS.width}" height="${LIVERY_STACKED_CANVAS.height}" fill="white"/>
+        <g transform="translate(${shieldX}, ${STACKED_SHIELD_TOP})">${sealFragment}</g>
+        ${plateFragment}
+        <text x="${centerX}" y="${firstLineBaselineY}" text-anchor="middle"
+          font-family="${fontFamilyAttr}" font-weight="${font.weight}"
+          letter-spacing="${LIVERY_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="${LIVERY_TEXT_COLOUR}">${tspans}</text>
+      </svg>`;
+  }
+
+  /**
+   * Vehicle Livery "Horizontal" layout: same shield-left composition as the
+   * main Horizontal seal, with the same solid backing-plate text treatment
+   * as buildLiveryStackedSealSvg instead of a divider + gradient.
+   * @param {string} tier
+   * @param {string|number} year
+   * @param {string} categoryName
+   * @returns {Promise<string>} full <svg>...</svg> markup
+   */
+  async function buildLiveryHorizontalSealSvg(tier, year, categoryName) {
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(LIVERY_FONT_KEY),
+    ]);
+    const font = FONT_PRESETS[LIVERY_FONT_KEY];
+    const shieldTop = (LIVERY_HORIZONTAL_CANVAS.height - HORIZONTAL_SHIELD_SIZE) / 2;
+    const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
+      tier,
+      year,
+      HORIZONTAL_SHIELD_SIZE,
+      HORIZONTAL_SHIELD_SIZE
+    );
+
+    const textBlockLeft = HORIZONTAL_SHIELD_LEFT + HORIZONTAL_SHIELD_SIZE + LIVERY_HORIZONTAL_TEXT_LEFT_PADDING;
+    const textBlockWidth = LIVERY_HORIZONTAL_CANVAS.width - textBlockLeft - HORIZONTAL_TEXT_RIGHT_PADDING;
+    const maxTextWidth = (textBlockWidth - 2 * LIVERY_PLATE_PADDING_X) * TEXT_WRAP_SAFETY_MARGIN;
+    const measureCtx = _measureCtx();
+    const { lines, fontSize } = fitTextToBox(measureCtx, categoryName, maxTextWidth, {
+      fontFamily: font.family,
+      fontWeight: font.weight,
+      fontStyle: font.style,
+      fontFallback: font.fallback,
+      maxFontSize: LIVERY_HORIZONTAL_TEXT.maxFontSize,
+      minFontSize: LIVERY_HORIZONTAL_TEXT.minFontSize,
+      maxLines: LIVERY_HORIZONTAL_TEXT.maxLines,
+      letterSpacingPx: LIVERY_LETTER_SPACING_PX,
+    });
+
+    const lineHeight = fontSize * LIVERY_HORIZONTAL_TEXT.lineHeightRatio;
+    const totalVisualTextHeight =
+      fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    const plateHeight = totalVisualTextHeight + 2 * LIVERY_PLATE_PADDING_Y;
+    const plateWidth = _maxLineWidth(measureCtx, lines) + 2 * LIVERY_PLATE_PADDING_X;
+    const plateTop = (LIVERY_HORIZONTAL_CANVAS.height - plateHeight) / 2;
+    const textCenterX = textBlockLeft + textBlockWidth / 2;
+    const plateColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const plateFragment = _buildLiveryPlateFragment(textCenterX, plateTop, plateWidth, plateHeight, plateColour);
+    const firstLineBaselineY = plateTop + LIVERY_PLATE_PADDING_Y + fontSize * TEXT_ASCENT_RATIO;
+    const tspans = lines
+      .map((line, i) => `<tspan x="${textCenterX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
+      .join('');
+    const fontFamilyAttr = font.fallback ? `${font.family}, ${font.fallback}` : font.family;
+
+    return `
+      <svg width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style></defs>
+        <rect width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" fill="white"/>
+        <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
+        ${plateFragment}
+        <text x="${textCenterX}" y="${firstLineBaselineY}" text-anchor="middle"
+          font-family="${fontFamilyAttr}" font-weight="${font.weight}"
+          letter-spacing="${LIVERY_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="${LIVERY_TEXT_COLOUR}">${tspans}</text>
+      </svg>`;
+  }
+
+  /* -------------------------------------------------- */
   /* 6. PUBLIC ENTRY POINT (one-click generate + download) */
   /* -------------------------------------------------- */
 
@@ -751,12 +974,13 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * Generates both the Stacked and Horizontal layouts for one tier +
-   * category + award year and downloads them as two separate PNGs (the
-   * cleanest browser-native approach with this repo's existing
-   * dependencies -- no zip library exists here, so bundling one would be a
-   * new dependency for what two individual, clearly-named downloads
-   * already achieve).
+   * Generates the standard Stacked and Horizontal layouts, plus the Vehicle
+   * Livery variants of both (in their own "Vehicle livery seal/" subfolder
+   * within the download package), for one tier + category + award year --
+   * four PNGs downloaded individually (the cleanest browser-native approach
+   * with this repo's existing dependencies -- no zip library exists here,
+   * so bundling one would be a new dependency for what four individual,
+   * clearly-named/foldered downloads already achieve).
    * @param {string} companyName
    * @param {string} categoryName
    * @param {string} tier - 'nominee'|'winner'|'top3'|'finalist'
@@ -770,9 +994,11 @@ const awardSealGeneratorModule = (() => {
         throw new Error('Seal asset generation is unavailable right now — please reload the page.');
       }
       utils.showLoading();
-      const [stackedSvg, horizontalSvg] = await Promise.all([
+      const [stackedSvg, horizontalSvg, liveryStackedSvg, liveryHorizontalSvg] = await Promise.all([
         buildStackedSealSvg(tier, year, categoryName, fontKey),
         buildHorizontalSealSvg(tier, year, categoryName, fontKey),
+        buildLiveryStackedSealSvg(tier, year, categoryName),
+        buildLiveryHorizontalSealSvg(tier, year, categoryName),
       ]);
       const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}-${year}`;
       await winnersModule.downloadSVGAsImage(
@@ -786,6 +1012,18 @@ const awardSealGeneratorModule = (() => {
         `${baseName}-horizontal.png`,
         HORIZONTAL_CANVAS.width,
         HORIZONTAL_CANVAS.height
+      );
+      await winnersModule.downloadSVGAsImage(
+        liveryStackedSvg,
+        `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-stacked.png`,
+        LIVERY_STACKED_CANVAS.width,
+        LIVERY_STACKED_CANVAS.height
+      );
+      await winnersModule.downloadSVGAsImage(
+        liveryHorizontalSvg,
+        `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-horizontal.png`,
+        LIVERY_HORIZONTAL_CANVAS.width,
+        LIVERY_HORIZONTAL_CANVAS.height
       );
       utils.showToast(`${SEAL_TIER_LABELS[tier] || 'Seal'} assets generated.`, 'success');
     } catch (error) {
@@ -807,6 +1045,11 @@ const awardSealGeneratorModule = (() => {
     SEAL_TEXT_HIGHLIGHT_COLOURS,
     STACKED_CANVAS,
     HORIZONTAL_CANVAS,
+    LIVERY_FONT_KEY,
+    LIVERY_EXPORT_FOLDER,
+    LIVERY_TEXT_COLOUR,
+    LIVERY_STACKED_CANVAS,
+    LIVERY_HORIZONTAL_CANVAS,
     resolveSealTier,
     resolveSealYear,
     buildCategoryName,
@@ -815,6 +1058,8 @@ const awardSealGeneratorModule = (() => {
     ensureFontsLoaded,
     buildStackedSealSvg,
     buildHorizontalSealSvg,
+    buildLiveryStackedSealSvg,
+    buildLiveryHorizontalSealSvg,
     generateSealAssets,
     // Exposed for unit testing / mocking (real image/font network + canvas
     // IO is not meaningfully testable under jsdom)
@@ -823,6 +1068,7 @@ const awardSealGeneratorModule = (() => {
     _buildFallbackShieldFragment,
     _getEmbeddedFontFaceCss,
     _embedFontFaceUrl,
+    _maxLineWidth,
     _slugify,
   };
 

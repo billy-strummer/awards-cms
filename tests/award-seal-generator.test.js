@@ -476,18 +476,22 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     }
   });
 
-  test.each([
-    ['nominee', awardSealGeneratorModule.SEAL_TEXT_COLOURS.nominee],
-    ['winner', awardSealGeneratorModule.SEAL_TEXT_COLOURS.winner],
-    ['top3', awardSealGeneratorModule.SEAL_TEXT_COLOURS.top3],
-    ['finalist', awardSealGeneratorModule.SEAL_TEXT_COLOURS.finalist],
-  ])(
-    "%s category-name text is coloured with that tier's own metallic ink (%s), not a generic flat colour",
-    async (tier, colour) => {
+  test.each(['nominee', 'winner', 'top3', 'finalist'])(
+    "%s category-name text fills with a metallic-sheen gradient anchored in that tier's own ink, not a flat colour",
+    async (tier) => {
+      const dark = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const light = awardSealGeneratorModule.SEAL_TEXT_HIGHLIGHT_COLOURS[tier];
       await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
       const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
-      expect(stackedArgs[0]).toContain(`fill="${colour}"`);
-      expect(horizontalArgs[0]).toContain(`fill="${colour}"`);
+      for (const svg of [stackedArgs[0], horizontalArgs[0]]) {
+        // the <text> itself references the gradient, not a literal colour
+        expect(svg).toMatch(new RegExp(`<text[^>]*fill="url\\(#sealTextInk-${tier}-(stacked|horizontal)\\)"`));
+        // the gradient actually anchors in that tier's own light/dark tones
+        expect(svg).toContain(`stop-color="${light}"`);
+        expect(svg).toContain(`stop-color="${dark}"`);
+        // the divider stays a flat, solid version of the same dark ink
+        expect(svg).toContain(`fill="${dark}"`);
+      }
     }
   );
 

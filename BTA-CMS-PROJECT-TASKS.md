@@ -4436,3 +4436,37 @@ New `SEAL_TEXT_COLOURS` map (nominee `#55565c` pewter/graphite, winner `#8a6914`
 ### XXXVI.5 — Git/worktree state
 
 Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly — **still held unmerged**, now awaiting the project director's visual sign-off on the 6 sample PNGs sent for review.
+
+## XXXVII. Seal lockup composition polish — Chief Graphic Designer feedback (2026-12-04)
+
+Chief Graphic Designer reviewed XXXVI's redesign: confirmed the font/colour direction was an improvement with consistent rendering, but judged the composition still not genuinely integrated -- the Horizontal layout's tall divider "sliced the lockup in half", the Stacked divider/spacing wasn't cleanly centred, there was excess dead space below the Stacked text, and multi-line blocks needed better optical balance. Asked for: (1) a shortened/removed Horizontal divider with tighter seal-to-text spacing, (2) a cleanly centred Stacked divider with tightened bottom whitespace, (3) tuned line-height/line-breaking/optical alignment for both short and long titles, (4) richer per-tier ink (tonal gradient), and (5) fresh Winner/Top 3/Finalist samples (both layouts, both name lengths) before merging.
+
+### XXXVII.1 — Divider redesign
+
+- **Horizontal:** `_buildHorizontalDividerFragment` signature changed from `(x, topY, bottomY, colour)` (spanning ~70% of the shield's height) to `(x, centerY, colour)` -- now a small, fixed-size rule-diamond-rule (stub length 9px, same diamond size as Stacked's) centred on the canvas's own vertical centre, which the shield and the (now optically-centred, see XXXVII.3) text block are both already centred on. Reads as a single small join, not a line cutting the lockup in two.
+- **Stacked:** replaced the single `STACKED_TEXT_TOP_PADDING` (split naively in half for the divider's position) with two explicit, equal gaps -- `STACKED_GAP_SHIELD_TO_DIVIDER` (16px) and `STACKED_GAP_DIVIDER_TO_TEXT` (18px) -- measured from the shield's bottom to the divider, and from the divider to the text's own visual (cap-height) top, not its baseline. This is what makes the divider genuinely centred regardless of the auto-fit font size chosen for a given title.
+- **Horizontal spacing:** `HORIZONTAL_TEXT_LEFT_PADDING` 66px -> 50px, tightened now that the divider no longer needs its own wide clearance.
+
+### XXXVII.2 — Canvas/whitespace
+
+`STACKED_CANVAS.height` 1300 -> 1140: sized for the worst realistic case (a 4-line title at `STACKED_TEXT.maxFontSize`) plus a modest, consistent bottom margin, rather than a flat height that left ~200px+ of dead space below shorter titles. `STACKED_TEXT.lineHeightRatio`/`HORIZONTAL_TEXT.lineHeightRatio` both set to 1.2 (from 1.15/1.18) -- tight enough to read as one block, not so tight a 4-line title feels cramped.
+
+### XXXVII.3 — Optical alignment
+
+New `TEXT_ASCENT_RATIO` (0.78) / `TEXT_DESCENT_RATIO` (0.22) constants approximate, for these serif faces, the fraction of font-size from the baseline up to the visual (cap-height) top and down to the visual (descender) bottom. Both layouts now position text by this *optical* block instead of its line-box:
+- **Stacked:** the first line's baseline is computed as `textVisualTop + fontSize * TEXT_ASCENT_RATIO`, so the text's own visual top -- not its baseline -- is what sits `STACKED_GAP_DIVIDER_TO_TEXT` below the divider.
+- **Horizontal:** replaced the old `(canvasHeight - lineHeight*lines.length)/2 + fontSize` approximation with `totalVisualTextHeight = fontSize*ASCENT + (lines-1)*lineHeight + fontSize*DESCENT`, then centred that within the canvas -- so a 1-line short title and a 4/5-line long title both land on the same true visual centre, not a slightly different line-box one.
+
+### XXXVII.4 — Tonal richness (gradient)
+
+New `SEAL_TEXT_HIGHLIGHT_COLOURS` map (a lighter complementary tone per tier -- Winner's intentionally matches the brand's own `SEAL_FALLBACK_COLOURS.winner.accent` gold) paired with the existing `SEAL_TEXT_COLOURS` as a `<linearGradient>`'s light/dark stops (`_buildTextGradientDef(tier, idSuffix)`), top-to-bottom, applied to the category-name `<text>`'s fill in both layouts (`fill="url(#sealTextInk-<tier>-<layout>)"`). The divider itself stays a flat, solid `SEAL_TEXT_COLOURS` ink -- only the lettering gets the sheen. `SEAL_TEXT_HIGHLIGHT_COLOURS` is explicitly documented as never a standalone fill (so it carries no independent contrast requirement the way `SEAL_TEXT_COLOURS` does).
+
+### XXXVII.5 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,529/7,529 tests pass** (net test count unchanged vs. XXXVI -- one existing test, which asserted the text's `fill="<colour>"` directly, was rewritten rather than left as-is once the fill became a gradient reference: the old assertion was incidentally still passing via the divider's own solid fill, not actually exercising the text's colour any more, which would have been a silently-misleading test to leave in place). `npm run build`: clean.
+- Re-ran the same real-browser Playwright QA harness, generating a full 12-image set (Winner/Top 3/Finalist x Stacked/Horizontal x short/long name) with the new composition. Visually confirmed: Horizontal's divider now reads as a small join rather than a slicing line; Stacked's divider sits centred with balanced spacing and visibly less dead space below the text; the gradient is visible as a subtle lighter-to-darker sheen top-to-bottom on the lettering; no overflow/clipping on the long example in either layout. All 12 sent to the user via `SendUserFile`.
+- Harness/driver kept out of the repo again (temporary `qa-seal-harness.html` created and deleted, driver script + output PNGs in the session scratchpad only), local HTTP server stopped before finishing.
+
+### XXXVII.6 — Git/worktree state
+
+Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's sign-off on the 12 sample PNGs sent for review.

@@ -102,12 +102,35 @@ const awardSealGeneratorModule = (() => {
   // not small text) chosen to echo each tier's own seal palette (gold /
   // silver / bronze / pewter) while staying crisp and legible on the white
   // export background (all four verified >=4.5:1 contrast against white).
+  // This is the gradient's dark stop and the divider's solid colour.
   const SEAL_TEXT_COLOURS = {
     nominee: '#55565c', // pewter / graphite, echoes the Nominee seal's grey
     winner: '#8a6914', // deep antique gold, echoes the Winner seal's gold
     top3: '#6e6e76', // warm pewter silver, echoes the Top 3 seal's silver
     finalist: '#7a3e1d', // deep bronze/copper, echoes the Finalist seal's bronze
   };
+
+  // A lighter complementary tone per tier, used only as the gradient's
+  // highlight stop alongside SEAL_TEXT_COLOURS' dark stop -- never alone as
+  // a solid fill, so it isn't independently contrast-checked. Gives the
+  // lettering a subtle metallic sheen instead of a single flat tone (per
+  // director feedback, 2026-12-04). Winner's highlight intentionally
+  // matches SEAL_FALLBACK_COLOURS.winner.accent (the brand's own gold).
+  const SEAL_TEXT_HIGHLIGHT_COLOURS = {
+    nominee: '#8f9099',
+    winner: '#C9A227',
+    top3: '#a8a8b1',
+    finalist: '#b4703f',
+  };
+
+  // Approximate fraction of font-size from the text baseline up to its
+  // visual top (cap-height, plus a touch of headroom for ascenders/accents)
+  // and down to its visual bottom (descenders), for these serif faces.
+  // Used to position text by its optical block, not just its line-box, so
+  // a 1-line short title and a 4-line long title both centre/sit correctly
+  // relative to the shield and divider regardless of how many lines wrap.
+  const TEXT_ASCENT_RATIO = 0.78;
+  const TEXT_DESCENT_RATIO = 0.22;
 
   // A small amount of letter-spacing gives the serif category name a more
   // engraved, lockup-like feel instead of reading as plain body text.
@@ -130,27 +153,36 @@ const awardSealGeneratorModule = (() => {
   // woff2 per font instead of ~20 unicode-range-split files.
   const FONT_EMBED_CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,'’&-()/:";
 
-  const STACKED_CANVAS = { width: 1000, height: 1300 };
+  // Height trimmed from the original 1300 (director feedback, 2026-12-04:
+  // too much dead white space below the text) -- 1140 is sized for the
+  // worst case (a 4-line title at maxFontSize) plus a modest, consistent
+  // bottom margin; see buildStackedSealSvg's own spacing model below.
+  const STACKED_CANVAS = { width: 1000, height: 1140 };
   const STACKED_SHIELD_SIZE = 700;
   const STACKED_SHIELD_TOP = 60;
-  // Tighter than the old sans-serif lockup's 50px gap -- a prestige serif
-  // lockup reads as one mark when the text sits close under the shield,
-  // bridged by the rule+diamond divider (see _buildStackedDividerFragment).
-  const STACKED_TEXT_TOP_PADDING = 32;
+  // Two small, equal gaps either side of the divider (shield-bottom ->
+  // divider, divider -> text's own visual top) instead of one padding value
+  // naively split in half -- that way the divider sits genuinely centred
+  // between the two regardless of font size, not just between two
+  // baselines. See buildStackedSealSvg.
+  const STACKED_GAP_SHIELD_TO_DIVIDER = 16;
+  const STACKED_GAP_DIVIDER_TO_TEXT = 18;
   // maxFontSize/minFontSize bumped up slightly vs. the old sans preset --
   // a serif display face at the same pixel size reads visually lighter/
   // smaller, so needs a touch more size for the same presence. lineHeight
-  // tightened (1.25 -> 1.15) for a more engraved, lockup-like leading.
-  const STACKED_TEXT = { maxFontSize: 60, minFontSize: 26, maxLines: 4, lineHeightRatio: 1.15 };
+  // 1.2 -- tight enough to read as one engraved block, not so tight that a
+  // 4-line long title feels cramped.
+  const STACKED_TEXT = { maxFontSize: 60, minFontSize: 26, maxLines: 4, lineHeightRatio: 1.2 };
 
   const HORIZONTAL_CANVAS = { width: 1400, height: 700 };
   const HORIZONTAL_SHIELD_SIZE = 600;
   const HORIZONTAL_SHIELD_LEFT = 50;
-  // A few px wider than the old 60px gap, to leave breathing room for the
-  // vertical rule+diamond divider that now bridges shield and text here too.
-  const HORIZONTAL_TEXT_LEFT_PADDING = 66;
+  // Tightened back down (director feedback: the text should sit closer to
+  // the seal) now that the Horizontal divider is a small centred accent
+  // rather than a tall line needing its own clearance either side.
+  const HORIZONTAL_TEXT_LEFT_PADDING = 50;
   const HORIZONTAL_TEXT_RIGHT_PADDING = 60;
-  const HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 5, lineHeightRatio: 1.18 };
+  const HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 5, lineHeightRatio: 1.2 };
 
   /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
@@ -525,20 +557,42 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * The Horizontal layout's equivalent divider: a vertical rule-diamond-rule
-   * bridging the shield (left) and the category name (right).
+   * The Horizontal layout's equivalent divider: a SMALL vertical
+   * rule-diamond-rule centred on the text block's own vertical centre (not
+   * spanning the shield's height) -- a tall full-height line reads as
+   * slicing the lockup in two; this compact accent reads as a single join
+   * instead (director feedback, 2026-12-04).
    * @param {number} x
-   * @param {number} topY
-   * @param {number} bottomY
+   * @param {number} centerY
    * @param {string} colour
    * @returns {string} SVG fragment
    */
-  function _buildHorizontalDividerFragment(x, topY, bottomY, colour) {
-    const midY = (topY + bottomY) / 2;
+  function _buildHorizontalDividerFragment(x, centerY, colour) {
+    const stub = 9;
     return `
-      <line x1="${x}" y1="${topY}" x2="${x}" y2="${midY - 9}" stroke="${colour}" stroke-width="1.5"/>
-      <path d="M${x - 5},${midY} L${x},${midY - 5} L${x + 5},${midY} L${x},${midY + 5} Z" fill="${colour}"/>
-      <line x1="${x}" y1="${midY + 9}" x2="${x}" y2="${bottomY}" stroke="${colour}" stroke-width="1.5"/>`;
+      <line x1="${x}" y1="${centerY - stub - 9}" x2="${x}" y2="${centerY - 9}" stroke="${colour}" stroke-width="1.5"/>
+      <path d="M${x - 5},${centerY} L${x},${centerY - 5} L${x + 5},${centerY} L${x},${centerY + 5} Z" fill="${colour}"/>
+      <line x1="${x}" y1="${centerY + 9}" x2="${x}" y2="${centerY + stub + 9}" stroke="${colour}" stroke-width="1.5"/>`;
+  }
+
+  /**
+   * A subtle metallic-sheen linearGradient (light highlight -> deep base
+   * ink, top to bottom) for one tier's category-name fill, so the lettering
+   * reads with a touch of tonal richness instead of one flat colour
+   * (director feedback, 2026-12-04). idSuffix keeps Stacked/Horizontal's
+   * gradient ids distinct within the same export.
+   * @param {string} tier
+   * @param {string} idSuffix
+   * @returns {{id: string, def: string}}
+   */
+  function _buildTextGradientDef(tier, idSuffix) {
+    const light = SEAL_TEXT_HIGHLIGHT_COLOURS[tier] || SEAL_TEXT_HIGHLIGHT_COLOURS.nominee;
+    const dark = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const id = `sealTextInk-${tier}-${idSuffix}`;
+    return {
+      id,
+      def: `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${light}"/><stop offset="100%" stop-color="${dark}"/></linearGradient>`,
+    };
   }
 
   /**
@@ -579,10 +633,17 @@ const awardSealGeneratorModule = (() => {
 
     const centerX = STACKED_CANVAS.width / 2;
     const lineHeight = fontSize * STACKED_TEXT.lineHeightRatio;
-    const textTop = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE + STACKED_TEXT_TOP_PADDING;
+    // Two equal, named gaps either side of the divider -- see
+    // STACKED_GAP_SHIELD_TO_DIVIDER's own comment -- so it sits genuinely
+    // centred between the shield and the text's own visual (cap-height) top,
+    // not just between the shield and the text's baseline.
+    const shieldBottom = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE;
+    const dividerY = shieldBottom + STACKED_GAP_SHIELD_TO_DIVIDER;
+    const textVisualTop = dividerY + STACKED_GAP_DIVIDER_TO_TEXT;
+    const firstLineBaselineY = textVisualTop + fontSize * TEXT_ASCENT_RATIO;
     const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
-    const dividerY = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE + STACKED_TEXT_TOP_PADDING / 2;
-    const dividerFragment = _buildStackedDividerFragment(centerX, dividerY, (maxTextWidth * 0.32) / 2, textColour);
+    const dividerFragment = _buildStackedDividerFragment(centerX, dividerY, (maxTextWidth * 0.3) / 2, textColour);
+    const { id: gradientId, def: gradientDef } = _buildTextGradientDef(tier, 'stacked');
     const tspans = lines
       .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -590,15 +651,15 @@ const awardSealGeneratorModule = (() => {
 
     return `
       <svg width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
-        <defs><style>${fontFaceCss}</style></defs>
+        <defs><style>${fontFaceCss}</style>${gradientDef}</defs>
         <rect width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" fill="white"/>
         <g transform="translate(${shieldX}, ${STACKED_SHIELD_TOP})">${sealFragment}</g>
         ${dividerFragment}
-        <text x="${centerX}" y="${textTop + fontSize}" text-anchor="middle"
+        <text x="${centerX}" y="${firstLineBaselineY}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           ${font.style === 'italic' ? 'font-style="italic"' : ''}
           letter-spacing="${TEXT_LETTER_SPACING_PX}"
-          font-size="${fontSize}" fill="${textColour}">${tspans}</text>
+          font-size="${fontSize}" fill="url(#${gradientId})">${tspans}</text>
       </svg>`;
   }
 
@@ -641,16 +702,23 @@ const awardSealGeneratorModule = (() => {
     });
 
     const lineHeight = fontSize * HORIZONTAL_TEXT.lineHeightRatio;
-    const totalTextHeight = lineHeight * lines.length;
-    const firstLineBaselineY = (HORIZONTAL_CANVAS.height - totalTextHeight) / 2 + fontSize;
+    // Centre the text's own optical (ink) extent within the canvas, not just
+    // its line-box -- ascent above the first baseline, descent below the
+    // last -- so a 1-line short title and a 4/5-line long title both land
+    // on the same visual centre instead of the line-box's slightly
+    // different one.
+    const totalVisualTextHeight =
+      fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    const visualTop = (HORIZONTAL_CANVAS.height - totalVisualTextHeight) / 2;
+    const firstLineBaselineY = visualTop + fontSize * TEXT_ASCENT_RATIO;
     const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
     const dividerX = HORIZONTAL_SHIELD_LEFT + HORIZONTAL_SHIELD_SIZE + HORIZONTAL_TEXT_LEFT_PADDING / 2;
-    const dividerFragment = _buildHorizontalDividerFragment(
-      dividerX,
-      shieldTop + HORIZONTAL_SHIELD_SIZE * 0.15,
-      shieldTop + HORIZONTAL_SHIELD_SIZE * 0.85,
-      textColour
-    );
+    // A small accent centred on the canvas's vertical centre -- the shield
+    // (shieldTop + HORIZONTAL_SHIELD_SIZE/2) and the text block above are
+    // both already centred there, so this lines up with both without
+    // spanning the shield's full height.
+    const dividerFragment = _buildHorizontalDividerFragment(dividerX, HORIZONTAL_CANVAS.height / 2, textColour);
+    const { id: gradientId, def: gradientDef } = _buildTextGradientDef(tier, 'horizontal');
     const tspans = lines
       .map((line, i) => `<tspan x="${textCenterX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -658,7 +726,7 @@ const awardSealGeneratorModule = (() => {
 
     return `
       <svg width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
-        <defs><style>${fontFaceCss}</style></defs>
+        <defs><style>${fontFaceCss}</style>${gradientDef}</defs>
         <rect width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" fill="white"/>
         <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
         ${dividerFragment}
@@ -666,7 +734,7 @@ const awardSealGeneratorModule = (() => {
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           ${font.style === 'italic' ? 'font-style="italic"' : ''}
           letter-spacing="${TEXT_LETTER_SPACING_PX}"
-          font-size="${fontSize}" fill="${textColour}">${tspans}</text>
+          font-size="${fontSize}" fill="url(#${gradientId})">${tspans}</text>
       </svg>`;
   }
 
@@ -736,6 +804,7 @@ const awardSealGeneratorModule = (() => {
     FONT_PRESETS,
     DEFAULT_FONT_KEY,
     SEAL_TEXT_COLOURS,
+    SEAL_TEXT_HIGHLIGHT_COLOURS,
     STACKED_CANVAS,
     HORIZONTAL_CANVAS,
     resolveSealTier,

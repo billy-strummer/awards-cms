@@ -337,10 +337,84 @@ describe('awardSealGeneratorModule._buildFallbackShieldFragment()', () => {
   });
 });
 
+describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl() — real font embedding (BTA-125 QA fix)', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  test('_embedFontFaceUrl rewrites a @font-face url(...) to a data: URI using the fetched bytes', async () => {
+    const fakeBytes = new Uint8Array([1, 2, 3, 4]);
+    global.fetch = jest.fn().mockResolvedValue({ arrayBuffer: () => Promise.resolve(fakeBytes.buffer) });
+    const block = "@font-face { font-family: 'Montserrat'; src: url(https://fonts.gstatic.com/s/font.woff2); }";
+
+    const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
+
+    expect(global.fetch).toHaveBeenCalledWith('https://fonts.gstatic.com/s/font.woff2');
+    expect(result).toContain('data:font/woff2;base64,');
+    expect(result).not.toContain('https://fonts.gstatic.com');
+  });
+
+  test('_embedFontFaceUrl returns the block unchanged if it has no url(...)', async () => {
+    const block = '@font-face { font-family: "Montserrat"; }';
+    const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
+    expect(result).toBe(block);
+  });
+
+  test('_embedFontFaceUrl falls back to the original block if the font fetch fails', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+    const block = '@font-face { font-family: "Montserrat"; src: url(https://fonts.gstatic.com/s/font.woff2); }';
+    const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
+    expect(result).toBe(block);
+  });
+
+  test('_getEmbeddedFontFaceCss fetches the Google Fonts CSS for the default/montserrat preset and embeds its font bytes; an unknown fontKey reuses that same cache slot', async () => {
+    const cssText =
+      "@font-face { font-family: 'Montserrat'; font-weight: 700; src: url(https://fonts.gstatic.com/s/montserrat.woff2) format('woff2'); }";
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ text: () => Promise.resolve(cssText) })
+      .mockResolvedValueOnce({ arrayBuffer: () => Promise.resolve(new Uint8Array([9, 9]).buffer) });
+
+    const css = await awardSealGeneratorModule._getEmbeddedFontFaceCss('montserrat_bold');
+
+    expect(global.fetch.mock.calls[0][0]).toContain('family=Montserrat:wght@700');
+    expect(css).toContain('data:font/woff2;base64,');
+    expect(css).not.toContain('https://fonts.gstatic.com');
+
+    // An unknown fontKey falls back to resolving the DEFAULT_FONT_KEY
+    // preset, which is 'montserrat_bold' -- the exact same cache slot just
+    // populated above, so no second fetch is needed.
+    const callsBefore = global.fetch.mock.calls.length;
+    const unknownCss = await awardSealGeneratorModule._getEmbeddedFontFaceCss('not-a-real-font');
+    expect(unknownCss).toBe(css);
+    expect(global.fetch.mock.calls.length).toBe(callsBefore);
+  });
+
+  test('_getEmbeddedFontFaceCss caches per fontKey -- a second call for the same font does not refetch', async () => {
+    const cssText = "@font-face { font-family: 'Inter'; src: url(https://fonts.gstatic.com/s/inter.woff2); }";
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ text: () => Promise.resolve(cssText) })
+      .mockResolvedValueOnce({ arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer) });
+
+    await awardSealGeneratorModule._getEmbeddedFontFaceCss('inter_bold');
+    const callsAfterFirst = global.fetch.mock.calls.length;
+    await awardSealGeneratorModule._getEmbeddedFontFaceCss('inter_bold');
+
+    expect(global.fetch.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  test('falls back gracefully (empty string, no throw) when the Google Fonts fetch fails entirely', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('network down'));
+    await expect(awardSealGeneratorModule._getEmbeddedFontFaceCss('dm_sans_extrabold_italic')).resolves.toBe('');
+  });
+});
+
 describe('awardSealGeneratorModule.generateSealAssets() — asset generation triggers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    document.head.querySelectorAll('#awardSealGeneratorFonts').forEach((el) => el.remove());
     global.winnersModule = { downloadSVGAsImage: jest.fn().mockResolvedValue() };
     global.window.winnersModule = global.winnersModule;
     jest.spyOn(utils, 'showToast').mockImplementation(() => {});
@@ -349,6 +423,9 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     // Force the fallback-shield path (no real seal PNGs on file yet) rather
     // than exercising real <img> network loading under jsdom.
     awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
+    // Force the no-embedded-font path rather than exercising a real
+    // Google Fonts/gstatic network fetch under jsdom.
+    awardSealGeneratorModule._getEmbeddedFontFaceCss = jest.fn().mockResolvedValue('');
   });
 
   afterEach(() => {

@@ -4362,3 +4362,49 @@ User uploaded the 4 real seal PNGs directly to `images/seals/` on `main` (commit
 ### XXXIV.5 — Git/worktree state
 
 Branch `claude/seal-assets-year-folders` (off `main`, at PR #394's merge commit `f3b62d4`). All of the above committed and pushed to this branch; PR #395 opened against `main`, **held unmerged pending user review**. The baked-in-year artwork question and the `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open, separate decisions for the user.
+
+## XXXV. Seal QA pass: real-browser render verification finds and fixes a font-embedding bug (2026-12-04)
+
+User asked for a QA pass on PR #395 before sign-off: (1) a browser console snippet to manually trigger test exports of all 4 tiers × 2 example category-name lengths, and (2) a local script to render/verify the Stacked and Horizontal outputs for all four `2026` seals, checking for broken paths, missing fonts, or awkward line wraps.
+
+### XXXV.1 — QA harness built (real browser, not jsdom)
+
+Jest/jsdom can't exercise real canvas rasterisation, real font rendering, or a real image-decode pipeline — exactly the three things this QA needed to check. Built a throwaway Playwright (headless Chromium) harness instead: a temporary `qa-seal-harness.html` (deleted before finishing, never committed) served over a local `python3 -m http.server`, loading the real `config.js`/`utils.js`/`award-seal-generator.js` as ES modules and mirroring `winnersModule.downloadSVGAsImage`'s exact SVG→canvas→PNG pipeline to capture the result PNGs instead of triggering browser downloads. Drove it with a Node/Playwright script (kept in the session scratchpad, not the repo) across all 4 tiers × both the 21-char ("Kent's Best Locksmith") and 66-char ("Hammersmith & Fulham's Best Air-Conditioning & Ventilation Company") example names × both layouts = 16 real exports.
+
+### XXXV.2 — Real bug found: category-name text rendered in a fallback serif font, not Montserrat
+
+All 16 exports loaded the correct real 2026 seal artwork (no broken paths, no fallback-to-vector-shield — file sizes 195KB–465KB confirmed real artwork in every case), but the category-name text rendered in the browser's generic serif font instead of the configured Montserrat Bold (or any of the other 3 brand presets).
+
+**Root cause:** `winnersModule.downloadSVGAsImage` rasterises the generated SVG by loading it as a Blob through `new Image()`. An SVG rendered this way is decoded in an isolated resource context that has no visibility into the *parent document's* loaded fonts — `ensureFontsLoaded()`'s `<link>` + `document.fonts.load()` only ever helped on-screen DOM rendering, never this image-decode path. Since `FONT_PRESETS.montserrat_bold` also has no generic `fallback` family, the SVG's unresolvable `font-family="Montserrat"` fell all the way back to the SVG engine's own default (serif), for every export, every time — a real, 100%-reproducible defect, not a flake.
+
+**Fix:** embed the font's own bytes directly inside each exported SVG, so it's self-contained and needs no external document state to render correctly:
+- New `_getEmbeddedFontFaceCss(fontKey)` fetches the Google Fonts CSS for that preset with `&text=<fixed English-business-name charset>` (returns one ~10KB subset woff2 instead of ~20 unicode-range-split files), downloads the actual woff2 bytes, and rewrites the `@font-face`'s `src: url(...)` to a `data:` URI — cached per fontKey so the network round-trip happens at most once per session. `buildStackedSealSvg`/`buildHorizontalSealSvg` now embed this as `<defs><style>${fontFaceCss}</style></defs>` inside the SVG itself, before the shield/text content.
+- **A second, related bug this introduced and then fixed in the same pass:** the first cut of this fix removed `ensureFontsLoaded()` entirely (reasoning it was now fully superseded), which broke `fitTextToBox`'s own wrap/auto-fit measurement — that still runs in the *parent document* via a detached `_measureCtx()` canvas, and depends on `document.fonts` having the real font loaded to measure its true (wider, bold) glyph widths; without it, `measureText` silently measured against a narrower fallback font, so the wrap decision under-counted and the real Montserrat-rendered text then overflowed past the computed box in the Horizontal layout (caught visually: "Hammersmith & Fulham's" clipped at the right canvas edge on the Top 3/Horizontal/long-name export). Fix: restored `ensureFontsLoaded()` (now built from `FONT_PRESETS`' own `googleFontsParam` values instead of a separately-hardcoded URL, so the two can't drift) and call it **alongside** (`Promise.all`) the new `_getEmbeddedFontFaceCss(fontKey)` in both builders — one fixes *measurement*, the other fixes *final rendering*; both are needed, for two different font-resolution contexts.
+- Re-ran the full 16-export QA harness after each fix; confirmed visually (Montserrat Bold renders correctly; the previously-clipped Hammersmith & Fulham long-name case now wraps cleanly to 4 lines fully inside the canvas on both layouts) before considering QA passed.
+
+### XXXV.3 — Verification
+
+- `npm run lint`: clean (0 errors) — one `no-undef` (`Buffer`, a defensive fallback inside `_arrayBufferToBase64` left over from drafting) caught and removed; `btoa` alone is sufficient in every real target environment (browser, and jsdom under Jest).
+- `npm test`: **97/97 suites, 7,523/7,523 tests pass** (+6 net new: `_embedFontFaceUrl()`'s url-rewrite/no-url/fetch-failure behaviour, `_getEmbeddedFontFaceCss()`'s fetch+embed/per-fontKey caching/unknown-key-falls-back-to-default/fetch-failure-returns-empty-string behaviour). `global.fetch` mocked per-test (existing project convention, e.g. `tests/api-client.test.js`) so no test depends on a real network call. `generateSealAssets()`'s existing describe block's `beforeEach` now also stubs `_getEmbeddedFontFaceCss` to resolve `''`, matching its existing `_loadSealImage` stub, so those tests exercise the fallback-shield + no-embedded-font path rather than a real network fetch.
+- `npm run build`: succeeds, output unchanged in shape (no new API endpoint, no new files).
+- Manual QA sign-off: all 16 real-browser exports re-verified after the fix — correct real seal artwork every time (no broken paths), correct brand font (no missing-font fallback), no text overflow/clipping on either layout for either example name length.
+
+### XXXV.4 — Part 1 deliverable: manual browser console QA snippet
+
+Given to the user directly (not committed anywhere — a one-off manual-testing aid):
+```js
+const categories = ["Kent's Best Locksmith", "Hammersmith & Fulham's Best Air-Conditioning & Ventilation Company"];
+const tiers = ['nominee', 'winner', 'top3', 'finalist'];
+(async () => {
+  for (const category of categories) {
+    for (const tier of tiers) {
+      await awardSealGeneratorModule.generateSealAssets('QA Test Co', category, tier, '2026');
+    }
+  }
+})();
+```
+Paste into the admin's browser console on any page where `award-seal-generator.js` has loaded (it's bundled into the core app chunk). Triggers 16 real two-file downloads (Stacked + Horizontal PNG per combination) — the browser will likely prompt to allow multiple downloads from the page.
+
+### XXXV.5 — Git/worktree state
+
+Committed to the same branch as PR #395, `claude/seal-assets-year-folders` (this is QA/fixup work on that exact unmerged PR's own code, not a new feature) and pushed. PR #395 updated accordingly. Still **held unmerged pending user review** — the baked-in-year artwork question and `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open too.

@@ -66,16 +66,34 @@ const awardSealGeneratorModule = (() => {
   // Brand font options (BTA-125). Montserrat 700 Bold is the default;
   // the other three are fully wired and selectable by swapping
   // DEFAULT_FONT_KEY or passing a fontKey into generateSealAssets().
+  // googleFontsParam is the Google Fonts css2 "family" value used to fetch
+  // and embed that font's actual bytes -- see _getEmbeddedFontFaceCss below.
   const FONT_PRESETS = {
-    montserrat_bold: { family: 'Montserrat', weight: '700', style: 'normal' },
-    dm_sans_bold: { family: 'DM Sans', weight: '700', style: 'normal' },
-    dm_sans_extrabold_italic: { family: 'DM Sans', weight: '800', style: 'italic' },
-    inter_bold: { family: 'Inter', weight: '700', style: 'normal', fallback: "'Helvetica Neue', Arial, sans-serif" },
+    montserrat_bold: { family: 'Montserrat', weight: '700', style: 'normal', googleFontsParam: 'Montserrat:wght@700' },
+    dm_sans_bold: { family: 'DM Sans', weight: '700', style: 'normal', googleFontsParam: 'DM+Sans:wght@700' },
+    dm_sans_extrabold_italic: {
+      family: 'DM Sans',
+      weight: '800',
+      style: 'italic',
+      googleFontsParam: 'DM+Sans:ital,wght@1,800',
+    },
+    inter_bold: {
+      family: 'Inter',
+      weight: '700',
+      style: 'normal',
+      fallback: "'Helvetica Neue', Arial, sans-serif",
+      googleFontsParam: 'Inter:wght@700',
+    },
   };
   const DEFAULT_FONT_KEY = 'montserrat_bold';
 
-  const GOOGLE_FONTS_URL =
-    'https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=DM+Sans:ital,wght@0,700;1,800&family=Inter:wght@700&display=swap';
+  // Every character a category/company name can realistically contain
+  // (English business names only -- see buildCategoryName/CLAUDE.md's
+  // Northern-Ireland-excluded, England/Scotland/Wales-only scope, which
+  // implies no non-Latin script support is needed here). Requesting the
+  // Google Fonts CSS with &text=<this> returns one small, already-subset
+  // woff2 per font instead of ~20 unicode-range-split files.
+  const FONT_EMBED_CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,'’&-()/:";
 
   const STACKED_CANVAS = { width: 1000, height: 1300 };
   const STACKED_SHIELD_SIZE = 700;
@@ -206,18 +224,26 @@ const awardSealGeneratorModule = (() => {
   }
 
   /* -------------------------------------------------- */
-  /* 3. FONT LOADING                                     */
+  /* 3. FONT LOADING + EMBEDDING                         */
   /* -------------------------------------------------- */
 
   let _fontsLoadingPromise = null;
 
   /**
    * Lazily injects the Google Fonts stylesheet (Montserrat/DM Sans/Inter)
-   * and awaits document.fonts so the first export never falls back to a
-   * generic serif/system font. Safe to call repeatedly -- the promise is
-   * cached after the first call, and this module's own CSP is already
-   * satisfied by vercel.json (style-src/font-src already allow Google
-   * Fonts, used identically by the public pages).
+   * and awaits document.fonts. This is what makes fitTextToBox's own
+   * measureText-based wrap/auto-fit calculation (run against the *parent
+   * document*, via _measureCtx() below) use the real font's actual glyph
+   * widths instead of silently measuring with a fallback font -- without
+   * it, the wrap width fitTextToBox computes would not match how wide the
+   * text actually renders once _getEmbeddedFontFaceCss's embedded font is
+   * rasterised, and lines could overflow their intended box. (Loading
+   * fonts into document.fonts has no effect on the *separately* rendered
+   * SVG-as-image export itself -- see _getEmbeddedFontFaceCss for that
+   * half of the fix.) Safe to call repeatedly -- the promise is cached
+   * after the first call, and this module's own CSP is already satisfied
+   * by vercel.json (style-src/font-src already allow Google Fonts, used
+   * identically by the public pages).
    * @returns {Promise<void>}
    */
   function ensureFontsLoaded() {
@@ -226,28 +252,113 @@ const awardSealGeneratorModule = (() => {
       if (typeof document === 'undefined') return;
       const linkId = 'awardSealGeneratorFonts';
       if (!document.getElementById(linkId)) {
+        const familyParams = Object.values(FONT_PRESETS)
+          .map((p) => `family=${p.googleFontsParam}`)
+          .join('&');
         const link = document.createElement('link');
         link.id = linkId;
         link.rel = 'stylesheet';
-        link.href = GOOGLE_FONTS_URL;
+        link.href = `https://fonts.googleapis.com/css2?${familyParams}&display=swap`;
         document.head.appendChild(link);
       }
       if (typeof document.fonts === 'undefined' || !document.fonts.load) return;
       try {
-        await Promise.all([
-          document.fonts.load('700 48px "Montserrat"'),
-          document.fonts.load('700 48px "DM Sans"'),
-          document.fonts.load('italic 800 48px "DM Sans"'),
-          document.fonts.load('700 48px "Inter"'),
-        ]);
+        await Promise.all(
+          Object.values(FONT_PRESETS).map((p) =>
+            document.fonts.load(`${p.style === 'italic' ? 'italic ' : ''}${p.weight} 48px "${p.family}"`)
+          )
+        );
         await document.fonts.ready;
       } catch (_e) {
-        // Fonts failed to load (offline, blocked) -- rendering falls back
-        // to the browser's default sans-serif rather than failing the
-        // whole download.
+        // Fonts failed to load (offline, blocked) -- measureText falls
+        // back to a generic font for wrap purposes, but fitTextToBox never
+        // drops text regardless.
       }
     })();
     return _fontsLoadingPromise;
+  }
+
+  // Keyed by fontKey once fetched, so the Google Fonts/gstatic network
+  // round-trip only ever happens once per font per session, not once per
+  // export.
+  const _fontFaceCssCache = {};
+
+  /**
+   * Base64-encodes a binary ArrayBuffer (the raw woff2 font bytes), for
+   * embedding as a data: URI.
+   * @param {ArrayBuffer} buffer
+   * @returns {string}
+   */
+  function _arrayBufferToBase64(buffer) {
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+
+  /**
+   * Downloads the real woff2 file a single `@font-face { ... }` CSS block
+   * points at and rewrites its `src: url(...)` to a self-contained
+   * `data:` URI, so the font survives being embedded directly inside an
+   * exported SVG with no external request at render time.
+   * @param {string} block - one `@font-face { ... }` CSS block
+   * @returns {Promise<string>}
+   */
+  async function _embedFontFaceUrl(block) {
+    const urlMatch = block.match(/url\((https:[^)]+)\)/);
+    if (!urlMatch) return block;
+    try {
+      const fontResp = await fetch(urlMatch[1]);
+      const buffer = await fontResp.arrayBuffer();
+      const dataUri = `data:font/woff2;base64,${_arrayBufferToBase64(buffer)}`;
+      return block.replace(urlMatch[1], dataUri);
+    } catch (_e) {
+      return block;
+    }
+  }
+
+  /**
+   * Builds a self-contained `@font-face` CSS block -- the real font bytes
+   * inlined as a `data:` URI, not just a `<link>` to Google Fonts -- for
+   * one font preset, so it renders correctly once embedded directly inside
+   * an exported SVG's own `<style>` tag.
+   *
+   * This is the fix for a real bug found in QA: an SVG rasterised via
+   * `new Image()` + Blob (exactly how `winnersModule.downloadSVGAsImage`
+   * works) does NOT have access to fonts the *parent document* has loaded
+   * via a plain `<link>`/`document.fonts` -- that only ever helps on-screen
+   * DOM rendering, never an isolated `<img>` decode, so every seal export
+   * was silently falling back to the browser's generic serif font. Embedding
+   * the font's own bytes inside the SVG itself is the only reliable fix.
+   *
+   * Requests the Google Fonts CSS with `&text=FONT_EMBED_CHARSET` so Google
+   * returns one small, already-subset woff2 (~10KB) instead of splitting
+   * into ~20 unicode-range blocks we'd never use. Cached per fontKey so
+   * this network round-trip happens at most once per session; exposed on
+   * the module for test mocking, since a real network fetch isn't
+   * meaningfully testable under jsdom.
+   * @param {string} fontKey
+   * @returns {Promise<string>} CSS text, or '' if the fetch failed (falls
+   *   back to the browser's default sans-serif/serif rather than breaking
+   *   the export)
+   */
+  async function _getEmbeddedFontFaceCss(fontKey) {
+    const key = FONT_PRESETS[fontKey] ? fontKey : DEFAULT_FONT_KEY;
+    if (_fontFaceCssCache[key]) return _fontFaceCssCache[key];
+    const preset = FONT_PRESETS[key];
+    try {
+      const cssUrl = `https://fonts.googleapis.com/css2?family=${preset.googleFontsParam}&text=${encodeURIComponent(FONT_EMBED_CHARSET)}&display=swap`;
+      const cssResp = await fetch(cssUrl);
+      const cssText = await cssResp.text();
+      const blocks = cssText.match(/@font-face\s*{[^}]*}/g) || [];
+      const embedded = await Promise.all(blocks.map((block) => awardSealGeneratorModule._embedFontFaceUrl(block)));
+      _fontFaceCssCache[key] = embedded.join('\n');
+    } catch (_e) {
+      // Fetch failed (offline, blocked, CSP) -- rendering falls back to the
+      // browser's default sans-serif rather than failing the whole export.
+      _fontFaceCssCache[key] = '';
+    }
+    return _fontFaceCssCache[key];
   }
 
   /* -------------------------------------------------- */
@@ -357,7 +468,10 @@ const awardSealGeneratorModule = (() => {
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
   async function buildStackedSealSvg(tier, year, categoryName, fontKey) {
-    await ensureFontsLoaded();
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(fontKey),
+    ]);
     const font = FONT_PRESETS[fontKey] || FONT_PRESETS[DEFAULT_FONT_KEY];
     const shieldX = (STACKED_CANVAS.width - STACKED_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
@@ -388,6 +502,7 @@ const awardSealGeneratorModule = (() => {
 
     return `
       <svg width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style></defs>
         <rect width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" fill="white"/>
         <g transform="translate(${shieldX}, ${STACKED_SHIELD_TOP})">${sealFragment}</g>
         <text x="${centerX}" y="${textTop + fontSize}" text-anchor="middle"
@@ -407,7 +522,10 @@ const awardSealGeneratorModule = (() => {
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
   async function buildHorizontalSealSvg(tier, year, categoryName, fontKey) {
-    await ensureFontsLoaded();
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(fontKey),
+    ]);
     const font = FONT_PRESETS[fontKey] || FONT_PRESETS[DEFAULT_FONT_KEY];
     const shieldTop = (HORIZONTAL_CANVAS.height - HORIZONTAL_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
@@ -441,6 +559,7 @@ const awardSealGeneratorModule = (() => {
 
     return `
       <svg width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style></defs>
         <rect width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" fill="white"/>
         <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
         <text x="${textCenterX}" y="${firstLineBaselineY}" text-anchor="middle"
@@ -526,11 +645,13 @@ const awardSealGeneratorModule = (() => {
     buildStackedSealSvg,
     buildHorizontalSealSvg,
     generateSealAssets,
-    // Exposed for unit testing / mocking (real image + canvas IO is not
-    // meaningfully testable under jsdom)
+    // Exposed for unit testing / mocking (real image/font network + canvas
+    // IO is not meaningfully testable under jsdom)
     _loadSealImage,
     _buildSealGraphicFragment,
     _buildFallbackShieldFragment,
+    _getEmbeddedFontFaceCss,
+    _embedFontFaceUrl,
     _slugify,
   };
 

@@ -108,6 +108,62 @@ describe('awardSealGeneratorModule.resolveSealTier()', () => {
   });
 });
 
+describe('awardSealGeneratorModule.resolveSealYear()', () => {
+  test("uses the award row's own year field", () => {
+    expect(awardSealGeneratorModule.resolveSealYear({ year: 2026 })).toBe('2026');
+    expect(awardSealGeneratorModule.resolveSealYear({ year: '2025' })).toBe('2025');
+  });
+
+  test('falls back to the current calendar year when the award has no year', () => {
+    const currentYear = String(new Date().getFullYear());
+    expect(awardSealGeneratorModule.resolveSealYear({})).toBe(currentYear);
+    expect(awardSealGeneratorModule.resolveSealYear(undefined)).toBe(currentYear);
+    expect(awardSealGeneratorModule.resolveSealYear({ year: null })).toBe(currentYear);
+  });
+
+  test('an organisation with entries across different award years resolves each independently', () => {
+    expect(awardSealGeneratorModule.resolveSealYear({ year: 2025 })).toBe('2025');
+    expect(awardSealGeneratorModule.resolveSealYear({ year: 2026 })).toBe('2026');
+  });
+});
+
+describe('awardSealGeneratorModule.sealAssetPath()', () => {
+  test('builds images/seals/<year>/<tier>.png for every tier', () => {
+    expect(awardSealGeneratorModule.sealAssetPath('nominee', '2026')).toBe('images/seals/2026/nominee.png');
+    expect(awardSealGeneratorModule.sealAssetPath('winner', '2026')).toBe('images/seals/2026/winner.png');
+    expect(awardSealGeneratorModule.sealAssetPath('top3', '2026')).toBe('images/seals/2026/top3.png');
+    expect(awardSealGeneratorModule.sealAssetPath('finalist', '2026')).toBe('images/seals/2026/finalist.png');
+  });
+
+  test('uses the given year, not a hardcoded one', () => {
+    expect(awardSealGeneratorModule.sealAssetPath('winner', '2027')).toBe('images/seals/2027/winner.png');
+    expect(awardSealGeneratorModule.sealAssetPath('winner', 2025)).toBe('images/seals/2025/winner.png');
+  });
+});
+
+describe('awardSealGeneratorModule._loadSealImage() — year-folder path resolution', () => {
+  // Runs before any other describe block mutates/deletes _loadSealImage,
+  // so this exercises the real implementation, not a stub.
+  test('builds the expected URL via sealAssetPath for every tier', () => {
+    const OriginalImage = global.Image;
+    const createdSrcs = [];
+    global.Image = class {
+      set src(value) {
+        createdSrcs.push(value);
+      }
+    };
+    global.window.Image = global.Image;
+    for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
+      awardSealGeneratorModule._loadSealImage(tier, '2026').catch(() => {});
+    }
+    for (const [i, tier] of ['nominee', 'winner', 'top3', 'finalist'].entries()) {
+      expect(createdSrcs[i]).toContain(awardSealGeneratorModule.sealAssetPath(tier, '2026'));
+    }
+    global.Image = OriginalImage;
+    global.window.Image = OriginalImage;
+  });
+});
+
 describe('awardSealGeneratorModule.buildCategoryName()', () => {
   test('prefixes the county as "<County>\'s Best <category>" when county is set', () => {
     expect(awardSealGeneratorModule.buildCategoryName({ award_name: 'Locksmith', county: 'Kent' })).toBe(
@@ -216,7 +272,7 @@ describe('awardSealGeneratorModule.fitTextToBox() — ribbon-width bounds (BTA-1
   });
 
   test('the ~66-char long example (Hammersmith & Fulham HVAC) still fits within the max line budget', () => {
-    const { lines, fontSize } = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
+    const { lines } = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
     expect(lines.length).toBeLessThanOrEqual(fitOpts.maxLines);
     expect(lines.join(' ')).toBe(HAMMERSMITH_HVAC);
   });
@@ -281,10 +337,85 @@ describe('awardSealGeneratorModule._buildFallbackShieldFragment()', () => {
   });
 });
 
+describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl() — real font embedding (BTA-125 QA fix)', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  test('_embedFontFaceUrl rewrites a @font-face url(...) to a data: URI using the fetched bytes', async () => {
+    const fakeBytes = new Uint8Array([1, 2, 3, 4]);
+    global.fetch = jest.fn().mockResolvedValue({ arrayBuffer: () => Promise.resolve(fakeBytes.buffer) });
+    const block = "@font-face { font-family: 'Cormorant Garamond'; src: url(https://fonts.gstatic.com/s/font.woff2); }";
+
+    const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
+
+    expect(global.fetch).toHaveBeenCalledWith('https://fonts.gstatic.com/s/font.woff2');
+    expect(result).toContain('data:font/woff2;base64,');
+    expect(result).not.toContain('https://fonts.gstatic.com');
+  });
+
+  test('_embedFontFaceUrl returns the block unchanged if it has no url(...)', async () => {
+    const block = '@font-face { font-family: "Cormorant Garamond"; }';
+    const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
+    expect(result).toBe(block);
+  });
+
+  test('_embedFontFaceUrl falls back to the original block if the font fetch fails', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+    const block = '@font-face { font-family: "Cormorant Garamond"; src: url(https://fonts.gstatic.com/s/font.woff2); }';
+    const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
+    expect(result).toBe(block);
+  });
+
+  test('_getEmbeddedFontFaceCss fetches the Google Fonts CSS for the default/Cormorant Garamond preset and embeds its font bytes; an unknown fontKey reuses that same cache slot', async () => {
+    const cssText =
+      "@font-face { font-family: 'Cormorant Garamond'; font-weight: 700; src: url(https://fonts.gstatic.com/s/cormorantgaramond.woff2) format('woff2'); }";
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ text: () => Promise.resolve(cssText) })
+      .mockResolvedValueOnce({ arrayBuffer: () => Promise.resolve(new Uint8Array([9, 9]).buffer) });
+
+    const css = await awardSealGeneratorModule._getEmbeddedFontFaceCss('cormorant_garamond_bold');
+
+    expect(global.fetch.mock.calls[0][0]).toContain('family=Cormorant+Garamond:wght@700');
+    expect(css).toContain('data:font/woff2;base64,');
+    expect(css).not.toContain('https://fonts.gstatic.com');
+
+    // An unknown fontKey falls back to resolving the DEFAULT_FONT_KEY
+    // preset, which is 'cormorant_garamond_bold' -- the exact same cache
+    // slot just populated above, so no second fetch is needed.
+    const callsBefore = global.fetch.mock.calls.length;
+    const unknownCss = await awardSealGeneratorModule._getEmbeddedFontFaceCss('not-a-real-font');
+    expect(unknownCss).toBe(css);
+    expect(global.fetch.mock.calls.length).toBe(callsBefore);
+  });
+
+  test('_getEmbeddedFontFaceCss caches per fontKey -- a second call for the same font does not refetch', async () => {
+    const cssText =
+      "@font-face { font-family: 'Playfair Display'; src: url(https://fonts.gstatic.com/s/playfairdisplay.woff2); }";
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ text: () => Promise.resolve(cssText) })
+      .mockResolvedValueOnce({ arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer) });
+
+    await awardSealGeneratorModule._getEmbeddedFontFaceCss('playfair_display_bold');
+    const callsAfterFirst = global.fetch.mock.calls.length;
+    await awardSealGeneratorModule._getEmbeddedFontFaceCss('playfair_display_bold');
+
+    expect(global.fetch.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  test('falls back gracefully (empty string, no throw) when the Google Fonts fetch fails entirely', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('network down'));
+    await expect(awardSealGeneratorModule._getEmbeddedFontFaceCss('cormorant_garamond_semibold')).resolves.toBe('');
+  });
+});
+
 describe('awardSealGeneratorModule.generateSealAssets() — asset generation triggers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    document.head.querySelectorAll('#awardSealGeneratorFonts').forEach((el) => el.remove());
     global.winnersModule = { downloadSVGAsImage: jest.fn().mockResolvedValue() };
     global.window.winnersModule = global.winnersModule;
     jest.spyOn(utils, 'showToast').mockImplementation(() => {});
@@ -293,6 +424,9 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     // Force the fallback-shield path (no real seal PNGs on file yet) rather
     // than exercising real <img> network loading under jsdom.
     awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
+    // Force the no-embedded-font path rather than exercising a real
+    // Google Fonts/gstatic network fetch under jsdom.
+    awardSealGeneratorModule._getEmbeddedFontFaceCss = jest.fn().mockResolvedValue('');
   });
 
   afterEach(() => {
@@ -301,21 +435,27 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     utils.hideLoading.mockRestore?.();
   });
 
-  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames', async () => {
-    await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner');
+  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames, including the year', async () => {
+    await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner', '2026');
 
     expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
     const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
-    expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-stacked.png');
+    expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-stacked.png');
     expect(stackedArgs[2]).toBe(awardSealGeneratorModule.STACKED_CANVAS.width);
     expect(stackedArgs[3]).toBe(awardSealGeneratorModule.STACKED_CANVAS.height);
-    expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-horizontal.png');
+    expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-horizontal.png');
     expect(horizontalArgs[2]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.width);
     expect(horizontalArgs[3]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.height);
   });
 
+  test('a different year produces a differently-named download, not the same file', async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'winner', '2025');
+    const [stackedArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    expect(stackedArgs[1]).toBe('acme-ltd-best-plumber-winner-2025-stacked.png');
+  });
+
   test('each generated SVG embeds the category name and the fallback tier label', async () => {
-    await awardSealGeneratorModule.generateSealAssets('Acme Air Co', HAMMERSMITH_HVAC, 'top3');
+    await awardSealGeneratorModule.generateSealAssets('Acme Air Co', HAMMERSMITH_HVAC, 'top3', '2026');
     const [stackedArgs] = winnersModule.downloadSVGAsImage.mock.calls;
     const svg = stackedArgs[0];
     expect(svg).toContain('TOP 3');
@@ -326,15 +466,59 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     }
   });
 
+  test('renders the category name in the default serif preset (Cormorant Garamond) rather than a flat sans/black label', async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'winner', '2026');
+    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    for (const svg of [stackedArgs[0], horizontalArgs[0]]) {
+      expect(svg).toContain('Cormorant Garamond');
+      expect(svg).toContain('Playfair Display'); // the configured fallback option
+      expect(svg).not.toContain('fill="#111111"'); // the old flat-black ink
+    }
+  });
+
+  test.each(['nominee', 'winner', 'top3', 'finalist'])(
+    "%s category-name text fills with a metallic-sheen gradient anchored in that tier's own ink, not a flat colour",
+    async (tier) => {
+      const dark = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const light = awardSealGeneratorModule.SEAL_TEXT_HIGHLIGHT_COLOURS[tier];
+      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
+      const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+      for (const svg of [stackedArgs[0], horizontalArgs[0]]) {
+        // the <text> itself references the gradient, not a literal colour
+        expect(svg).toMatch(new RegExp(`<text[^>]*fill="url\\(#sealTextInk-${tier}-(stacked|horizontal)\\)"`));
+        // the gradient actually anchors in that tier's own light/dark tones
+        expect(svg).toContain(`stop-color="${light}"`);
+        expect(svg).toContain(`stop-color="${dark}"`);
+        // the divider stays a flat, solid version of the same dark ink
+        expect(svg).toContain(`fill="${dark}"`);
+      }
+    }
+  );
+
+  test("each layout includes a rule-diamond divider bridging the shield and the category name, in that tier's own ink colour", async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'winner', '2026');
+    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    const goldInk = awardSealGeneratorModule.SEAL_TEXT_COLOURS.winner;
+    // the divider's diamond is an SVG <path>, distinct from the shield's own
+    // paths/fallback-label text -- both layouts must include one
+    expect(stackedArgs[0]).toContain(`fill="${goldInk}"`);
+    expect(
+      stackedArgs[0].match(/<path d="M[\d.]+,\S+ L[\d.]+,\S+ L[\d.]+,\S+ L[\d.]+,\S+ Z" fill="#8a6914"\/>/)
+    ).toBeTruthy();
+    expect(
+      horizontalArgs[0].match(/<path d="M[\d.-]+,\S+ L[\d.-]+,\S+ L[\d.-]+,\S+ L[\d.-]+,\S+ Z" fill="#8a6914"\/>/)
+    ).toBeTruthy();
+  });
+
   test('shows a success toast naming the tier once both downloads complete', async () => {
-    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'finalist');
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'finalist', '2026');
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Finalist'), 'success');
   });
 
   test('shows an error toast and does not throw when a download fails', async () => {
     winnersModule.downloadSVGAsImage.mockRejectedValue(new Error('canvas blocked'));
     await expect(
-      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee')
+      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee', '2026')
     ).resolves.toBeUndefined();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to generate seal assets'), 'error');
   });
@@ -343,7 +527,7 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     delete global.winnersModule;
     delete global.window.winnersModule;
     await expect(
-      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee')
+      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee', '2026')
     ).resolves.toBeUndefined();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('unavailable'), 'error');
   });
@@ -352,7 +536,7 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
       winnersModule.downloadSVGAsImage.mockClear();
       // eslint-disable-next-line no-await-in-loop
-      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier);
+      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
       expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
     }
   });
@@ -365,16 +549,22 @@ describe('awardSealGeneratorModule._buildSealGraphicFragment() — real asset vs
     // tests that need the real path explicitly stub _loadSealImage back.
   });
 
-  test('falls back to the vector shield when the real seal PNG 404s', async () => {
+  test('falls back to the vector shield when the real seal PNG 404s (whole year folder or just that file)', async () => {
     awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('404'));
-    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', 400, 400);
+    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', '2026', 400, 400);
     expect(fragment).toContain('WINNER');
     expect(fragment).not.toContain('<image');
   });
 
   test('embeds the real seal as a data: URI <image> once it loads successfully', async () => {
     awardSealGeneratorModule._loadSealImage = jest.fn().mockResolvedValue({ naturalWidth: 400, naturalHeight: 400 });
-    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', 400, 400);
+    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', '2026', 400, 400);
     expect(fragment).toContain('<image href="data:image/png;base64,TEST"');
+  });
+
+  test('passes the given tier and year through to _loadSealImage', async () => {
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('404'));
+    await awardSealGeneratorModule._buildSealGraphicFragment('top3', '2025', 400, 400);
+    expect(awardSealGeneratorModule._loadSealImage).toHaveBeenCalledWith('top3', '2025');
   });
 });

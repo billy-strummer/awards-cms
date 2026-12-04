@@ -7,27 +7,42 @@
 /* SVG->PNG pipeline already used by nomineeBadgeModule) --  */
 /* no new serverless function, no new npm dependency.       */
 /*                                                           */
-/* The official seal graphics are not on file yet. Until    */
-/* they are added at SEAL_ASSET_PATHS below, a built-in      */
-/* vector placeholder shield renders in their place          */
-/* automatically -- no code change needed once the real      */
-/* files exist at those exact paths.                        */
+/* Seal graphics live under a per-year folder, since the real */
+/* artwork bakes the award year into its own design:          */
+/* images/seals/<year>/{nominee,winner,top3,finalist}.png.    */
+/* Until a given year's folder/file exists, a built-in vector  */
+/* placeholder shield renders in its place automatically --   */
+/* no code change needed once the real files exist there.     */
 /* ==================================================== */
 
 const awardSealGeneratorModule = (() => {
-  // Exact paths the real seal graphics should be placed at (relative to the
-  // site root, alongside the existing images/logos, images/icons, etc.).
-  // Expected spec per file: square, transparent-background PNG, at least
-  // 1000x1000px, with the tier's shield/seal centred and a ribbon/banner
-  // element roughly centred lower-middle of the shield -- see
-  // RIBBON_WIDTH_RATIO below, which the Stacked layout's text-wrap width is
-  // derived from.
-  const SEAL_ASSET_PATHS = {
-    nominee: 'images/seals/nominee.png',
-    winner: 'images/seals/winner.png',
-    top3: 'images/seals/top3.png',
-    finalist: 'images/seals/finalist.png',
+  // Exact filenames the real seal graphics should use, under a per-year
+  // folder (images/seals/<year>/<filename>, relative to the site root,
+  // alongside the existing images/logos, images/icons, etc.) -- the real
+  // artwork bakes the year into the design itself (crest text, ribbon
+  // colour, etc.), so each award year gets its own set of 4 files rather
+  // than one evergreen set. Expected spec per file: square,
+  // transparent-background PNG, at least 1000x1000px, with the tier's
+  // shield/seal centred and a ribbon/banner element roughly centred
+  // lower-middle of the shield -- see RIBBON_WIDTH_RATIO below, which the
+  // Stacked layout's text-wrap width is derived from.
+  const SEAL_FILENAMES = {
+    nominee: 'nominee.png',
+    winner: 'winner.png',
+    top3: 'top3.png',
+    finalist: 'finalist.png',
   };
+
+  /**
+   * The seal asset path for one tier + year: images/seals/<year>/<tier>.png.
+   * @param {string} tier
+   * @param {string|number} year
+   * @returns {string} path relative to the site root
+   */
+  function sealAssetPath(tier, year) {
+    const filename = SEAL_FILENAMES[tier] || SEAL_FILENAMES.nominee;
+    return `images/seals/${year}/${filename}`;
+  }
 
   const SEAL_TIER_LABELS = { nominee: 'Nominee', winner: 'Winner', top3: 'Top 3', finalist: 'Finalist' };
 
@@ -48,32 +63,126 @@ const awardSealGeneratorModule = (() => {
   // text-wrap width derives from it.
   const RIBBON_WIDTH_RATIO = 0.74;
 
-  // Brand font options (BTA-125). Montserrat 700 Bold is the default;
-  // the other three are fully wired and selectable by swapping
-  // DEFAULT_FONT_KEY or passing a fontKey into generateSealAssets().
+  // Brand font options (BTA-125, revised for a prestige/engraved feel --
+  // see project director feedback, 2026-12-04). Cormorant Garamond Bold is
+  // the default: a refined display serif that reads as part of the classic
+  // crown/laurel seal mark rather than a heavy UI label. Playfair Display
+  // Bold is kept as a selectable alternative (not a CSS fallback chain --
+  // an explicit fontKey a caller can choose), and Cormorant Garamond
+  // SemiBold as a slightly lighter weight option. googleFontsParam is the
+  // Google Fonts css2 "family" value used to fetch and embed that font's
+  // actual bytes -- see _getEmbeddedFontFaceCss below.
   const FONT_PRESETS = {
-    montserrat_bold: { family: 'Montserrat', weight: '700', style: 'normal' },
-    dm_sans_bold: { family: 'DM Sans', weight: '700', style: 'normal' },
-    dm_sans_extrabold_italic: { family: 'DM Sans', weight: '800', style: 'italic' },
-    inter_bold: { family: 'Inter', weight: '700', style: 'normal', fallback: "'Helvetica Neue', Arial, sans-serif" },
+    cormorant_garamond_bold: {
+      family: 'Cormorant Garamond',
+      weight: '700',
+      style: 'normal',
+      fallback: "'Playfair Display', Georgia, serif",
+      googleFontsParam: 'Cormorant+Garamond:wght@700',
+    },
+    cormorant_garamond_semibold: {
+      family: 'Cormorant Garamond',
+      weight: '600',
+      style: 'normal',
+      fallback: "'Playfair Display', Georgia, serif",
+      googleFontsParam: 'Cormorant+Garamond:wght@600',
+    },
+    playfair_display_bold: {
+      family: 'Playfair Display',
+      weight: '700',
+      style: 'normal',
+      fallback: 'Georgia, serif',
+      googleFontsParam: 'Playfair+Display:wght@700',
+    },
   };
-  const DEFAULT_FONT_KEY = 'montserrat_bold';
+  const DEFAULT_FONT_KEY = 'cormorant_garamond_bold';
 
-  const GOOGLE_FONTS_URL =
-    'https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=DM+Sans:ital,wght@0,700;1,800&family=Inter:wght@700&display=swap';
+  // Category-name ink colour per tier -- deep, rich metallic tones (not the
+  // lighter SEAL_FALLBACK_COLOURS, which are tuned for shapes/large fills,
+  // not small text) chosen to echo each tier's own seal palette (gold /
+  // silver / bronze / pewter) while staying crisp and legible on the white
+  // export background (all four verified >=4.5:1 contrast against white).
+  // This is the gradient's dark stop and the divider's solid colour.
+  const SEAL_TEXT_COLOURS = {
+    nominee: '#55565c', // pewter / graphite, echoes the Nominee seal's grey
+    winner: '#8a6914', // deep antique gold, echoes the Winner seal's gold
+    top3: '#6e6e76', // warm pewter silver, echoes the Top 3 seal's silver
+    finalist: '#7a3e1d', // deep bronze/copper, echoes the Finalist seal's bronze
+  };
 
-  const STACKED_CANVAS = { width: 1000, height: 1300 };
+  // A lighter complementary tone per tier, used only as the gradient's
+  // highlight stop alongside SEAL_TEXT_COLOURS' dark stop -- never alone as
+  // a solid fill, so it isn't independently contrast-checked. Gives the
+  // lettering a subtle metallic sheen instead of a single flat tone (per
+  // director feedback, 2026-12-04). Winner's highlight intentionally
+  // matches SEAL_FALLBACK_COLOURS.winner.accent (the brand's own gold).
+  const SEAL_TEXT_HIGHLIGHT_COLOURS = {
+    nominee: '#8f9099',
+    winner: '#C9A227',
+    top3: '#a8a8b1',
+    finalist: '#b4703f',
+  };
+
+  // Approximate fraction of font-size from the text baseline up to its
+  // visual top (cap-height, plus a touch of headroom for ascenders/accents)
+  // and down to its visual bottom (descenders), for these serif faces.
+  // Used to position text by its optical block, not just its line-box, so
+  // a 1-line short title and a 4-line long title both centre/sit correctly
+  // relative to the shield and divider regardless of how many lines wrap.
+  const TEXT_ASCENT_RATIO = 0.78;
+  const TEXT_DESCENT_RATIO = 0.22;
+
+  // A small amount of letter-spacing gives the serif category name a more
+  // engraved, lockup-like feel instead of reading as plain body text.
+  const TEXT_LETTER_SPACING_PX = 0.4;
+  // Wrap/auto-fit measurement (fitTextToBox, via a detached canvas) only
+  // accounts for letter-spacing on browsers whose CanvasRenderingContext2D
+  // supports the `letterSpacing` property (Chromium 99+, Safari 17.4+) --
+  // see fitTextToBox below. This safety factor shaves a little off the
+  // measured max width as cheap insurance against an older browser
+  // under-measuring and the text then overflowing once rendered with real
+  // letter-spacing applied (the same class of bug as the font-embedding fix
+  // above, just for a different CSS property).
+  const TEXT_WRAP_SAFETY_MARGIN = 0.98;
+
+  // Every character a category/company name can realistically contain
+  // (English business names only -- see buildCategoryName/CLAUDE.md's
+  // Northern-Ireland-excluded, England/Scotland/Wales-only scope, which
+  // implies no non-Latin script support is needed here). Requesting the
+  // Google Fonts CSS with &text=<this> returns one small, already-subset
+  // woff2 per font instead of ~20 unicode-range-split files.
+  const FONT_EMBED_CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,'’&-()/:";
+
+  // Height trimmed from the original 1300 (director feedback, 2026-12-04:
+  // too much dead white space below the text) -- 1140 is sized for the
+  // worst case (a 4-line title at maxFontSize) plus a modest, consistent
+  // bottom margin; see buildStackedSealSvg's own spacing model below.
+  const STACKED_CANVAS = { width: 1000, height: 1140 };
   const STACKED_SHIELD_SIZE = 700;
   const STACKED_SHIELD_TOP = 60;
-  const STACKED_TEXT_TOP_PADDING = 50;
-  const STACKED_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 4, lineHeightRatio: 1.25 };
+  // Two small, equal gaps either side of the divider (shield-bottom ->
+  // divider, divider -> text's own visual top) instead of one padding value
+  // naively split in half -- that way the divider sits genuinely centred
+  // between the two regardless of font size, not just between two
+  // baselines. See buildStackedSealSvg.
+  const STACKED_GAP_SHIELD_TO_DIVIDER = 16;
+  const STACKED_GAP_DIVIDER_TO_TEXT = 18;
+  // maxFontSize/minFontSize bumped up slightly vs. the old sans preset --
+  // a serif display face at the same pixel size reads visually lighter/
+  // smaller, so needs a touch more size for the same presence. lineHeight
+  // 1.2 -- tight enough to read as one engraved block, not so tight that a
+  // 4-line long title feels cramped.
+  const STACKED_TEXT = { maxFontSize: 60, minFontSize: 26, maxLines: 4, lineHeightRatio: 1.2 };
 
   const HORIZONTAL_CANVAS = { width: 1400, height: 700 };
   const HORIZONTAL_SHIELD_SIZE = 600;
   const HORIZONTAL_SHIELD_LEFT = 50;
-  const HORIZONTAL_TEXT_LEFT_PADDING = 60;
+  // Tightened back down (director feedback: the text should sit closer to
+  // the seal) now that the Horizontal divider is a small centred accent
+  // rather than a tall line needing its own clearance either side.
+  const HORIZONTAL_TEXT_LEFT_PADDING = 50;
   const HORIZONTAL_TEXT_RIGHT_PADDING = 60;
-  const HORIZONTAL_TEXT = { maxFontSize: 52, minFontSize: 22, maxLines: 5, lineHeightRatio: 1.3 };
+  const HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 5, lineHeightRatio: 1.2 };
 
   /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
@@ -94,6 +203,23 @@ const awardSealGeneratorModule = (() => {
     if (award.winner_position === 1) return 'winner';
     if (award.winner_position === 2 || award.winner_position === 3) return 'top3';
     return 'finalist';
+  }
+
+  /**
+   * The year folder to resolve seal artwork from (images/seals/<year>/...),
+   * taken from the award's own year field -- the same value already shown
+   * in the Award History table's Year column for that row. An organisation
+   * with entries across more than one award year gets the correct year's
+   * artwork per row this way, never a single global "current year" value.
+   * Falls back to the current calendar year only if a row's own year is
+   * somehow missing -- a data-integrity edge case, not a normal path:
+   * award_years.year is populated for every real row.
+   * @param {{year?: number|string}} award
+   * @returns {string}
+   */
+  function resolveSealYear(award) {
+    if (award && award.year) return String(award.year);
+    return String(new Date().getFullYear());
   }
 
   /**
@@ -156,13 +282,19 @@ const awardSealGeneratorModule = (() => {
    * @param {CanvasRenderingContext2D} ctx
    * @param {string} text
    * @param {number} maxWidth
-   * @param {{fontFamily:string, fontWeight:string, fontStyle?:string, fontFallback?:string, maxFontSize:number, minFontSize:number, maxLines:number}} opts
+   * @param {{fontFamily:string, fontWeight:string, fontStyle?:string, fontFallback?:string, maxFontSize:number, minFontSize:number, maxLines:number, letterSpacingPx?:number}} opts
    * @returns {{lines: string[], fontSize: number}}
    */
   function fitTextToBox(ctx, text, maxWidth, opts) {
     const family = opts.fontFallback ? `${opts.fontFamily}, ${opts.fontFallback}` : opts.fontFamily;
     const setFont = (size) => {
       ctx.font = `${opts.fontStyle === 'italic' ? 'italic ' : ''}${opts.fontWeight} ${size}px "${family}"`;
+      // Where supported (Chromium 99+, Safari 17.4+), this makes
+      // measureText() itself account for the letter-spacing the final SVG
+      // will render with, so the wrap decision matches the real output
+      // exactly. See TEXT_WRAP_SAFETY_MARGIN for the fallback on browsers
+      // without it.
+      if (opts.letterSpacingPx && 'letterSpacing' in ctx) ctx.letterSpacing = `${opts.letterSpacingPx}px`;
     };
     for (let size = opts.maxFontSize; size >= opts.minFontSize; size -= 2) {
       setFont(size);
@@ -174,18 +306,26 @@ const awardSealGeneratorModule = (() => {
   }
 
   /* -------------------------------------------------- */
-  /* 3. FONT LOADING                                     */
+  /* 3. FONT LOADING + EMBEDDING                         */
   /* -------------------------------------------------- */
 
   let _fontsLoadingPromise = null;
 
   /**
-   * Lazily injects the Google Fonts stylesheet (Montserrat/DM Sans/Inter)
-   * and awaits document.fonts so the first export never falls back to a
-   * generic serif/system font. Safe to call repeatedly -- the promise is
-   * cached after the first call, and this module's own CSP is already
-   * satisfied by vercel.json (style-src/font-src already allow Google
-   * Fonts, used identically by the public pages).
+   * Lazily injects the Google Fonts stylesheet (Cormorant Garamond/Playfair Display)
+   * and awaits document.fonts. This is what makes fitTextToBox's own
+   * measureText-based wrap/auto-fit calculation (run against the *parent
+   * document*, via _measureCtx() below) use the real font's actual glyph
+   * widths instead of silently measuring with a fallback font -- without
+   * it, the wrap width fitTextToBox computes would not match how wide the
+   * text actually renders once _getEmbeddedFontFaceCss's embedded font is
+   * rasterised, and lines could overflow their intended box. (Loading
+   * fonts into document.fonts has no effect on the *separately* rendered
+   * SVG-as-image export itself -- see _getEmbeddedFontFaceCss for that
+   * half of the fix.) Safe to call repeatedly -- the promise is cached
+   * after the first call, and this module's own CSP is already satisfied
+   * by vercel.json (style-src/font-src already allow Google Fonts, used
+   * identically by the public pages).
    * @returns {Promise<void>}
    */
   function ensureFontsLoaded() {
@@ -194,28 +334,113 @@ const awardSealGeneratorModule = (() => {
       if (typeof document === 'undefined') return;
       const linkId = 'awardSealGeneratorFonts';
       if (!document.getElementById(linkId)) {
+        const familyParams = Object.values(FONT_PRESETS)
+          .map((p) => `family=${p.googleFontsParam}`)
+          .join('&');
         const link = document.createElement('link');
         link.id = linkId;
         link.rel = 'stylesheet';
-        link.href = GOOGLE_FONTS_URL;
+        link.href = `https://fonts.googleapis.com/css2?${familyParams}&display=swap`;
         document.head.appendChild(link);
       }
       if (typeof document.fonts === 'undefined' || !document.fonts.load) return;
       try {
-        await Promise.all([
-          document.fonts.load('700 48px "Montserrat"'),
-          document.fonts.load('700 48px "DM Sans"'),
-          document.fonts.load('italic 800 48px "DM Sans"'),
-          document.fonts.load('700 48px "Inter"'),
-        ]);
+        await Promise.all(
+          Object.values(FONT_PRESETS).map((p) =>
+            document.fonts.load(`${p.style === 'italic' ? 'italic ' : ''}${p.weight} 48px "${p.family}"`)
+          )
+        );
         await document.fonts.ready;
       } catch (_e) {
-        // Fonts failed to load (offline, blocked) -- rendering falls back
-        // to the browser's default sans-serif rather than failing the
-        // whole download.
+        // Fonts failed to load (offline, blocked) -- measureText falls
+        // back to a generic font for wrap purposes, but fitTextToBox never
+        // drops text regardless.
       }
     })();
     return _fontsLoadingPromise;
+  }
+
+  // Keyed by fontKey once fetched, so the Google Fonts/gstatic network
+  // round-trip only ever happens once per font per session, not once per
+  // export.
+  const _fontFaceCssCache = {};
+
+  /**
+   * Base64-encodes a binary ArrayBuffer (the raw woff2 font bytes), for
+   * embedding as a data: URI.
+   * @param {ArrayBuffer} buffer
+   * @returns {string}
+   */
+  function _arrayBufferToBase64(buffer) {
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+
+  /**
+   * Downloads the real woff2 file a single `@font-face { ... }` CSS block
+   * points at and rewrites its `src: url(...)` to a self-contained
+   * `data:` URI, so the font survives being embedded directly inside an
+   * exported SVG with no external request at render time.
+   * @param {string} block - one `@font-face { ... }` CSS block
+   * @returns {Promise<string>}
+   */
+  async function _embedFontFaceUrl(block) {
+    const urlMatch = block.match(/url\((https:[^)]+)\)/);
+    if (!urlMatch) return block;
+    try {
+      const fontResp = await fetch(urlMatch[1]);
+      const buffer = await fontResp.arrayBuffer();
+      const dataUri = `data:font/woff2;base64,${_arrayBufferToBase64(buffer)}`;
+      return block.replace(urlMatch[1], dataUri);
+    } catch (_e) {
+      return block;
+    }
+  }
+
+  /**
+   * Builds a self-contained `@font-face` CSS block -- the real font bytes
+   * inlined as a `data:` URI, not just a `<link>` to Google Fonts -- for
+   * one font preset, so it renders correctly once embedded directly inside
+   * an exported SVG's own `<style>` tag.
+   *
+   * This is the fix for a real bug found in QA: an SVG rasterised via
+   * `new Image()` + Blob (exactly how `winnersModule.downloadSVGAsImage`
+   * works) does NOT have access to fonts the *parent document* has loaded
+   * via a plain `<link>`/`document.fonts` -- that only ever helps on-screen
+   * DOM rendering, never an isolated `<img>` decode, so every seal export
+   * was silently falling back to the browser's generic serif font. Embedding
+   * the font's own bytes inside the SVG itself is the only reliable fix.
+   *
+   * Requests the Google Fonts CSS with `&text=FONT_EMBED_CHARSET` so Google
+   * returns one small, already-subset woff2 (~10KB) instead of splitting
+   * into ~20 unicode-range blocks we'd never use. Cached per fontKey so
+   * this network round-trip happens at most once per session; exposed on
+   * the module for test mocking, since a real network fetch isn't
+   * meaningfully testable under jsdom.
+   * @param {string} fontKey
+   * @returns {Promise<string>} CSS text, or '' if the fetch failed (falls
+   *   back to the browser's default sans-serif/serif rather than breaking
+   *   the export)
+   */
+  async function _getEmbeddedFontFaceCss(fontKey) {
+    const key = FONT_PRESETS[fontKey] ? fontKey : DEFAULT_FONT_KEY;
+    if (_fontFaceCssCache[key]) return _fontFaceCssCache[key];
+    const preset = FONT_PRESETS[key];
+    try {
+      const cssUrl = `https://fonts.googleapis.com/css2?family=${preset.googleFontsParam}&text=${encodeURIComponent(FONT_EMBED_CHARSET)}&display=swap`;
+      const cssResp = await fetch(cssUrl);
+      const cssText = await cssResp.text();
+      const blocks = cssText.match(/@font-face\s*{[^}]*}/g) || [];
+      const embedded = await Promise.all(blocks.map((block) => awardSealGeneratorModule._embedFontFaceUrl(block)));
+      _fontFaceCssCache[key] = embedded.join('\n');
+    } catch (_e) {
+      // Fetch failed (offline, blocked, CSP) -- rendering falls back to the
+      // browser's default sans-serif rather than failing the whole export.
+      _fontFaceCssCache[key] = '';
+    }
+    return _fontFaceCssCache[key];
   }
 
   /* -------------------------------------------------- */
@@ -238,16 +463,16 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * Attempts to load the real seal PNG for a tier. Exposed separately
-   * (rather than inlined into _buildSealGraphicSvgFragment) so tests can
-   * stub it without needing a real network/image load in jsdom.
+   * Attempts to load the real seal PNG for a tier + year. Exposed
+   * separately (rather than inlined into _buildSealGraphicSvgFragment) so
+   * tests can stub it without needing a real network/image load in jsdom.
    * @param {string} tier
+   * @param {string|number} year
    * @returns {Promise<HTMLImageElement>}
    */
-  function _loadSealImage(tier) {
-    const relPath = SEAL_ASSET_PATHS[tier] || SEAL_ASSET_PATHS.nominee;
+  function _loadSealImage(tier, year) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return _loadImage(`${origin}/${relPath}`);
+    return _loadImage(`${origin}/${sealAssetPath(tier, year)}`);
   }
 
   /**
@@ -279,18 +504,21 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * The seal graphic for one tier, sized to boxWidth x boxHeight: the real
-   * PNG at SEAL_ASSET_PATHS[tier] if it loads, inlined as a data: URI so the
-   * exported PNG never depends on a live network fetch; otherwise the
-   * built-in vector placeholder shield.
+   * The seal graphic for one tier + year, sized to boxWidth x boxHeight:
+   * the real PNG at images/seals/<year>/<tier>.png if it loads, inlined as
+   * a data: URI so the exported PNG never depends on a live network fetch;
+   * otherwise the built-in vector placeholder shield -- the same clean
+   * fallback whether that year's whole folder or just that one file isn't
+   * on file yet, since both look identical to a failed image load.
    * @param {string} tier
+   * @param {string|number} year
    * @param {number} boxWidth
    * @param {number} boxHeight
    * @returns {Promise<string>} SVG fragment (no outer <svg> wrapper)
    */
-  async function _buildSealGraphicFragment(tier, boxWidth, boxHeight) {
+  async function _buildSealGraphicFragment(tier, year, boxWidth, boxHeight) {
     try {
-      const img = await awardSealGeneratorModule._loadSealImage(tier);
+      const img = await awardSealGeneratorModule._loadSealImage(tier, year);
       const off = document.createElement('canvas');
       off.width = img.naturalWidth || img.width;
       off.height = img.naturalHeight || img.height;
@@ -312,25 +540,86 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
+   * A small rule-diamond-rule divider bridging the shield and the category
+   * name, in the tier's own text colour, so the two feel like one lockup
+   * rather than two stacked, unrelated blocks.
+   * @param {number} centerX
+   * @param {number} y
+   * @param {number} halfWidth
+   * @param {string} colour
+   * @returns {string} SVG fragment
+   */
+  function _buildStackedDividerFragment(centerX, y, halfWidth, colour) {
+    return `
+      <line x1="${centerX - halfWidth}" y1="${y}" x2="${centerX - 9}" y2="${y}" stroke="${colour}" stroke-width="1.5"/>
+      <path d="M${centerX},${y - 5} L${centerX + 5},${y} L${centerX},${y + 5} L${centerX - 5},${y} Z" fill="${colour}"/>
+      <line x1="${centerX + 9}" y1="${y}" x2="${centerX + halfWidth}" y2="${y}" stroke="${colour}" stroke-width="1.5"/>`;
+  }
+
+  /**
+   * The Horizontal layout's equivalent divider: a SMALL vertical
+   * rule-diamond-rule centred on the text block's own vertical centre (not
+   * spanning the shield's height) -- a tall full-height line reads as
+   * slicing the lockup in two; this compact accent reads as a single join
+   * instead (director feedback, 2026-12-04).
+   * @param {number} x
+   * @param {number} centerY
+   * @param {string} colour
+   * @returns {string} SVG fragment
+   */
+  function _buildHorizontalDividerFragment(x, centerY, colour) {
+    const stub = 9;
+    return `
+      <line x1="${x}" y1="${centerY - stub - 9}" x2="${x}" y2="${centerY - 9}" stroke="${colour}" stroke-width="1.5"/>
+      <path d="M${x - 5},${centerY} L${x},${centerY - 5} L${x + 5},${centerY} L${x},${centerY + 5} Z" fill="${colour}"/>
+      <line x1="${x}" y1="${centerY + 9}" x2="${x}" y2="${centerY + stub + 9}" stroke="${colour}" stroke-width="1.5"/>`;
+  }
+
+  /**
+   * A subtle metallic-sheen linearGradient (light highlight -> deep base
+   * ink, top to bottom) for one tier's category-name fill, so the lettering
+   * reads with a touch of tonal richness instead of one flat colour
+   * (director feedback, 2026-12-04). idSuffix keeps Stacked/Horizontal's
+   * gradient ids distinct within the same export.
+   * @param {string} tier
+   * @param {string} idSuffix
+   * @returns {{id: string, def: string}}
+   */
+  function _buildTextGradientDef(tier, idSuffix) {
+    const light = SEAL_TEXT_HIGHLIGHT_COLOURS[tier] || SEAL_TEXT_HIGHLIGHT_COLOURS.nominee;
+    const dark = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const id = `sealTextInk-${tier}-${idSuffix}`;
+    return {
+      id,
+      def: `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${light}"/><stop offset="100%" stop-color="${dark}"/></linearGradient>`,
+    };
+  }
+
+  /**
    * "Stacked" layout: shield on top, category name wrapped directly
    * underneath, wrapped to the width of the shield's own ribbon
    * (RIBBON_WIDTH_RATIO of the shield's rendered width).
    * @param {string} tier
+   * @param {string|number} year
    * @param {string} categoryName
    * @param {string} [fontKey]
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
-  async function buildStackedSealSvg(tier, categoryName, fontKey) {
-    await ensureFontsLoaded();
+  async function buildStackedSealSvg(tier, year, categoryName, fontKey) {
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(fontKey),
+    ]);
     const font = FONT_PRESETS[fontKey] || FONT_PRESETS[DEFAULT_FONT_KEY];
     const shieldX = (STACKED_CANVAS.width - STACKED_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
       tier,
+      year,
       STACKED_SHIELD_SIZE,
       STACKED_SHIELD_SIZE
     );
 
-    const maxTextWidth = STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO;
+    const maxTextWidth = STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO * TEXT_WRAP_SAFETY_MARGIN;
     const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, maxTextWidth, {
       fontFamily: font.family,
       fontWeight: font.weight,
@@ -339,11 +628,22 @@ const awardSealGeneratorModule = (() => {
       maxFontSize: STACKED_TEXT.maxFontSize,
       minFontSize: STACKED_TEXT.minFontSize,
       maxLines: STACKED_TEXT.maxLines,
+      letterSpacingPx: TEXT_LETTER_SPACING_PX,
     });
 
     const centerX = STACKED_CANVAS.width / 2;
     const lineHeight = fontSize * STACKED_TEXT.lineHeightRatio;
-    const textTop = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE + STACKED_TEXT_TOP_PADDING;
+    // Two equal, named gaps either side of the divider -- see
+    // STACKED_GAP_SHIELD_TO_DIVIDER's own comment -- so it sits genuinely
+    // centred between the shield and the text's own visual (cap-height) top,
+    // not just between the shield and the text's baseline.
+    const shieldBottom = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE;
+    const dividerY = shieldBottom + STACKED_GAP_SHIELD_TO_DIVIDER;
+    const textVisualTop = dividerY + STACKED_GAP_DIVIDER_TO_TEXT;
+    const firstLineBaselineY = textVisualTop + fontSize * TEXT_ASCENT_RATIO;
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const dividerFragment = _buildStackedDividerFragment(centerX, dividerY, (maxTextWidth * 0.3) / 2, textColour);
+    const { id: gradientId, def: gradientDef } = _buildTextGradientDef(tier, 'stacked');
     const tspans = lines
       .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -351,12 +651,15 @@ const awardSealGeneratorModule = (() => {
 
     return `
       <svg width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style>${gradientDef}</defs>
         <rect width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" fill="white"/>
         <g transform="translate(${shieldX}, ${STACKED_SHIELD_TOP})">${sealFragment}</g>
-        <text x="${centerX}" y="${textTop + fontSize}" text-anchor="middle"
+        ${dividerFragment}
+        <text x="${centerX}" y="${firstLineBaselineY}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           ${font.style === 'italic' ? 'font-style="italic"' : ''}
-          font-size="${fontSize}" fill="#111111">${tspans}</text>
+          letter-spacing="${TEXT_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="url(#${gradientId})">${tspans}</text>
       </svg>`;
   }
 
@@ -364,16 +667,21 @@ const awardSealGeneratorModule = (() => {
    * "Horizontal" layout: shield on the left, category name wrapped and
    * vertically centred to the right, balanced within the remaining width.
    * @param {string} tier
+   * @param {string|number} year
    * @param {string} categoryName
    * @param {string} [fontKey]
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
-  async function buildHorizontalSealSvg(tier, categoryName, fontKey) {
-    await ensureFontsLoaded();
+  async function buildHorizontalSealSvg(tier, year, categoryName, fontKey) {
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(fontKey),
+    ]);
     const font = FONT_PRESETS[fontKey] || FONT_PRESETS[DEFAULT_FONT_KEY];
     const shieldTop = (HORIZONTAL_CANVAS.height - HORIZONTAL_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
       tier,
+      year,
       HORIZONTAL_SHIELD_SIZE,
       HORIZONTAL_SHIELD_SIZE
     );
@@ -382,7 +690,7 @@ const awardSealGeneratorModule = (() => {
     const textBlockWidth = HORIZONTAL_CANVAS.width - textBlockLeft - HORIZONTAL_TEXT_RIGHT_PADDING;
     const textCenterX = textBlockLeft + textBlockWidth / 2;
 
-    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth, {
+    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth * TEXT_WRAP_SAFETY_MARGIN, {
       fontFamily: font.family,
       fontWeight: font.weight,
       fontStyle: font.style,
@@ -390,11 +698,27 @@ const awardSealGeneratorModule = (() => {
       maxFontSize: HORIZONTAL_TEXT.maxFontSize,
       minFontSize: HORIZONTAL_TEXT.minFontSize,
       maxLines: HORIZONTAL_TEXT.maxLines,
+      letterSpacingPx: TEXT_LETTER_SPACING_PX,
     });
 
     const lineHeight = fontSize * HORIZONTAL_TEXT.lineHeightRatio;
-    const totalTextHeight = lineHeight * lines.length;
-    const firstLineBaselineY = (HORIZONTAL_CANVAS.height - totalTextHeight) / 2 + fontSize;
+    // Centre the text's own optical (ink) extent within the canvas, not just
+    // its line-box -- ascent above the first baseline, descent below the
+    // last -- so a 1-line short title and a 4/5-line long title both land
+    // on the same visual centre instead of the line-box's slightly
+    // different one.
+    const totalVisualTextHeight =
+      fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    const visualTop = (HORIZONTAL_CANVAS.height - totalVisualTextHeight) / 2;
+    const firstLineBaselineY = visualTop + fontSize * TEXT_ASCENT_RATIO;
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const dividerX = HORIZONTAL_SHIELD_LEFT + HORIZONTAL_SHIELD_SIZE + HORIZONTAL_TEXT_LEFT_PADDING / 2;
+    // A small accent centred on the canvas's vertical centre -- the shield
+    // (shieldTop + HORIZONTAL_SHIELD_SIZE/2) and the text block above are
+    // both already centred there, so this lines up with both without
+    // spanning the shield's full height.
+    const dividerFragment = _buildHorizontalDividerFragment(dividerX, HORIZONTAL_CANVAS.height / 2, textColour);
+    const { id: gradientId, def: gradientDef } = _buildTextGradientDef(tier, 'horizontal');
     const tspans = lines
       .map((line, i) => `<tspan x="${textCenterX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -402,12 +726,15 @@ const awardSealGeneratorModule = (() => {
 
     return `
       <svg width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style>${gradientDef}</defs>
         <rect width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" fill="white"/>
         <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
+        ${dividerFragment}
         <text x="${textCenterX}" y="${firstLineBaselineY}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           ${font.style === 'italic' ? 'font-style="italic"' : ''}
-          font-size="${fontSize}" fill="#111111">${tspans}</text>
+          letter-spacing="${TEXT_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="url(#${gradientId})">${tspans}</text>
       </svg>`;
   }
 
@@ -425,27 +752,29 @@ const awardSealGeneratorModule = (() => {
 
   /**
    * Generates both the Stacked and Horizontal layouts for one tier +
-   * category and downloads them as two separate PNGs (the cleanest
-   * browser-native approach with this repo's existing dependencies -- no
-   * zip library exists here, so bundling one would be a new dependency for
-   * what two individual, clearly-named downloads already achieve).
+   * category + award year and downloads them as two separate PNGs (the
+   * cleanest browser-native approach with this repo's existing
+   * dependencies -- no zip library exists here, so bundling one would be a
+   * new dependency for what two individual, clearly-named downloads
+   * already achieve).
    * @param {string} companyName
    * @param {string} categoryName
    * @param {string} tier - 'nominee'|'winner'|'top3'|'finalist'
+   * @param {string|number} year
    * @param {string} [fontKey]
    * @returns {Promise<void>}
    */
-  async function generateSealAssets(companyName, categoryName, tier, fontKey) {
+  async function generateSealAssets(companyName, categoryName, tier, year, fontKey) {
     try {
       if (typeof winnersModule === 'undefined' || typeof winnersModule.downloadSVGAsImage !== 'function') {
         throw new Error('Seal asset generation is unavailable right now — please reload the page.');
       }
       utils.showLoading();
       const [stackedSvg, horizontalSvg] = await Promise.all([
-        buildStackedSealSvg(tier, categoryName, fontKey),
-        buildHorizontalSealSvg(tier, categoryName, fontKey),
+        buildStackedSealSvg(tier, year, categoryName, fontKey),
+        buildHorizontalSealSvg(tier, year, categoryName, fontKey),
       ]);
-      const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}`;
+      const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}-${year}`;
       await winnersModule.downloadSVGAsImage(
         stackedSvg,
         `${baseName}-stacked.png`,
@@ -468,14 +797,18 @@ const awardSealGeneratorModule = (() => {
   }
 
   const module = {
-    SEAL_ASSET_PATHS,
+    SEAL_FILENAMES,
+    sealAssetPath,
     SEAL_TIER_LABELS,
     RIBBON_WIDTH_RATIO,
     FONT_PRESETS,
     DEFAULT_FONT_KEY,
+    SEAL_TEXT_COLOURS,
+    SEAL_TEXT_HIGHLIGHT_COLOURS,
     STACKED_CANVAS,
     HORIZONTAL_CANVAS,
     resolveSealTier,
+    resolveSealYear,
     buildCategoryName,
     wrapTextLines,
     fitTextToBox,
@@ -483,11 +816,13 @@ const awardSealGeneratorModule = (() => {
     buildStackedSealSvg,
     buildHorizontalSealSvg,
     generateSealAssets,
-    // Exposed for unit testing / mocking (real image + canvas IO is not
-    // meaningfully testable under jsdom)
+    // Exposed for unit testing / mocking (real image/font network + canvas
+    // IO is not meaningfully testable under jsdom)
     _loadSealImage,
     _buildSealGraphicFragment,
     _buildFallbackShieldFragment,
+    _getEmbeddedFontFaceCss,
+    _embedFontFaceUrl,
     _slugify,
   };
 

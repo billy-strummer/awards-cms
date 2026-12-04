@@ -4328,4 +4328,145 @@ User requested a one-click **Award Seal Asset Generator** inside the Organisatio
 
 ### XXXIII.4 — Git/worktree state
 
-Branch `claude/award-seal-asset-generator` (off `main`, at PR #393's merge commit `7bd808d`). All of the above committed and pushed to this branch; PR #394 opened against `main`, **held unmerged pending user review** — specifically pending confirmation of the exact seal asset paths/specs above before the real graphics are supplied.
+Branch `claude/award-seal-asset-generator` (off `main`, at PR #393's merge commit `7bd808d`). All of the above committed and pushed to this branch; PR #394 opened against `main` and **merged to `main`** (merge commit `f3b62d4`).
+
+## XXXIV. Seal assets: real artwork uploaded, verified, and restructured into per-year folders (2026-12-04)
+
+User uploaded the 4 real seal PNGs directly to `images/seals/` on `main` (commit `0e216e8`, outside this session). Asked to verify them against spec, then — after the verification found the artwork bakes "2026" into the design itself — asked to restructure the generator to resolve seals from a per-year folder, starting with `2026`.
+
+### XXXIV.1 — Verification findings (conversational, no code change at the time)
+
+- **Paths:** all 4 files present at exactly the expected `images/seals/{nominee,winner,top3,finalist}.png`, correct casing/extension.
+- **Format/dimensions/transparency:** all 4 are 2084×2084 (well above the 1000×1000 minimum), true RGBA PNGs with genuinely transparent corners (alpha=0, confirmed via `identify`/`convert` pixel sampling — not a solid/white background) and an opaque seal centred within.
+- **Real issue found:** rendering each PNG (via ImageMagick, composited onto a dark background to inspect) showed **"2026" baked directly into the crest artwork** on all 4 tiers, alongside "BRITISH TRADE AWARDS" and the tier word ("NOMINEE"/"WINNER"/"TOP 3"/"FINALIST" — the tier word baked in is correct and expected, since the generator never overlays a tier label on top of real artwork, only on its own vector fallback). A baked-in year was exactly what the original investigation (Section XXXIII) asked to avoid, since the generator has no mechanism to overlay/replace a year on top of a seal.
+- **`RIBBON_WIDTH_RATIO` measurement:** cropped and row-scanned `winner.png` (all 4 share the same template/proportions) to find the ribbon's actual stable, pre-tail-flare width: ≈1398–1439px of the 2084px canvas (≈0.67–0.69), vs. the shipped placeholder constant of `0.74` — close and on the conservative/safe side (wraps slightly tighter than strictly necessary, never risks overflow). Flagged as optional, not urgent; left unchanged pending the user's call.
+
+### XXXIV.2 — Investigation (this task)
+
+- Confirmed `award.year` is already present on every row passed into `renderSealAssetsCell(org, award)` — it's the same `award_years.year` value already shown in the Award History table's own Year column (each row = one `award_years` record via the existing `award_assignments` → `award_years` join), so it's already correct per-row for an organisation with entries across more than one award year. No new query needed.
+- Also found the admin-wide `seasonSwitcherModule` (a separate, global, localStorage-backed "Season" selector in the header) — deliberately **not** used as the year source or even as a fallback: it's one global value for the whole admin session, whereas each Award History row already carries its own correct, more specific year. Coupling the two modules for a fallback that's realistically never needed (`award_years.year` is populated for every real row) was judged not worth the added dependency.
+
+### XXXIV.3 — Implementation
+
+- **Seal assets moved** from `images/seals/{tier}.png` to `images/seals/2026/{tier}.png` via `git mv` (history preserved).
+- **`award-seal-generator.js`:** new `resolveSealYear(award)` (award's own `year` field, falling back to the current calendar year only if genuinely missing) and `sealAssetPath(tier, year)` (replaces the old static `SEAL_ASSET_PATHS` map with `images/seals/<year>/<tier>.png`, built from a `SEAL_FILENAMES` map). `_loadSealImage`, `_buildSealGraphicFragment`, `buildStackedSealSvg`, `buildHorizontalSealSvg` and `generateSealAssets` all now take a `year` parameter and thread it straight through. The existing real-asset-vs-fallback try/catch is unchanged and automatically covers "a given year's folder or file isn't present yet" the same way it already covered "no seal graphics exist at all" — a 404 is a 404 either way, so no separate folder-existence check was needed. Downloaded filenames now also include the year (e.g. `...-winner-2026-stacked.png`) so a future year's export can never collide with or be confused for an earlier one.
+- **`organisations.js`:** `renderSealAssetsCell()` now also calls `resolveSealYear(award)` and includes it as a 4th `data-args` element, so each button is pre-wired to its row's exact year as well as its category name and tier.
+- `build.js`'s existing recursive `copyDirRecursive()` needed no change — it already copies arbitrarily nested `images/` subfolders.
+
+### XXXIV.4 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **97/97 suites, 7,517/7,517 tests pass** (+10 net new: `resolveSealYear()`, `sealAssetPath()`, `_loadSealImage()`'s year-folder URL building, `_buildSealGraphicFragment()` passing tier+year through, year-in-filename behaviour in `generateSealAssets()`, and `organisations.js`'s `renderSealAssetsCell()` wiring the year into `data-args` — including a multi-year-same-org case and the missing-year fallback).
+- `npm run build`: succeeds from a clean `dist/`; confirmed `dist/images/seals/2026/{nominee,winner,top3,finalist}.png` all present after a real build.
+
+### XXXIV.5 — Git/worktree state
+
+Branch `claude/seal-assets-year-folders` (off `main`, at PR #394's merge commit `f3b62d4`). All of the above committed and pushed to this branch; PR #395 opened against `main`, **held unmerged pending user review**. The baked-in-year artwork question and the `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open, separate decisions for the user.
+
+## XXXV. Seal QA pass: real-browser render verification finds and fixes a font-embedding bug (2026-12-04)
+
+User asked for a QA pass on PR #395 before sign-off: (1) a browser console snippet to manually trigger test exports of all 4 tiers × 2 example category-name lengths, and (2) a local script to render/verify the Stacked and Horizontal outputs for all four `2026` seals, checking for broken paths, missing fonts, or awkward line wraps.
+
+### XXXV.1 — QA harness built (real browser, not jsdom)
+
+Jest/jsdom can't exercise real canvas rasterisation, real font rendering, or a real image-decode pipeline — exactly the three things this QA needed to check. Built a throwaway Playwright (headless Chromium) harness instead: a temporary `qa-seal-harness.html` (deleted before finishing, never committed) served over a local `python3 -m http.server`, loading the real `config.js`/`utils.js`/`award-seal-generator.js` as ES modules and mirroring `winnersModule.downloadSVGAsImage`'s exact SVG→canvas→PNG pipeline to capture the result PNGs instead of triggering browser downloads. Drove it with a Node/Playwright script (kept in the session scratchpad, not the repo) across all 4 tiers × both the 21-char ("Kent's Best Locksmith") and 66-char ("Hammersmith & Fulham's Best Air-Conditioning & Ventilation Company") example names × both layouts = 16 real exports.
+
+### XXXV.2 — Real bug found: category-name text rendered in a fallback serif font, not Montserrat
+
+All 16 exports loaded the correct real 2026 seal artwork (no broken paths, no fallback-to-vector-shield — file sizes 195KB–465KB confirmed real artwork in every case), but the category-name text rendered in the browser's generic serif font instead of the configured Montserrat Bold (or any of the other 3 brand presets).
+
+**Root cause:** `winnersModule.downloadSVGAsImage` rasterises the generated SVG by loading it as a Blob through `new Image()`. An SVG rendered this way is decoded in an isolated resource context that has no visibility into the *parent document's* loaded fonts — `ensureFontsLoaded()`'s `<link>` + `document.fonts.load()` only ever helped on-screen DOM rendering, never this image-decode path. Since `FONT_PRESETS.montserrat_bold` also has no generic `fallback` family, the SVG's unresolvable `font-family="Montserrat"` fell all the way back to the SVG engine's own default (serif), for every export, every time — a real, 100%-reproducible defect, not a flake.
+
+**Fix:** embed the font's own bytes directly inside each exported SVG, so it's self-contained and needs no external document state to render correctly:
+- New `_getEmbeddedFontFaceCss(fontKey)` fetches the Google Fonts CSS for that preset with `&text=<fixed English-business-name charset>` (returns one ~10KB subset woff2 instead of ~20 unicode-range-split files), downloads the actual woff2 bytes, and rewrites the `@font-face`'s `src: url(...)` to a `data:` URI — cached per fontKey so the network round-trip happens at most once per session. `buildStackedSealSvg`/`buildHorizontalSealSvg` now embed this as `<defs><style>${fontFaceCss}</style></defs>` inside the SVG itself, before the shield/text content.
+- **A second, related bug this introduced and then fixed in the same pass:** the first cut of this fix removed `ensureFontsLoaded()` entirely (reasoning it was now fully superseded), which broke `fitTextToBox`'s own wrap/auto-fit measurement — that still runs in the *parent document* via a detached `_measureCtx()` canvas, and depends on `document.fonts` having the real font loaded to measure its true (wider, bold) glyph widths; without it, `measureText` silently measured against a narrower fallback font, so the wrap decision under-counted and the real Montserrat-rendered text then overflowed past the computed box in the Horizontal layout (caught visually: "Hammersmith & Fulham's" clipped at the right canvas edge on the Top 3/Horizontal/long-name export). Fix: restored `ensureFontsLoaded()` (now built from `FONT_PRESETS`' own `googleFontsParam` values instead of a separately-hardcoded URL, so the two can't drift) and call it **alongside** (`Promise.all`) the new `_getEmbeddedFontFaceCss(fontKey)` in both builders — one fixes *measurement*, the other fixes *final rendering*; both are needed, for two different font-resolution contexts.
+- Re-ran the full 16-export QA harness after each fix; confirmed visually (Montserrat Bold renders correctly; the previously-clipped Hammersmith & Fulham long-name case now wraps cleanly to 4 lines fully inside the canvas on both layouts) before considering QA passed.
+
+### XXXV.3 — Verification
+
+- `npm run lint`: clean (0 errors) — one `no-undef` (`Buffer`, a defensive fallback inside `_arrayBufferToBase64` left over from drafting) caught and removed; `btoa` alone is sufficient in every real target environment (browser, and jsdom under Jest).
+- `npm test`: **97/97 suites, 7,523/7,523 tests pass** (+6 net new: `_embedFontFaceUrl()`'s url-rewrite/no-url/fetch-failure behaviour, `_getEmbeddedFontFaceCss()`'s fetch+embed/per-fontKey caching/unknown-key-falls-back-to-default/fetch-failure-returns-empty-string behaviour). `global.fetch` mocked per-test (existing project convention, e.g. `tests/api-client.test.js`) so no test depends on a real network call. `generateSealAssets()`'s existing describe block's `beforeEach` now also stubs `_getEmbeddedFontFaceCss` to resolve `''`, matching its existing `_loadSealImage` stub, so those tests exercise the fallback-shield + no-embedded-font path rather than a real network fetch.
+- `npm run build`: succeeds, output unchanged in shape (no new API endpoint, no new files).
+- Manual QA sign-off: all 16 real-browser exports re-verified after the fix — correct real seal artwork every time (no broken paths), correct brand font (no missing-font fallback), no text overflow/clipping on either layout for either example name length.
+
+### XXXV.4 — Part 1 deliverable: manual browser console QA snippet
+
+Given to the user directly (not committed anywhere — a one-off manual-testing aid):
+```js
+const categories = ["Kent's Best Locksmith", "Hammersmith & Fulham's Best Air-Conditioning & Ventilation Company"];
+const tiers = ['nominee', 'winner', 'top3', 'finalist'];
+(async () => {
+  for (const category of categories) {
+    for (const tier of tiers) {
+      await awardSealGeneratorModule.generateSealAssets('QA Test Co', category, tier, '2026');
+    }
+  }
+})();
+```
+Paste into the admin's browser console on any page where `award-seal-generator.js` has loaded (it's bundled into the core app chunk). Triggers 16 real two-file downloads (Stacked + Horizontal PNG per combination) — the browser will likely prompt to allow multiple downloads from the page.
+
+### XXXV.5 — Git/worktree state
+
+Committed to the same branch as PR #395, `claude/seal-assets-year-folders` (this is QA/fixup work on that exact unmerged PR's own code, not a new feature) and pushed. PR #395 updated accordingly. Still **held unmerged pending user review** — the baked-in-year artwork question and `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open too.
+
+## XXXVI. Seal typography/colour/lockup redesign — project director feedback (2026-12-04)
+
+Project director reviewed the (functionally correct, post-XXXV-fix) seal exports and gave visual-quality feedback: the category-name text still felt "tacked on" below/beside the crest rather than integrated into the mark, and flat black text didn't match the seal's palette. Asked for: (1) default font changed from Montserrat Bold to Cormorant Garamond Bold/SemiBold, with Playfair Display as a selectable alternative; (2) category-text colour harmonised with each tier's own metallic palette instead of flat black; (3) refined lockup spacing/line-height/composition in both layouts, with fresh Winner/Top 3/Finalist samples for review before merging PR #395.
+
+### XXXVI.1 — Font
+
+`FONT_PRESETS` replaced entirely (the old 4 sans presets — Montserrat/DM Sans ×2/Inter — were never exposed through any UI; confirmed via a repo-wide grep that no file outside `award-seal-generator.js` itself and its own tests ever referenced a specific `fontKey`, so keeping them around as dead options would have been needless complexity rather than real flexibility) with 3 serif presets: `cormorant_garamond_bold` (700, new `DEFAULT_FONT_KEY`), `cormorant_garamond_semibold` (600), `playfair_display_bold` (700, selectable alternative, also used as `cormorant_garamond_*`'s own CSS fallback family). All 3 Google Fonts `&text=`-subsetted CSS endpoints verified reachable before implementing (each returns one ~10KB woff2, same subsetting approach as XXXV's fix). `_getEmbeddedFontFaceCss`/`ensureFontsLoaded`/`_embedFontFaceUrl` needed no changes — they're already generic over whatever's in `FONT_PRESETS`.
+
+### XXXVI.2 — Colour
+
+New `SEAL_TEXT_COLOURS` map (nominee `#55565c` pewter/graphite, winner `#8a6914` deep antique gold, top3 `#6e6e76` warm pewter silver, finalist `#7a3e1d` deep bronze/copper) replaces the old flat `fill="#111111"` on both layouts' `<text>` elements. These are deliberately distinct from the lighter `SEAL_FALLBACK_COLOURS` (tuned for large vector-shield fills, not small text) — all 4 independently calculated at ≥5:1 contrast against the white export background before picking final values, so the richer/darker tones stay legible as well as on-palette.
+
+### XXXVI.3 — Lockup composition
+
+- **Spacing/sizing:** `STACKED_TEXT_TOP_PADDING` 50→32 (text sits closer under the shield); `STACKED_TEXT`/`HORIZONTAL_TEXT` maxFontSize/minFontSize bumped up slightly (a serif display face reads visually lighter at the same px as the old bold sans) and `lineHeightRatio` tightened (1.25→1.15 Stacked, 1.3→1.18 Horizontal) for a more engraved, less airy leading. `HORIZONTAL_TEXT_LEFT_PADDING` 60→66 to make room for the new divider.
+- **Divider:** new `_buildStackedDividerFragment`/`_buildHorizontalDividerFragment` draw a small rule-diamond-rule (Stacked: horizontal; Horizontal: vertical) in the tier's own `SEAL_TEXT_COLOURS` ink, bridging shield and text so the two read as one lockup rather than two stacked blocks.
+- **Letter-spacing:** a small `0.4px` letter-spacing on the category text for a more engraved feel, applied identically to the final SVG (`letter-spacing` attribute) and to `fitTextToBox`'s own wrap-measurement canvas (`ctx.letterSpacing`, feature-detected) so the two stay consistent. A `TEXT_WRAP_SAFETY_MARGIN` (0.98) shaves a small safety margin off the measured max width regardless, as cheap insurance against browsers whose canvas `measureText` doesn't yet account for letter-spacing (Safari pre-17.4) repeating the exact class of overflow bug found and fixed in XXXV.2 — rendering with real letter-spacing applied where measurement didn't account for it.
+
+### XXXVI.4 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,529/7,529 tests pass** (+6 net new: default-font/fallback-option presence, all 4 tiers' ink colours, divider presence — all in `generateSealAssets()`'s own describe block; the pre-existing `_getEmbeddedFontFaceCss`/`_embedFontFaceUrl` tests updated to exercise the new preset keys instead of the removed sans ones, same coverage, no regression). `npm run build`: clean.
+- Re-ran the same real-browser (Playwright/Chromium) QA harness from XXXV with the new design, generating fresh Winner/Top 3/Finalist samples (both layouts, both the 21-char and 66-char example names — 12 images). Visually confirmed: correct Cormorant Garamond rendering, correct per-tier ink colour, divider bridges shield+text cleanly, no overflow/clipping on the long example in either layout, tighter/more cohesive composition than the pre-redesign version. 6 of the 12 (long-name, both layouts, all 3 requested tiers) sent to the user for review via `SendUserFile`.
+- Harness/driver script again kept entirely outside the repo (temporary `qa-seal-harness.html` created and deleted again; driver script + output PNGs in the session scratchpad only) and the local HTTP server stopped before finishing.
+
+### XXXVI.5 — Git/worktree state
+
+Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly — **still held unmerged**, now awaiting the project director's visual sign-off on the 6 sample PNGs sent for review.
+
+## XXXVII. Seal lockup composition polish — Chief Graphic Designer feedback (2026-12-04)
+
+Chief Graphic Designer reviewed XXXVI's redesign: confirmed the font/colour direction was an improvement with consistent rendering, but judged the composition still not genuinely integrated -- the Horizontal layout's tall divider "sliced the lockup in half", the Stacked divider/spacing wasn't cleanly centred, there was excess dead space below the Stacked text, and multi-line blocks needed better optical balance. Asked for: (1) a shortened/removed Horizontal divider with tighter seal-to-text spacing, (2) a cleanly centred Stacked divider with tightened bottom whitespace, (3) tuned line-height/line-breaking/optical alignment for both short and long titles, (4) richer per-tier ink (tonal gradient), and (5) fresh Winner/Top 3/Finalist samples (both layouts, both name lengths) before merging.
+
+### XXXVII.1 — Divider redesign
+
+- **Horizontal:** `_buildHorizontalDividerFragment` signature changed from `(x, topY, bottomY, colour)` (spanning ~70% of the shield's height) to `(x, centerY, colour)` -- now a small, fixed-size rule-diamond-rule (stub length 9px, same diamond size as Stacked's) centred on the canvas's own vertical centre, which the shield and the (now optically-centred, see XXXVII.3) text block are both already centred on. Reads as a single small join, not a line cutting the lockup in two.
+- **Stacked:** replaced the single `STACKED_TEXT_TOP_PADDING` (split naively in half for the divider's position) with two explicit, equal gaps -- `STACKED_GAP_SHIELD_TO_DIVIDER` (16px) and `STACKED_GAP_DIVIDER_TO_TEXT` (18px) -- measured from the shield's bottom to the divider, and from the divider to the text's own visual (cap-height) top, not its baseline. This is what makes the divider genuinely centred regardless of the auto-fit font size chosen for a given title.
+- **Horizontal spacing:** `HORIZONTAL_TEXT_LEFT_PADDING` 66px -> 50px, tightened now that the divider no longer needs its own wide clearance.
+
+### XXXVII.2 — Canvas/whitespace
+
+`STACKED_CANVAS.height` 1300 -> 1140: sized for the worst realistic case (a 4-line title at `STACKED_TEXT.maxFontSize`) plus a modest, consistent bottom margin, rather than a flat height that left ~200px+ of dead space below shorter titles. `STACKED_TEXT.lineHeightRatio`/`HORIZONTAL_TEXT.lineHeightRatio` both set to 1.2 (from 1.15/1.18) -- tight enough to read as one block, not so tight a 4-line title feels cramped.
+
+### XXXVII.3 — Optical alignment
+
+New `TEXT_ASCENT_RATIO` (0.78) / `TEXT_DESCENT_RATIO` (0.22) constants approximate, for these serif faces, the fraction of font-size from the baseline up to the visual (cap-height) top and down to the visual (descender) bottom. Both layouts now position text by this *optical* block instead of its line-box:
+- **Stacked:** the first line's baseline is computed as `textVisualTop + fontSize * TEXT_ASCENT_RATIO`, so the text's own visual top -- not its baseline -- is what sits `STACKED_GAP_DIVIDER_TO_TEXT` below the divider.
+- **Horizontal:** replaced the old `(canvasHeight - lineHeight*lines.length)/2 + fontSize` approximation with `totalVisualTextHeight = fontSize*ASCENT + (lines-1)*lineHeight + fontSize*DESCENT`, then centred that within the canvas -- so a 1-line short title and a 4/5-line long title both land on the same true visual centre, not a slightly different line-box one.
+
+### XXXVII.4 — Tonal richness (gradient)
+
+New `SEAL_TEXT_HIGHLIGHT_COLOURS` map (a lighter complementary tone per tier -- Winner's intentionally matches the brand's own `SEAL_FALLBACK_COLOURS.winner.accent` gold) paired with the existing `SEAL_TEXT_COLOURS` as a `<linearGradient>`'s light/dark stops (`_buildTextGradientDef(tier, idSuffix)`), top-to-bottom, applied to the category-name `<text>`'s fill in both layouts (`fill="url(#sealTextInk-<tier>-<layout>)"`). The divider itself stays a flat, solid `SEAL_TEXT_COLOURS` ink -- only the lettering gets the sheen. `SEAL_TEXT_HIGHLIGHT_COLOURS` is explicitly documented as never a standalone fill (so it carries no independent contrast requirement the way `SEAL_TEXT_COLOURS` does).
+
+### XXXVII.5 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,529/7,529 tests pass** (net test count unchanged vs. XXXVI -- one existing test, which asserted the text's `fill="<colour>"` directly, was rewritten rather than left as-is once the fill became a gradient reference: the old assertion was incidentally still passing via the divider's own solid fill, not actually exercising the text's colour any more, which would have been a silently-misleading test to leave in place). `npm run build`: clean.
+- Re-ran the same real-browser Playwright QA harness, generating a full 12-image set (Winner/Top 3/Finalist x Stacked/Horizontal x short/long name) with the new composition. Visually confirmed: Horizontal's divider now reads as a small join rather than a slicing line; Stacked's divider sits centred with balanced spacing and visibly less dead space below the text; the gradient is visible as a subtle lighter-to-darker sheen top-to-bottom on the lettering; no overflow/clipping on the long example in either layout. All 12 sent to the user via `SendUserFile`.
+- Harness/driver kept out of the repo again (temporary `qa-seal-harness.html` created and deleted, driver script + output PNGs in the session scratchpad only), local HTTP server stopped before finishing.
+
+### XXXVII.6 — Git/worktree state
+
+Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's sign-off on the 12 sample PNGs sent for review.

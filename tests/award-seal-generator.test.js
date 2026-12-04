@@ -413,31 +413,17 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   });
 });
 
-describe('awardSealGeneratorModule._maxLineWidth()', () => {
-  test("returns the widest of a set of lines, measured in the context's current font", () => {
-    const ctx = document.createElement('canvas').getContext('2d');
-    ctx.font = '700 40px "Playfair Display"';
-    const width = awardSealGeneratorModule._maxLineWidth(ctx, ['Short', 'A somewhat longer line', 'Mid']);
-    expect(width).toBe(ctx.measureText('A somewhat longer line').width);
-  });
-
-  test('returns 0 for an empty lines array', () => {
-    const ctx = document.createElement('canvas').getContext('2d');
-    expect(awardSealGeneratorModule._maxLineWidth(ctx, [])).toBe(0);
-  });
-});
-
 describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHorizontalSealSvg() — Vehicle Livery variant', () => {
   beforeEach(() => {
     awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
     awardSealGeneratorModule._getEmbeddedFontFaceCss = jest.fn().mockResolvedValue('');
   });
 
-  test("uses Playfair Display Bold, not the main lockup's Cormorant Garamond default", async () => {
+  test("uses bold Montserrat, not the main lockup's Cormorant Garamond default", async () => {
     const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
     const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
     for (const svg of [stacked, horizontal]) {
-      expect(svg).toContain('Playfair Display');
+      expect(svg).toContain('Montserrat');
       expect(svg).not.toContain('Cormorant Garamond');
     }
   });
@@ -453,20 +439,26 @@ describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHori
     }
   });
 
-  test('has no metallic-sheen gradient -- solid white text on a solid backing plate instead', async () => {
+  test('has no backing box/plate and no metallic-sheen gradient -- solid tier ink straight on white instead (Chief Graphic Designer feedback: a boxed treatment read as a clunky sticker)', async () => {
     const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
-    expect(stacked).not.toContain('<linearGradient');
-    expect(stacked).toMatch(/<text[^>]*fill="#ffffff"/);
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked, horizontal]) {
+      expect(svg).not.toContain('<linearGradient');
+      // rx="10" was the removed plate's unique corner-radius signature --
+      // the fallback shield's own ribbon rect uses rx="6" and is unrelated.
+      expect(svg).not.toContain('rx="10"');
+      expect(svg).toMatch(/<text[^>]*fill="#8a6914"/); // winner's own solid ink, not a boxed white-on-ink treatment
+    }
   });
 
   test.each(['nominee', 'winner', 'top3', 'finalist'])(
-    "%s livery backing plate uses that tier's own solid ink colour (the main lockup's SEAL_TEXT_COLOURS, reused as a background here)",
+    "%s livery text is filled with that tier's own solid ink colour, straight on white",
     async (tier) => {
-      const plateColour = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const ink = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
       const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg(tier, '2026', 'Best Plumber');
       const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(tier, '2026', 'Best Plumber');
       for (const svg of [stacked, horizontal]) {
-        expect(svg).toMatch(new RegExp(`<rect[^>]*rx="10"[^>]*fill="${plateColour}"`));
+        expect(svg).toMatch(new RegExp(`<text[^>]*fill="${ink}"`));
       }
     }
   );

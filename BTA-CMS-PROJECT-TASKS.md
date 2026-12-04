@@ -4496,3 +4496,27 @@ User confirmed the main (Stacked/Horizontal) seal lockups from Sections XXXVI/XX
 ### XXXVIII.3 — Git/worktree state
 
 New branch `claude/vehicle-livery-seal`, created off the just-merged `main` (commit `05e3c4f`). Committed, pushed, and PR #396 opened against `main` — **held unmerged**, pending the user's review of the 6 sample PNGs sent.
+
+**UPDATE (2026-12-04, same day): Chief Graphic Designer rejected the first cut.** The solid dark backing box behind the category text (with white text on top) read as "a heavy sticker/label slapped next to a refined crest" rather than a cohesive vehicle livery graphic. Asked to: (1) remove the backing box entirely, (2) use a sturdier high-legibility sans (Montserrat Bold / Plus Jakarta Sans Bold, or similar) instead of the boxed serif treatment, (3) crisp high-contrast ink pairing cleanly with the seal, tight spacing/balanced alignment, (4) tighter multi-line wrapping on long names, (5) fresh samples + updated tests/docs on the same PR.
+
+## XXXIX. Vehicle Livery seal redesign #2: box removed, bold sans, tighter lockup (2026-12-04)
+
+### XXXIX.1 — Design changes
+
+- **Backing box removed entirely.** `_buildLiveryPlateFragment` and the now-unused `_maxLineWidth` helper (it existed only to size the plate) deleted outright, not left as dead code. Category text now sits directly on the white canvas, exactly like the main lockup's structure, just without that lockup's divider/gradient.
+- **Font:** new `livery_montserrat_bold` preset added to the real `FONT_PRESETS` map (Montserrat 700, fallback `'Plus Jakarta Sans', Arial, sans-serif`) -- added to the map itself (not bolted on via a later mutation) so the existing `_getEmbeddedFontFaceCss`/`ensureFontsLoaded` machinery, which is generic over `FONT_PRESETS`, picks it up with no further change. Explicitly commented as reserved for livery, not a selectable alternative for the main Cormorant Garamond lockup.
+- **Ink:** solid `SEAL_TEXT_COLOURS[tier]` (the same per-tier deep gold/silver/bronze/pewter used as the main lockup's divider colour/gradient dark stop) applied as a flat `fill` directly on the `<text>` -- no gradient, no white-on-box inversion. "Pairs cleanly with the seal" because these tones were already chosen to echo each tier's own palette.
+- **Spacing:** replaced the plate-padding-based gap model with a single tight `LIVERY_GAP_SHIELD_TO_TEXT` (22px, Stacked) / tightened `LIVERY_HORIZONTAL_TEXT_LEFT_PADDING` (36px, down from 40px, no plate clearance needed at all now) directly between the shield and the text, using the same `TEXT_ASCENT_RATIO`/`TEXT_DESCENT_RATIO` optical-positioning approach as the main lockup and the first livery cut.
+- **Tighter wrapping:** `lineHeightRatio` dropped to 1.08 (from 1.2) in both `LIVERY_STACKED_TEXT`/`LIVERY_HORIZONTAL_TEXT`, and letter-spacing tightened to 0.3px (from 0.6px) -- a bold geometric sans needs little extra tracking, and denser lines read as "signage", not "sprawling". `LIVERY_STACKED_CANVAS.height` trimmed 1160->1100 to match the now-tighter, plate-free text block.
+- Wrap/measurement machinery (`fitTextToBox`, `_measureCtx`) and the optical-centring constants are fully reused, unchanged, from the main lockup -- no new wrap logic needed.
+
+### XXXIX.2 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,538/7,538 tests pass** (net 2 fewer than the first livery cut's +13: the `_maxLineWidth` describe block was removed along with the function itself; the per-tier "backing plate colour" test rewritten to check the `<text>` fill directly instead, and a new "has no backing box/plate" test added using the removed plate's unique `rx="10"` corner-radius as the signature to assert absent).
+- `npm run build`: clean.
+- Visual QA: same real-browser Playwright harness, regenerated the full 12-image set (Winner/Top 3/Finalist x both layouts x both name lengths). Confirmed: no backing box anywhere, bold Montserrat Bold reads clean and cohesive with the crest, solid tier ink, tighter line-height visibly reduces a previously-4-line long title to 3 lines in the Horizontal layout, no overflow. 6 sent to the user via `SendUserFile`.
+- Harness/driver kept out of the repo again, server stopped before finishing.
+
+### XXXIX.3 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's sign-off on this redesign's 6 sample PNGs.

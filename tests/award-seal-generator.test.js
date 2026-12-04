@@ -413,6 +413,134 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   });
 });
 
+describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHorizontalSealSvg() — Vehicle Livery variant', () => {
+  beforeEach(() => {
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
+    awardSealGeneratorModule._getEmbeddedFontFaceCss = jest.fn().mockResolvedValue('');
+  });
+
+  test("uses bold Montserrat, not the main lockup's Cormorant Garamond default", async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).toContain('Montserrat');
+      expect(svg).not.toContain('Cormorant Garamond');
+    }
+  });
+
+  test("Horizontal left-anchors the category text at the seal's real visual edge rather than centring it across the whole remaining canvas width -- a short name must sit right next to the seal, not float in the middle of empty space", async () => {
+    const shortHorizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(
+      'winner',
+      '2026',
+      'Best Plumber'
+    );
+    const longHorizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(
+      'winner',
+      '2026',
+      HAMMERSMITH_HVAC
+    );
+    for (const svg of [shortHorizontal, longHorizontal]) {
+      // the category-name <text> element specifically (identified by its
+      // Montserrat font-family) -- the fallback shield's own ribbon label
+      // text-anchor is unrelated and expected to stay "middle"
+      expect(svg).toMatch(/<text x="[\d.]+" y="[\d.]+" text-anchor="start"\s+font-family="Montserrat/);
+      // every tspan shares the same x as the outer <text> (left-anchored
+      // block, not re-centred per line)
+      const textXMatch = svg.match(/<text x="([\d.]+)" y="[\d.]+" text-anchor="start"\s+font-family="Montserrat/);
+      const tspanXs = [...svg.matchAll(/<tspan x="([\d.]+)"/g)].map((m) => m[1]);
+      for (const x of tspanXs) {
+        expect(x).toBe(textXMatch[1]);
+      }
+    }
+  });
+
+  test("has no divider ornament (clean spacing/hierarchy instead) -- the main lockup's rule-diamond stroke-width is absent", async () => {
+    // stroke-width="1.5" is unique to _buildStackedDividerFragment/
+    // _buildHorizontalDividerFragment's rule lines -- the fallback shield's
+    // own decorative strokes (stroke-width 2/5) are unrelated and expected.
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).not.toContain('stroke-width="1.5"');
+    }
+  });
+
+  test('has no backing box/plate and no metallic-sheen gradient -- solid tier ink straight on white instead (Chief Graphic Designer feedback: a boxed treatment read as a clunky sticker)', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).not.toContain('<linearGradient');
+      // rx="10" was the removed plate's unique corner-radius signature --
+      // the fallback shield's own ribbon rect uses rx="6" and is unrelated.
+      expect(svg).not.toContain('rx="10"');
+      expect(svg).toMatch(/<text[^>]*fill="#8a6914"/); // winner's own solid ink, not a boxed white-on-ink treatment
+    }
+  });
+
+  test.each(['nominee', 'winner', 'top3', 'finalist'])(
+    "%s livery text is filled with that tier's own solid ink colour, straight on white",
+    async (tier) => {
+      const ink = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg(tier, '2026', 'Best Plumber');
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(tier, '2026', 'Best Plumber');
+      for (const svg of [stacked.svg, horizontal]) {
+        expect(svg).toMatch(new RegExp(`<text[^>]*fill="${ink}"`));
+      }
+    }
+  );
+
+  test('wraps a long category name without dropping any word, in both layouts', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('top3', '2026', HAMMERSMITH_HVAC);
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('top3', '2026', HAMMERSMITH_HVAC);
+    for (const svg of [stacked.svg, horizontal]) {
+      for (const word of HAMMERSMITH_HVAC.split(' ')) {
+        expect(svg).toContain(utils.escapeHtml(word));
+      }
+    }
+  });
+
+  test('Stacked renders at LIVERY_STACKED_CANVAS_WIDTH with a dynamically computed height; Horizontal renders at the fixed LIVERY_HORIZONTAL_CANVAS dimensions', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    expect(stacked.width).toBe(awardSealGeneratorModule.LIVERY_STACKED_CANVAS_WIDTH);
+    expect(stacked.height).toBeGreaterThan(0);
+    expect(stacked.svg).toContain(`width="${stacked.width}" height="${stacked.height}"`);
+    expect(horizontal).toContain(
+      `width="${awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width}" height="${awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height}"`
+    );
+  });
+
+  test("defaults to the 'light' variant with tier ink and no dark reverse card, and switches to a dark #111111 card with forced white text when variant is 'reverse'", async () => {
+    const stackedLight = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontalLight = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(
+      'winner',
+      '2026',
+      'Best Plumber'
+    );
+    for (const svg of [stackedLight.svg, horizontalLight]) {
+      expect(svg).not.toContain('#111111');
+      expect(svg).toMatch(/<text[^>]*fill="#8a6914"/);
+    }
+
+    const stackedReverse = await awardSealGeneratorModule.buildLiveryStackedSealSvg(
+      'winner',
+      '2026',
+      'Best Plumber',
+      'reverse'
+    );
+    const horizontalReverse = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(
+      'winner',
+      '2026',
+      'Best Plumber',
+      'reverse'
+    );
+    for (const svg of [stackedReverse.svg, horizontalReverse]) {
+      expect(svg).toContain('fill="#111111"');
+      expect(svg).toMatch(/<text[^>]*fill="#ffffff"/);
+    }
+  });
+});
+
 describe('awardSealGeneratorModule.generateSealAssets() — asset generation triggers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -435,17 +563,42 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     utils.hideLoading.mockRestore?.();
   });
 
-  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames, including the year', async () => {
+  test('downloads exactly six PNGs (Stacked + Horizontal + light/reverse Vehicle Livery Stacked + light/reverse Vehicle Livery Horizontal) with correctly slugified/foldered filenames, including the year', async () => {
     await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner', '2026');
 
-    expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
-    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(6);
+    const [
+      stackedArgs,
+      horizontalArgs,
+      liveryStackedArgs,
+      liveryStackedReverseArgs,
+      liveryHorizontalArgs,
+      liveryHorizontalReverseArgs,
+    ] = winnersModule.downloadSVGAsImage.mock.calls;
     expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-stacked.png');
     expect(stackedArgs[2]).toBe(awardSealGeneratorModule.STACKED_CANVAS.width);
     expect(stackedArgs[3]).toBe(awardSealGeneratorModule.STACKED_CANVAS.height);
     expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-horizontal.png');
     expect(horizontalArgs[2]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.width);
     expect(horizontalArgs[3]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.height);
+    expect(liveryStackedArgs[1]).toBe(
+      'Vehicle livery seal/kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-livery-stacked.png'
+    );
+    expect(liveryStackedArgs[2]).toBe(awardSealGeneratorModule.LIVERY_STACKED_CANVAS_WIDTH);
+    expect(liveryStackedReverseArgs[1]).toBe(
+      'Vehicle livery seal/kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-livery-stacked-reverse.png'
+    );
+    expect(liveryStackedReverseArgs[2]).toBe(awardSealGeneratorModule.LIVERY_STACKED_CANVAS_WIDTH);
+    expect(liveryHorizontalArgs[1]).toBe(
+      'Vehicle livery seal/kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-livery-horizontal.png'
+    );
+    expect(liveryHorizontalArgs[2]).toBe(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width);
+    expect(liveryHorizontalArgs[3]).toBe(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height);
+    expect(liveryHorizontalReverseArgs[1]).toBe(
+      'Vehicle livery seal/kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-livery-horizontal-reverse.png'
+    );
+    expect(liveryHorizontalReverseArgs[2]).toBe(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width);
+    expect(liveryHorizontalReverseArgs[3]).toBe(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height);
   });
 
   test('a different year produces a differently-named download, not the same file', async () => {
@@ -532,12 +685,12 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('unavailable'), 'error');
   });
 
-  test('generates one button-worth of assets per tier across all four tiers', async () => {
+  test('generates one button-worth of assets (standard + livery light/reverse) per tier across all four tiers', async () => {
     for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
       winnersModule.downloadSVGAsImage.mockClear();
       // eslint-disable-next-line no-await-in-loop
       await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
-      expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
+      expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(6);
     }
   });
 });

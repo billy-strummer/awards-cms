@@ -4361,4 +4361,4 @@ User uploaded the 4 real seal PNGs directly to `images/seals/` on `main` (commit
 
 ### XXXIV.5 — Git/worktree state
 
-Branch `claude/seal-assets-year-folders` (off `main`, at PR #394's merge commit `f3b62d4`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**. The baked-in-year artwork question and the `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open, separate decisions for the user.
+Branch `claude/seal-assets-year-folders` (off `main`, at PR #394's merge commit `f3b62d4`). All of the above committed and pushed to this branch; PR #395 opened against `main`, **held unmerged pending user review**. The baked-in-year artwork question and the `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open, separate decisions for the user.

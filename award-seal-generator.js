@@ -7,27 +7,42 @@
 /* SVG->PNG pipeline already used by nomineeBadgeModule) --  */
 /* no new serverless function, no new npm dependency.       */
 /*                                                           */
-/* The official seal graphics are not on file yet. Until    */
-/* they are added at SEAL_ASSET_PATHS below, a built-in      */
-/* vector placeholder shield renders in their place          */
-/* automatically -- no code change needed once the real      */
-/* files exist at those exact paths.                        */
+/* Seal graphics live under a per-year folder, since the real */
+/* artwork bakes the award year into its own design:          */
+/* images/seals/<year>/{nominee,winner,top3,finalist}.png.    */
+/* Until a given year's folder/file exists, a built-in vector  */
+/* placeholder shield renders in its place automatically --   */
+/* no code change needed once the real files exist there.     */
 /* ==================================================== */
 
 const awardSealGeneratorModule = (() => {
-  // Exact paths the real seal graphics should be placed at (relative to the
-  // site root, alongside the existing images/logos, images/icons, etc.).
-  // Expected spec per file: square, transparent-background PNG, at least
-  // 1000x1000px, with the tier's shield/seal centred and a ribbon/banner
-  // element roughly centred lower-middle of the shield -- see
-  // RIBBON_WIDTH_RATIO below, which the Stacked layout's text-wrap width is
-  // derived from.
-  const SEAL_ASSET_PATHS = {
-    nominee: 'images/seals/nominee.png',
-    winner: 'images/seals/winner.png',
-    top3: 'images/seals/top3.png',
-    finalist: 'images/seals/finalist.png',
+  // Exact filenames the real seal graphics should use, under a per-year
+  // folder (images/seals/<year>/<filename>, relative to the site root,
+  // alongside the existing images/logos, images/icons, etc.) -- the real
+  // artwork bakes the year into the design itself (crest text, ribbon
+  // colour, etc.), so each award year gets its own set of 4 files rather
+  // than one evergreen set. Expected spec per file: square,
+  // transparent-background PNG, at least 1000x1000px, with the tier's
+  // shield/seal centred and a ribbon/banner element roughly centred
+  // lower-middle of the shield -- see RIBBON_WIDTH_RATIO below, which the
+  // Stacked layout's text-wrap width is derived from.
+  const SEAL_FILENAMES = {
+    nominee: 'nominee.png',
+    winner: 'winner.png',
+    top3: 'top3.png',
+    finalist: 'finalist.png',
   };
+
+  /**
+   * The seal asset path for one tier + year: images/seals/<year>/<tier>.png.
+   * @param {string} tier
+   * @param {string|number} year
+   * @returns {string} path relative to the site root
+   */
+  function sealAssetPath(tier, year) {
+    const filename = SEAL_FILENAMES[tier] || SEAL_FILENAMES.nominee;
+    return `images/seals/${year}/${filename}`;
+  }
 
   const SEAL_TIER_LABELS = { nominee: 'Nominee', winner: 'Winner', top3: 'Top 3', finalist: 'Finalist' };
 
@@ -94,6 +109,23 @@ const awardSealGeneratorModule = (() => {
     if (award.winner_position === 1) return 'winner';
     if (award.winner_position === 2 || award.winner_position === 3) return 'top3';
     return 'finalist';
+  }
+
+  /**
+   * The year folder to resolve seal artwork from (images/seals/<year>/...),
+   * taken from the award's own year field -- the same value already shown
+   * in the Award History table's Year column for that row. An organisation
+   * with entries across more than one award year gets the correct year's
+   * artwork per row this way, never a single global "current year" value.
+   * Falls back to the current calendar year only if a row's own year is
+   * somehow missing -- a data-integrity edge case, not a normal path:
+   * award_years.year is populated for every real row.
+   * @param {{year?: number|string}} award
+   * @returns {string}
+   */
+  function resolveSealYear(award) {
+    if (award && award.year) return String(award.year);
+    return String(new Date().getFullYear());
   }
 
   /**
@@ -238,16 +270,16 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * Attempts to load the real seal PNG for a tier. Exposed separately
-   * (rather than inlined into _buildSealGraphicSvgFragment) so tests can
-   * stub it without needing a real network/image load in jsdom.
+   * Attempts to load the real seal PNG for a tier + year. Exposed
+   * separately (rather than inlined into _buildSealGraphicSvgFragment) so
+   * tests can stub it without needing a real network/image load in jsdom.
    * @param {string} tier
+   * @param {string|number} year
    * @returns {Promise<HTMLImageElement>}
    */
-  function _loadSealImage(tier) {
-    const relPath = SEAL_ASSET_PATHS[tier] || SEAL_ASSET_PATHS.nominee;
+  function _loadSealImage(tier, year) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return _loadImage(`${origin}/${relPath}`);
+    return _loadImage(`${origin}/${sealAssetPath(tier, year)}`);
   }
 
   /**
@@ -279,18 +311,21 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * The seal graphic for one tier, sized to boxWidth x boxHeight: the real
-   * PNG at SEAL_ASSET_PATHS[tier] if it loads, inlined as a data: URI so the
-   * exported PNG never depends on a live network fetch; otherwise the
-   * built-in vector placeholder shield.
+   * The seal graphic for one tier + year, sized to boxWidth x boxHeight:
+   * the real PNG at images/seals/<year>/<tier>.png if it loads, inlined as
+   * a data: URI so the exported PNG never depends on a live network fetch;
+   * otherwise the built-in vector placeholder shield -- the same clean
+   * fallback whether that year's whole folder or just that one file isn't
+   * on file yet, since both look identical to a failed image load.
    * @param {string} tier
+   * @param {string|number} year
    * @param {number} boxWidth
    * @param {number} boxHeight
    * @returns {Promise<string>} SVG fragment (no outer <svg> wrapper)
    */
-  async function _buildSealGraphicFragment(tier, boxWidth, boxHeight) {
+  async function _buildSealGraphicFragment(tier, year, boxWidth, boxHeight) {
     try {
-      const img = await awardSealGeneratorModule._loadSealImage(tier);
+      const img = await awardSealGeneratorModule._loadSealImage(tier, year);
       const off = document.createElement('canvas');
       off.width = img.naturalWidth || img.width;
       off.height = img.naturalHeight || img.height;
@@ -316,16 +351,18 @@ const awardSealGeneratorModule = (() => {
    * underneath, wrapped to the width of the shield's own ribbon
    * (RIBBON_WIDTH_RATIO of the shield's rendered width).
    * @param {string} tier
+   * @param {string|number} year
    * @param {string} categoryName
    * @param {string} [fontKey]
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
-  async function buildStackedSealSvg(tier, categoryName, fontKey) {
+  async function buildStackedSealSvg(tier, year, categoryName, fontKey) {
     await ensureFontsLoaded();
     const font = FONT_PRESETS[fontKey] || FONT_PRESETS[DEFAULT_FONT_KEY];
     const shieldX = (STACKED_CANVAS.width - STACKED_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
       tier,
+      year,
       STACKED_SHIELD_SIZE,
       STACKED_SHIELD_SIZE
     );
@@ -364,16 +401,18 @@ const awardSealGeneratorModule = (() => {
    * "Horizontal" layout: shield on the left, category name wrapped and
    * vertically centred to the right, balanced within the remaining width.
    * @param {string} tier
+   * @param {string|number} year
    * @param {string} categoryName
    * @param {string} [fontKey]
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
-  async function buildHorizontalSealSvg(tier, categoryName, fontKey) {
+  async function buildHorizontalSealSvg(tier, year, categoryName, fontKey) {
     await ensureFontsLoaded();
     const font = FONT_PRESETS[fontKey] || FONT_PRESETS[DEFAULT_FONT_KEY];
     const shieldTop = (HORIZONTAL_CANVAS.height - HORIZONTAL_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
       tier,
+      year,
       HORIZONTAL_SHIELD_SIZE,
       HORIZONTAL_SHIELD_SIZE
     );
@@ -425,27 +464,29 @@ const awardSealGeneratorModule = (() => {
 
   /**
    * Generates both the Stacked and Horizontal layouts for one tier +
-   * category and downloads them as two separate PNGs (the cleanest
-   * browser-native approach with this repo's existing dependencies -- no
-   * zip library exists here, so bundling one would be a new dependency for
-   * what two individual, clearly-named downloads already achieve).
+   * category + award year and downloads them as two separate PNGs (the
+   * cleanest browser-native approach with this repo's existing
+   * dependencies -- no zip library exists here, so bundling one would be a
+   * new dependency for what two individual, clearly-named downloads
+   * already achieve).
    * @param {string} companyName
    * @param {string} categoryName
    * @param {string} tier - 'nominee'|'winner'|'top3'|'finalist'
+   * @param {string|number} year
    * @param {string} [fontKey]
    * @returns {Promise<void>}
    */
-  async function generateSealAssets(companyName, categoryName, tier, fontKey) {
+  async function generateSealAssets(companyName, categoryName, tier, year, fontKey) {
     try {
       if (typeof winnersModule === 'undefined' || typeof winnersModule.downloadSVGAsImage !== 'function') {
         throw new Error('Seal asset generation is unavailable right now — please reload the page.');
       }
       utils.showLoading();
       const [stackedSvg, horizontalSvg] = await Promise.all([
-        buildStackedSealSvg(tier, categoryName, fontKey),
-        buildHorizontalSealSvg(tier, categoryName, fontKey),
+        buildStackedSealSvg(tier, year, categoryName, fontKey),
+        buildHorizontalSealSvg(tier, year, categoryName, fontKey),
       ]);
-      const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}`;
+      const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}-${year}`;
       await winnersModule.downloadSVGAsImage(
         stackedSvg,
         `${baseName}-stacked.png`,
@@ -468,7 +509,8 @@ const awardSealGeneratorModule = (() => {
   }
 
   const module = {
-    SEAL_ASSET_PATHS,
+    SEAL_FILENAMES,
+    sealAssetPath,
     SEAL_TIER_LABELS,
     RIBBON_WIDTH_RATIO,
     FONT_PRESETS,
@@ -476,6 +518,7 @@ const awardSealGeneratorModule = (() => {
     STACKED_CANVAS,
     HORIZONTAL_CANVAS,
     resolveSealTier,
+    resolveSealYear,
     buildCategoryName,
     wrapTextLines,
     fitTextToBox,

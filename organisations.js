@@ -1069,7 +1069,7 @@ const orgsModule = {
    * (no promotional tier applies). Extracted from openCompanyProfile's
    * render so it can be unit-tested without the full profile-modal setup.
    * @param {{company_name?: string}} org
-   * @param {{status?: string, winner_position?: number|null}} award
+   * @param {{status?: string, winner_position?: number|null, year?: number|string}} award
    * @returns {string} HTML
    */
   renderSealAssetsCell(org, award) {
@@ -1077,12 +1077,14 @@ const orgsModule = {
     const sealTier = awardSealGeneratorModule.resolveSealTier(award);
     const sealLabel = awardSealGeneratorModule.SEAL_TIER_LABELS[sealTier];
     const categoryName = awardSealGeneratorModule.buildCategoryName(award);
+    const sealYear = awardSealGeneratorModule.resolveSealYear(award);
     return `<button type="button" class="btn btn-sm btn-outline-primary"
       data-action="awardSealGeneratorModule.generateSealAssets"
       data-args='${JSON.stringify([
         utils.escapeHtml(org.company_name).replace(/'/g, '&#39;'),
         utils.escapeHtml(categoryName).replace(/'/g, '&#39;'),
         sealTier,
+        sealYear,
       ])}'>
       <i class="bi bi-patch-check me-1"></i>Generate ${sealLabel} Assets
     </button>`;

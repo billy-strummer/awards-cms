@@ -7249,12 +7249,13 @@ describe('Organisations Module - renderSealAssetsCell() (BTA-125)', () => {
     expect(html).not.toContain('<button');
   });
 
-  test('pre-wires the button to the exact category name and tier via data-args', () => {
+  test('pre-wires the button to the exact category name, tier and year via data-args', () => {
     const html = orgsModule.renderSealAssetsCell(org, {
       status: 'winner',
       winner_position: 1,
       award_name: 'Locksmith',
       county: 'Kent',
+      year: 2026,
     });
     const match = html.match(/data-args='(.*?)'/);
     expect(match).not.toBeNull();
@@ -7262,6 +7263,22 @@ describe('Organisations Module - renderSealAssetsCell() (BTA-125)', () => {
     expect(args[0]).toContain('Kent'); // company_name escaped
     expect(args[1]).toBe('Kent&#39;s Best Locksmith');
     expect(args[2]).toBe('winner');
+    expect(args[3]).toBe('2026');
+  });
+
+  test("an organisation with entries across different award years gets each row's own year", () => {
+    const html2025 = orgsModule.renderSealAssetsCell(org, { status: 'winner', winner_position: 1, year: 2025 });
+    const html2026 = orgsModule.renderSealAssetsCell(org, { status: 'winner', winner_position: 1, year: 2026 });
+    const args2025 = JSON.parse(html2025.match(/data-args='(.*?)'/)[1]);
+    const args2026 = JSON.parse(html2026.match(/data-args='(.*?)'/)[1]);
+    expect(args2025[3]).toBe('2025');
+    expect(args2026[3]).toBe('2026');
+  });
+
+  test('falls back to the current calendar year when a row has no year', () => {
+    const html = orgsModule.renderSealAssetsCell(org, { status: 'winner', winner_position: 1 });
+    const args = JSON.parse(html.match(/data-args='(.*?)'/)[1]);
+    expect(args[3]).toBe(String(new Date().getFullYear()));
   });
 
   test('each category row gets its own independently-wired button (multi-category org)', () => {

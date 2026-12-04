@@ -108,6 +108,62 @@ describe('awardSealGeneratorModule.resolveSealTier()', () => {
   });
 });
 
+describe('awardSealGeneratorModule.resolveSealYear()', () => {
+  test("uses the award row's own year field", () => {
+    expect(awardSealGeneratorModule.resolveSealYear({ year: 2026 })).toBe('2026');
+    expect(awardSealGeneratorModule.resolveSealYear({ year: '2025' })).toBe('2025');
+  });
+
+  test('falls back to the current calendar year when the award has no year', () => {
+    const currentYear = String(new Date().getFullYear());
+    expect(awardSealGeneratorModule.resolveSealYear({})).toBe(currentYear);
+    expect(awardSealGeneratorModule.resolveSealYear(undefined)).toBe(currentYear);
+    expect(awardSealGeneratorModule.resolveSealYear({ year: null })).toBe(currentYear);
+  });
+
+  test('an organisation with entries across different award years resolves each independently', () => {
+    expect(awardSealGeneratorModule.resolveSealYear({ year: 2025 })).toBe('2025');
+    expect(awardSealGeneratorModule.resolveSealYear({ year: 2026 })).toBe('2026');
+  });
+});
+
+describe('awardSealGeneratorModule.sealAssetPath()', () => {
+  test('builds images/seals/<year>/<tier>.png for every tier', () => {
+    expect(awardSealGeneratorModule.sealAssetPath('nominee', '2026')).toBe('images/seals/2026/nominee.png');
+    expect(awardSealGeneratorModule.sealAssetPath('winner', '2026')).toBe('images/seals/2026/winner.png');
+    expect(awardSealGeneratorModule.sealAssetPath('top3', '2026')).toBe('images/seals/2026/top3.png');
+    expect(awardSealGeneratorModule.sealAssetPath('finalist', '2026')).toBe('images/seals/2026/finalist.png');
+  });
+
+  test('uses the given year, not a hardcoded one', () => {
+    expect(awardSealGeneratorModule.sealAssetPath('winner', '2027')).toBe('images/seals/2027/winner.png');
+    expect(awardSealGeneratorModule.sealAssetPath('winner', 2025)).toBe('images/seals/2025/winner.png');
+  });
+});
+
+describe('awardSealGeneratorModule._loadSealImage() — year-folder path resolution', () => {
+  // Runs before any other describe block mutates/deletes _loadSealImage,
+  // so this exercises the real implementation, not a stub.
+  test('builds the expected URL via sealAssetPath for every tier', () => {
+    const OriginalImage = global.Image;
+    const createdSrcs = [];
+    global.Image = class {
+      set src(value) {
+        createdSrcs.push(value);
+      }
+    };
+    global.window.Image = global.Image;
+    for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
+      awardSealGeneratorModule._loadSealImage(tier, '2026').catch(() => {});
+    }
+    for (const [i, tier] of ['nominee', 'winner', 'top3', 'finalist'].entries()) {
+      expect(createdSrcs[i]).toContain(awardSealGeneratorModule.sealAssetPath(tier, '2026'));
+    }
+    global.Image = OriginalImage;
+    global.window.Image = OriginalImage;
+  });
+});
+
 describe('awardSealGeneratorModule.buildCategoryName()', () => {
   test('prefixes the county as "<County>\'s Best <category>" when county is set', () => {
     expect(awardSealGeneratorModule.buildCategoryName({ award_name: 'Locksmith', county: 'Kent' })).toBe(
@@ -216,7 +272,7 @@ describe('awardSealGeneratorModule.fitTextToBox() — ribbon-width bounds (BTA-1
   });
 
   test('the ~66-char long example (Hammersmith & Fulham HVAC) still fits within the max line budget', () => {
-    const { lines, fontSize } = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
+    const { lines } = awardSealGeneratorModule.fitTextToBox(ctx(), HAMMERSMITH_HVAC, ribbonWidth, fitOpts);
     expect(lines.length).toBeLessThanOrEqual(fitOpts.maxLines);
     expect(lines.join(' ')).toBe(HAMMERSMITH_HVAC);
   });
@@ -301,21 +357,27 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     utils.hideLoading.mockRestore?.();
   });
 
-  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames', async () => {
-    await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner');
+  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames, including the year', async () => {
+    await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner', '2026');
 
     expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
     const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
-    expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-stacked.png');
+    expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-stacked.png');
     expect(stackedArgs[2]).toBe(awardSealGeneratorModule.STACKED_CANVAS.width);
     expect(stackedArgs[3]).toBe(awardSealGeneratorModule.STACKED_CANVAS.height);
-    expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-horizontal.png');
+    expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-horizontal.png');
     expect(horizontalArgs[2]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.width);
     expect(horizontalArgs[3]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.height);
   });
 
+  test('a different year produces a differently-named download, not the same file', async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'winner', '2025');
+    const [stackedArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    expect(stackedArgs[1]).toBe('acme-ltd-best-plumber-winner-2025-stacked.png');
+  });
+
   test('each generated SVG embeds the category name and the fallback tier label', async () => {
-    await awardSealGeneratorModule.generateSealAssets('Acme Air Co', HAMMERSMITH_HVAC, 'top3');
+    await awardSealGeneratorModule.generateSealAssets('Acme Air Co', HAMMERSMITH_HVAC, 'top3', '2026');
     const [stackedArgs] = winnersModule.downloadSVGAsImage.mock.calls;
     const svg = stackedArgs[0];
     expect(svg).toContain('TOP 3');
@@ -327,14 +389,14 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
   });
 
   test('shows a success toast naming the tier once both downloads complete', async () => {
-    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'finalist');
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'finalist', '2026');
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Finalist'), 'success');
   });
 
   test('shows an error toast and does not throw when a download fails', async () => {
     winnersModule.downloadSVGAsImage.mockRejectedValue(new Error('canvas blocked'));
     await expect(
-      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee')
+      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee', '2026')
     ).resolves.toBeUndefined();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to generate seal assets'), 'error');
   });
@@ -343,7 +405,7 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     delete global.winnersModule;
     delete global.window.winnersModule;
     await expect(
-      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee')
+      awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'nominee', '2026')
     ).resolves.toBeUndefined();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('unavailable'), 'error');
   });
@@ -352,7 +414,7 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
       winnersModule.downloadSVGAsImage.mockClear();
       // eslint-disable-next-line no-await-in-loop
-      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier);
+      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
       expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
     }
   });
@@ -365,16 +427,22 @@ describe('awardSealGeneratorModule._buildSealGraphicFragment() — real asset vs
     // tests that need the real path explicitly stub _loadSealImage back.
   });
 
-  test('falls back to the vector shield when the real seal PNG 404s', async () => {
+  test('falls back to the vector shield when the real seal PNG 404s (whole year folder or just that file)', async () => {
     awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('404'));
-    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', 400, 400);
+    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', '2026', 400, 400);
     expect(fragment).toContain('WINNER');
     expect(fragment).not.toContain('<image');
   });
 
   test('embeds the real seal as a data: URI <image> once it loads successfully', async () => {
     awardSealGeneratorModule._loadSealImage = jest.fn().mockResolvedValue({ naturalWidth: 400, naturalHeight: 400 });
-    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', 400, 400);
+    const fragment = await awardSealGeneratorModule._buildSealGraphicFragment('winner', '2026', 400, 400);
     expect(fragment).toContain('<image href="data:image/png;base64,TEST"');
+  });
+
+  test('passes the given tier and year through to _loadSealImage', async () => {
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('404'));
+    await awardSealGeneratorModule._buildSealGraphicFragment('top3', '2025', 400, 400);
+    expect(awardSealGeneratorModule._loadSealImage).toHaveBeenCalledWith('top3', '2025');
   });
 });

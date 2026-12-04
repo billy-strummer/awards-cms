@@ -4328,4 +4328,37 @@ User requested a one-click **Award Seal Asset Generator** inside the Organisatio
 
 ### XXXIII.4 — Git/worktree state
 
-Branch `claude/award-seal-asset-generator` (off `main`, at PR #393's merge commit `7bd808d`). All of the above committed and pushed to this branch; PR #394 opened against `main`, **held unmerged pending user review** — specifically pending confirmation of the exact seal asset paths/specs above before the real graphics are supplied.
+Branch `claude/award-seal-asset-generator` (off `main`, at PR #393's merge commit `7bd808d`). All of the above committed and pushed to this branch; PR #394 opened against `main` and **merged to `main`** (merge commit `f3b62d4`).
+
+## XXXIV. Seal assets: real artwork uploaded, verified, and restructured into per-year folders (2026-12-04)
+
+User uploaded the 4 real seal PNGs directly to `images/seals/` on `main` (commit `0e216e8`, outside this session). Asked to verify them against spec, then — after the verification found the artwork bakes "2026" into the design itself — asked to restructure the generator to resolve seals from a per-year folder, starting with `2026`.
+
+### XXXIV.1 — Verification findings (conversational, no code change at the time)
+
+- **Paths:** all 4 files present at exactly the expected `images/seals/{nominee,winner,top3,finalist}.png`, correct casing/extension.
+- **Format/dimensions/transparency:** all 4 are 2084×2084 (well above the 1000×1000 minimum), true RGBA PNGs with genuinely transparent corners (alpha=0, confirmed via `identify`/`convert` pixel sampling — not a solid/white background) and an opaque seal centred within.
+- **Real issue found:** rendering each PNG (via ImageMagick, composited onto a dark background to inspect) showed **"2026" baked directly into the crest artwork** on all 4 tiers, alongside "BRITISH TRADE AWARDS" and the tier word ("NOMINEE"/"WINNER"/"TOP 3"/"FINALIST" — the tier word baked in is correct and expected, since the generator never overlays a tier label on top of real artwork, only on its own vector fallback). A baked-in year was exactly what the original investigation (Section XXXIII) asked to avoid, since the generator has no mechanism to overlay/replace a year on top of a seal.
+- **`RIBBON_WIDTH_RATIO` measurement:** cropped and row-scanned `winner.png` (all 4 share the same template/proportions) to find the ribbon's actual stable, pre-tail-flare width: ≈1398–1439px of the 2084px canvas (≈0.67–0.69), vs. the shipped placeholder constant of `0.74` — close and on the conservative/safe side (wraps slightly tighter than strictly necessary, never risks overflow). Flagged as optional, not urgent; left unchanged pending the user's call.
+
+### XXXIV.2 — Investigation (this task)
+
+- Confirmed `award.year` is already present on every row passed into `renderSealAssetsCell(org, award)` — it's the same `award_years.year` value already shown in the Award History table's own Year column (each row = one `award_years` record via the existing `award_assignments` → `award_years` join), so it's already correct per-row for an organisation with entries across more than one award year. No new query needed.
+- Also found the admin-wide `seasonSwitcherModule` (a separate, global, localStorage-backed "Season" selector in the header) — deliberately **not** used as the year source or even as a fallback: it's one global value for the whole admin session, whereas each Award History row already carries its own correct, more specific year. Coupling the two modules for a fallback that's realistically never needed (`award_years.year` is populated for every real row) was judged not worth the added dependency.
+
+### XXXIV.3 — Implementation
+
+- **Seal assets moved** from `images/seals/{tier}.png` to `images/seals/2026/{tier}.png` via `git mv` (history preserved).
+- **`award-seal-generator.js`:** new `resolveSealYear(award)` (award's own `year` field, falling back to the current calendar year only if genuinely missing) and `sealAssetPath(tier, year)` (replaces the old static `SEAL_ASSET_PATHS` map with `images/seals/<year>/<tier>.png`, built from a `SEAL_FILENAMES` map). `_loadSealImage`, `_buildSealGraphicFragment`, `buildStackedSealSvg`, `buildHorizontalSealSvg` and `generateSealAssets` all now take a `year` parameter and thread it straight through. The existing real-asset-vs-fallback try/catch is unchanged and automatically covers "a given year's folder or file isn't present yet" the same way it already covered "no seal graphics exist at all" — a 404 is a 404 either way, so no separate folder-existence check was needed. Downloaded filenames now also include the year (e.g. `...-winner-2026-stacked.png`) so a future year's export can never collide with or be confused for an earlier one.
+- **`organisations.js`:** `renderSealAssetsCell()` now also calls `resolveSealYear(award)` and includes it as a 4th `data-args` element, so each button is pre-wired to its row's exact year as well as its category name and tier.
+- `build.js`'s existing recursive `copyDirRecursive()` needed no change — it already copies arbitrarily nested `images/` subfolders.
+
+### XXXIV.4 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test`: **97/97 suites, 7,517/7,517 tests pass** (+10 net new: `resolveSealYear()`, `sealAssetPath()`, `_loadSealImage()`'s year-folder URL building, `_buildSealGraphicFragment()` passing tier+year through, year-in-filename behaviour in `generateSealAssets()`, and `organisations.js`'s `renderSealAssetsCell()` wiring the year into `data-args` — including a multi-year-same-org case and the missing-year fallback).
+- `npm run build`: succeeds from a clean `dist/`; confirmed `dist/images/seals/2026/{nominee,winner,top3,finalist}.png` all present after a real build.
+
+### XXXIV.5 — Git/worktree state
+
+Branch `claude/seal-assets-year-folders` (off `main`, at PR #394's merge commit `f3b62d4`). All of the above committed and pushed to this branch; PR opened against `main`, **held unmerged pending user review**. The baked-in-year artwork question and the `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open, separate decisions for the user.

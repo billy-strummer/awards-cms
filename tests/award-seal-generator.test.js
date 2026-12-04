@@ -347,7 +347,7 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   test('_embedFontFaceUrl rewrites a @font-face url(...) to a data: URI using the fetched bytes', async () => {
     const fakeBytes = new Uint8Array([1, 2, 3, 4]);
     global.fetch = jest.fn().mockResolvedValue({ arrayBuffer: () => Promise.resolve(fakeBytes.buffer) });
-    const block = "@font-face { font-family: 'Montserrat'; src: url(https://fonts.gstatic.com/s/font.woff2); }";
+    const block = "@font-face { font-family: 'Cormorant Garamond'; src: url(https://fonts.gstatic.com/s/font.woff2); }";
 
     const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
 
@@ -357,35 +357,35 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   });
 
   test('_embedFontFaceUrl returns the block unchanged if it has no url(...)', async () => {
-    const block = '@font-face { font-family: "Montserrat"; }';
+    const block = '@font-face { font-family: "Cormorant Garamond"; }';
     const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
     expect(result).toBe(block);
   });
 
   test('_embedFontFaceUrl falls back to the original block if the font fetch fails', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
-    const block = '@font-face { font-family: "Montserrat"; src: url(https://fonts.gstatic.com/s/font.woff2); }';
+    const block = '@font-face { font-family: "Cormorant Garamond"; src: url(https://fonts.gstatic.com/s/font.woff2); }';
     const result = await awardSealGeneratorModule._embedFontFaceUrl(block);
     expect(result).toBe(block);
   });
 
-  test('_getEmbeddedFontFaceCss fetches the Google Fonts CSS for the default/montserrat preset and embeds its font bytes; an unknown fontKey reuses that same cache slot', async () => {
+  test('_getEmbeddedFontFaceCss fetches the Google Fonts CSS for the default/Cormorant Garamond preset and embeds its font bytes; an unknown fontKey reuses that same cache slot', async () => {
     const cssText =
-      "@font-face { font-family: 'Montserrat'; font-weight: 700; src: url(https://fonts.gstatic.com/s/montserrat.woff2) format('woff2'); }";
+      "@font-face { font-family: 'Cormorant Garamond'; font-weight: 700; src: url(https://fonts.gstatic.com/s/cormorantgaramond.woff2) format('woff2'); }";
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce({ text: () => Promise.resolve(cssText) })
       .mockResolvedValueOnce({ arrayBuffer: () => Promise.resolve(new Uint8Array([9, 9]).buffer) });
 
-    const css = await awardSealGeneratorModule._getEmbeddedFontFaceCss('montserrat_bold');
+    const css = await awardSealGeneratorModule._getEmbeddedFontFaceCss('cormorant_garamond_bold');
 
-    expect(global.fetch.mock.calls[0][0]).toContain('family=Montserrat:wght@700');
+    expect(global.fetch.mock.calls[0][0]).toContain('family=Cormorant+Garamond:wght@700');
     expect(css).toContain('data:font/woff2;base64,');
     expect(css).not.toContain('https://fonts.gstatic.com');
 
     // An unknown fontKey falls back to resolving the DEFAULT_FONT_KEY
-    // preset, which is 'montserrat_bold' -- the exact same cache slot just
-    // populated above, so no second fetch is needed.
+    // preset, which is 'cormorant_garamond_bold' -- the exact same cache
+    // slot just populated above, so no second fetch is needed.
     const callsBefore = global.fetch.mock.calls.length;
     const unknownCss = await awardSealGeneratorModule._getEmbeddedFontFaceCss('not-a-real-font');
     expect(unknownCss).toBe(css);
@@ -393,22 +393,23 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   });
 
   test('_getEmbeddedFontFaceCss caches per fontKey -- a second call for the same font does not refetch', async () => {
-    const cssText = "@font-face { font-family: 'Inter'; src: url(https://fonts.gstatic.com/s/inter.woff2); }";
+    const cssText =
+      "@font-face { font-family: 'Playfair Display'; src: url(https://fonts.gstatic.com/s/playfairdisplay.woff2); }";
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce({ text: () => Promise.resolve(cssText) })
       .mockResolvedValueOnce({ arrayBuffer: () => Promise.resolve(new Uint8Array([1]).buffer) });
 
-    await awardSealGeneratorModule._getEmbeddedFontFaceCss('inter_bold');
+    await awardSealGeneratorModule._getEmbeddedFontFaceCss('playfair_display_bold');
     const callsAfterFirst = global.fetch.mock.calls.length;
-    await awardSealGeneratorModule._getEmbeddedFontFaceCss('inter_bold');
+    await awardSealGeneratorModule._getEmbeddedFontFaceCss('playfair_display_bold');
 
     expect(global.fetch.mock.calls.length).toBe(callsAfterFirst);
   });
 
   test('falls back gracefully (empty string, no throw) when the Google Fonts fetch fails entirely', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('network down'));
-    await expect(awardSealGeneratorModule._getEmbeddedFontFaceCss('dm_sans_extrabold_italic')).resolves.toBe('');
+    await expect(awardSealGeneratorModule._getEmbeddedFontFaceCss('cormorant_garamond_semibold')).resolves.toBe('');
   });
 });
 
@@ -463,6 +464,46 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     for (const word of HAMMERSMITH_HVAC.split(' ')) {
       expect(svg).toContain(utils.escapeHtml(word));
     }
+  });
+
+  test('renders the category name in the default serif preset (Cormorant Garamond) rather than a flat sans/black label', async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'winner', '2026');
+    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    for (const svg of [stackedArgs[0], horizontalArgs[0]]) {
+      expect(svg).toContain('Cormorant Garamond');
+      expect(svg).toContain('Playfair Display'); // the configured fallback option
+      expect(svg).not.toContain('fill="#111111"'); // the old flat-black ink
+    }
+  });
+
+  test.each([
+    ['nominee', awardSealGeneratorModule.SEAL_TEXT_COLOURS.nominee],
+    ['winner', awardSealGeneratorModule.SEAL_TEXT_COLOURS.winner],
+    ['top3', awardSealGeneratorModule.SEAL_TEXT_COLOURS.top3],
+    ['finalist', awardSealGeneratorModule.SEAL_TEXT_COLOURS.finalist],
+  ])(
+    "%s category-name text is coloured with that tier's own metallic ink (%s), not a generic flat colour",
+    async (tier, colour) => {
+      await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
+      const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+      expect(stackedArgs[0]).toContain(`fill="${colour}"`);
+      expect(horizontalArgs[0]).toContain(`fill="${colour}"`);
+    }
+  );
+
+  test("each layout includes a rule-diamond divider bridging the shield and the category name, in that tier's own ink colour", async () => {
+    await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', 'winner', '2026');
+    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    const goldInk = awardSealGeneratorModule.SEAL_TEXT_COLOURS.winner;
+    // the divider's diamond is an SVG <path>, distinct from the shield's own
+    // paths/fallback-label text -- both layouts must include one
+    expect(stackedArgs[0]).toContain(`fill="${goldInk}"`);
+    expect(
+      stackedArgs[0].match(/<path d="M[\d.]+,\S+ L[\d.]+,\S+ L[\d.]+,\S+ L[\d.]+,\S+ Z" fill="#8a6914"\/>/)
+    ).toBeTruthy();
+    expect(
+      horizontalArgs[0].match(/<path d="M[\d.-]+,\S+ L[\d.-]+,\S+ L[\d.-]+,\S+ L[\d.-]+,\S+ Z" fill="#8a6914"\/>/)
+    ).toBeTruthy();
   });
 
   test('shows a success toast naming the tier once both downloads complete', async () => {

@@ -63,29 +63,64 @@ const awardSealGeneratorModule = (() => {
   // text-wrap width derives from it.
   const RIBBON_WIDTH_RATIO = 0.74;
 
-  // Brand font options (BTA-125). Montserrat 700 Bold is the default;
-  // the other three are fully wired and selectable by swapping
-  // DEFAULT_FONT_KEY or passing a fontKey into generateSealAssets().
-  // googleFontsParam is the Google Fonts css2 "family" value used to fetch
-  // and embed that font's actual bytes -- see _getEmbeddedFontFaceCss below.
+  // Brand font options (BTA-125, revised for a prestige/engraved feel --
+  // see project director feedback, 2026-12-04). Cormorant Garamond Bold is
+  // the default: a refined display serif that reads as part of the classic
+  // crown/laurel seal mark rather than a heavy UI label. Playfair Display
+  // Bold is kept as a selectable alternative (not a CSS fallback chain --
+  // an explicit fontKey a caller can choose), and Cormorant Garamond
+  // SemiBold as a slightly lighter weight option. googleFontsParam is the
+  // Google Fonts css2 "family" value used to fetch and embed that font's
+  // actual bytes -- see _getEmbeddedFontFaceCss below.
   const FONT_PRESETS = {
-    montserrat_bold: { family: 'Montserrat', weight: '700', style: 'normal', googleFontsParam: 'Montserrat:wght@700' },
-    dm_sans_bold: { family: 'DM Sans', weight: '700', style: 'normal', googleFontsParam: 'DM+Sans:wght@700' },
-    dm_sans_extrabold_italic: {
-      family: 'DM Sans',
-      weight: '800',
-      style: 'italic',
-      googleFontsParam: 'DM+Sans:ital,wght@1,800',
-    },
-    inter_bold: {
-      family: 'Inter',
+    cormorant_garamond_bold: {
+      family: 'Cormorant Garamond',
       weight: '700',
       style: 'normal',
-      fallback: "'Helvetica Neue', Arial, sans-serif",
-      googleFontsParam: 'Inter:wght@700',
+      fallback: "'Playfair Display', Georgia, serif",
+      googleFontsParam: 'Cormorant+Garamond:wght@700',
+    },
+    cormorant_garamond_semibold: {
+      family: 'Cormorant Garamond',
+      weight: '600',
+      style: 'normal',
+      fallback: "'Playfair Display', Georgia, serif",
+      googleFontsParam: 'Cormorant+Garamond:wght@600',
+    },
+    playfair_display_bold: {
+      family: 'Playfair Display',
+      weight: '700',
+      style: 'normal',
+      fallback: 'Georgia, serif',
+      googleFontsParam: 'Playfair+Display:wght@700',
     },
   };
-  const DEFAULT_FONT_KEY = 'montserrat_bold';
+  const DEFAULT_FONT_KEY = 'cormorant_garamond_bold';
+
+  // Category-name ink colour per tier -- deep, rich metallic tones (not the
+  // lighter SEAL_FALLBACK_COLOURS, which are tuned for shapes/large fills,
+  // not small text) chosen to echo each tier's own seal palette (gold /
+  // silver / bronze / pewter) while staying crisp and legible on the white
+  // export background (all four verified >=4.5:1 contrast against white).
+  const SEAL_TEXT_COLOURS = {
+    nominee: '#55565c', // pewter / graphite, echoes the Nominee seal's grey
+    winner: '#8a6914', // deep antique gold, echoes the Winner seal's gold
+    top3: '#6e6e76', // warm pewter silver, echoes the Top 3 seal's silver
+    finalist: '#7a3e1d', // deep bronze/copper, echoes the Finalist seal's bronze
+  };
+
+  // A small amount of letter-spacing gives the serif category name a more
+  // engraved, lockup-like feel instead of reading as plain body text.
+  const TEXT_LETTER_SPACING_PX = 0.4;
+  // Wrap/auto-fit measurement (fitTextToBox, via a detached canvas) only
+  // accounts for letter-spacing on browsers whose CanvasRenderingContext2D
+  // supports the `letterSpacing` property (Chromium 99+, Safari 17.4+) --
+  // see fitTextToBox below. This safety factor shaves a little off the
+  // measured max width as cheap insurance against an older browser
+  // under-measuring and the text then overflowing once rendered with real
+  // letter-spacing applied (the same class of bug as the font-embedding fix
+  // above, just for a different CSS property).
+  const TEXT_WRAP_SAFETY_MARGIN = 0.98;
 
   // Every character a category/company name can realistically contain
   // (English business names only -- see buildCategoryName/CLAUDE.md's
@@ -98,15 +133,24 @@ const awardSealGeneratorModule = (() => {
   const STACKED_CANVAS = { width: 1000, height: 1300 };
   const STACKED_SHIELD_SIZE = 700;
   const STACKED_SHIELD_TOP = 60;
-  const STACKED_TEXT_TOP_PADDING = 50;
-  const STACKED_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 4, lineHeightRatio: 1.25 };
+  // Tighter than the old sans-serif lockup's 50px gap -- a prestige serif
+  // lockup reads as one mark when the text sits close under the shield,
+  // bridged by the rule+diamond divider (see _buildStackedDividerFragment).
+  const STACKED_TEXT_TOP_PADDING = 32;
+  // maxFontSize/minFontSize bumped up slightly vs. the old sans preset --
+  // a serif display face at the same pixel size reads visually lighter/
+  // smaller, so needs a touch more size for the same presence. lineHeight
+  // tightened (1.25 -> 1.15) for a more engraved, lockup-like leading.
+  const STACKED_TEXT = { maxFontSize: 60, minFontSize: 26, maxLines: 4, lineHeightRatio: 1.15 };
 
   const HORIZONTAL_CANVAS = { width: 1400, height: 700 };
   const HORIZONTAL_SHIELD_SIZE = 600;
   const HORIZONTAL_SHIELD_LEFT = 50;
-  const HORIZONTAL_TEXT_LEFT_PADDING = 60;
+  // A few px wider than the old 60px gap, to leave breathing room for the
+  // vertical rule+diamond divider that now bridges shield and text here too.
+  const HORIZONTAL_TEXT_LEFT_PADDING = 66;
   const HORIZONTAL_TEXT_RIGHT_PADDING = 60;
-  const HORIZONTAL_TEXT = { maxFontSize: 52, minFontSize: 22, maxLines: 5, lineHeightRatio: 1.3 };
+  const HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 5, lineHeightRatio: 1.18 };
 
   /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
@@ -206,13 +250,19 @@ const awardSealGeneratorModule = (() => {
    * @param {CanvasRenderingContext2D} ctx
    * @param {string} text
    * @param {number} maxWidth
-   * @param {{fontFamily:string, fontWeight:string, fontStyle?:string, fontFallback?:string, maxFontSize:number, minFontSize:number, maxLines:number}} opts
+   * @param {{fontFamily:string, fontWeight:string, fontStyle?:string, fontFallback?:string, maxFontSize:number, minFontSize:number, maxLines:number, letterSpacingPx?:number}} opts
    * @returns {{lines: string[], fontSize: number}}
    */
   function fitTextToBox(ctx, text, maxWidth, opts) {
     const family = opts.fontFallback ? `${opts.fontFamily}, ${opts.fontFallback}` : opts.fontFamily;
     const setFont = (size) => {
       ctx.font = `${opts.fontStyle === 'italic' ? 'italic ' : ''}${opts.fontWeight} ${size}px "${family}"`;
+      // Where supported (Chromium 99+, Safari 17.4+), this makes
+      // measureText() itself account for the letter-spacing the final SVG
+      // will render with, so the wrap decision matches the real output
+      // exactly. See TEXT_WRAP_SAFETY_MARGIN for the fallback on browsers
+      // without it.
+      if (opts.letterSpacingPx && 'letterSpacing' in ctx) ctx.letterSpacing = `${opts.letterSpacingPx}px`;
     };
     for (let size = opts.maxFontSize; size >= opts.minFontSize; size -= 2) {
       setFont(size);
@@ -230,7 +280,7 @@ const awardSealGeneratorModule = (() => {
   let _fontsLoadingPromise = null;
 
   /**
-   * Lazily injects the Google Fonts stylesheet (Montserrat/DM Sans/Inter)
+   * Lazily injects the Google Fonts stylesheet (Cormorant Garamond/Playfair Display)
    * and awaits document.fonts. This is what makes fitTextToBox's own
    * measureText-based wrap/auto-fit calculation (run against the *parent
    * document*, via _measureCtx() below) use the real font's actual glyph
@@ -458,6 +508,40 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
+   * A small rule-diamond-rule divider bridging the shield and the category
+   * name, in the tier's own text colour, so the two feel like one lockup
+   * rather than two stacked, unrelated blocks.
+   * @param {number} centerX
+   * @param {number} y
+   * @param {number} halfWidth
+   * @param {string} colour
+   * @returns {string} SVG fragment
+   */
+  function _buildStackedDividerFragment(centerX, y, halfWidth, colour) {
+    return `
+      <line x1="${centerX - halfWidth}" y1="${y}" x2="${centerX - 9}" y2="${y}" stroke="${colour}" stroke-width="1.5"/>
+      <path d="M${centerX},${y - 5} L${centerX + 5},${y} L${centerX},${y + 5} L${centerX - 5},${y} Z" fill="${colour}"/>
+      <line x1="${centerX + 9}" y1="${y}" x2="${centerX + halfWidth}" y2="${y}" stroke="${colour}" stroke-width="1.5"/>`;
+  }
+
+  /**
+   * The Horizontal layout's equivalent divider: a vertical rule-diamond-rule
+   * bridging the shield (left) and the category name (right).
+   * @param {number} x
+   * @param {number} topY
+   * @param {number} bottomY
+   * @param {string} colour
+   * @returns {string} SVG fragment
+   */
+  function _buildHorizontalDividerFragment(x, topY, bottomY, colour) {
+    const midY = (topY + bottomY) / 2;
+    return `
+      <line x1="${x}" y1="${topY}" x2="${x}" y2="${midY - 9}" stroke="${colour}" stroke-width="1.5"/>
+      <path d="M${x - 5},${midY} L${x},${midY - 5} L${x + 5},${midY} L${x},${midY + 5} Z" fill="${colour}"/>
+      <line x1="${x}" y1="${midY + 9}" x2="${x}" y2="${bottomY}" stroke="${colour}" stroke-width="1.5"/>`;
+  }
+
+  /**
    * "Stacked" layout: shield on top, category name wrapped directly
    * underneath, wrapped to the width of the shield's own ribbon
    * (RIBBON_WIDTH_RATIO of the shield's rendered width).
@@ -481,7 +565,7 @@ const awardSealGeneratorModule = (() => {
       STACKED_SHIELD_SIZE
     );
 
-    const maxTextWidth = STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO;
+    const maxTextWidth = STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO * TEXT_WRAP_SAFETY_MARGIN;
     const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, maxTextWidth, {
       fontFamily: font.family,
       fontWeight: font.weight,
@@ -490,11 +574,15 @@ const awardSealGeneratorModule = (() => {
       maxFontSize: STACKED_TEXT.maxFontSize,
       minFontSize: STACKED_TEXT.minFontSize,
       maxLines: STACKED_TEXT.maxLines,
+      letterSpacingPx: TEXT_LETTER_SPACING_PX,
     });
 
     const centerX = STACKED_CANVAS.width / 2;
     const lineHeight = fontSize * STACKED_TEXT.lineHeightRatio;
     const textTop = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE + STACKED_TEXT_TOP_PADDING;
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const dividerY = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE + STACKED_TEXT_TOP_PADDING / 2;
+    const dividerFragment = _buildStackedDividerFragment(centerX, dividerY, (maxTextWidth * 0.32) / 2, textColour);
     const tspans = lines
       .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -505,10 +593,12 @@ const awardSealGeneratorModule = (() => {
         <defs><style>${fontFaceCss}</style></defs>
         <rect width="${STACKED_CANVAS.width}" height="${STACKED_CANVAS.height}" fill="white"/>
         <g transform="translate(${shieldX}, ${STACKED_SHIELD_TOP})">${sealFragment}</g>
+        ${dividerFragment}
         <text x="${centerX}" y="${textTop + fontSize}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           ${font.style === 'italic' ? 'font-style="italic"' : ''}
-          font-size="${fontSize}" fill="#111111">${tspans}</text>
+          letter-spacing="${TEXT_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="${textColour}">${tspans}</text>
       </svg>`;
   }
 
@@ -539,7 +629,7 @@ const awardSealGeneratorModule = (() => {
     const textBlockWidth = HORIZONTAL_CANVAS.width - textBlockLeft - HORIZONTAL_TEXT_RIGHT_PADDING;
     const textCenterX = textBlockLeft + textBlockWidth / 2;
 
-    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth, {
+    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth * TEXT_WRAP_SAFETY_MARGIN, {
       fontFamily: font.family,
       fontWeight: font.weight,
       fontStyle: font.style,
@@ -547,11 +637,20 @@ const awardSealGeneratorModule = (() => {
       maxFontSize: HORIZONTAL_TEXT.maxFontSize,
       minFontSize: HORIZONTAL_TEXT.minFontSize,
       maxLines: HORIZONTAL_TEXT.maxLines,
+      letterSpacingPx: TEXT_LETTER_SPACING_PX,
     });
 
     const lineHeight = fontSize * HORIZONTAL_TEXT.lineHeightRatio;
     const totalTextHeight = lineHeight * lines.length;
     const firstLineBaselineY = (HORIZONTAL_CANVAS.height - totalTextHeight) / 2 + fontSize;
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    const dividerX = HORIZONTAL_SHIELD_LEFT + HORIZONTAL_SHIELD_SIZE + HORIZONTAL_TEXT_LEFT_PADDING / 2;
+    const dividerFragment = _buildHorizontalDividerFragment(
+      dividerX,
+      shieldTop + HORIZONTAL_SHIELD_SIZE * 0.15,
+      shieldTop + HORIZONTAL_SHIELD_SIZE * 0.85,
+      textColour
+    );
     const tspans = lines
       .map((line, i) => `<tspan x="${textCenterX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -562,10 +661,12 @@ const awardSealGeneratorModule = (() => {
         <defs><style>${fontFaceCss}</style></defs>
         <rect width="${HORIZONTAL_CANVAS.width}" height="${HORIZONTAL_CANVAS.height}" fill="white"/>
         <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
+        ${dividerFragment}
         <text x="${textCenterX}" y="${firstLineBaselineY}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           ${font.style === 'italic' ? 'font-style="italic"' : ''}
-          font-size="${fontSize}" fill="#111111">${tspans}</text>
+          letter-spacing="${TEXT_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="${textColour}">${tspans}</text>
       </svg>`;
   }
 
@@ -634,6 +735,7 @@ const awardSealGeneratorModule = (() => {
     RIBBON_WIDTH_RATIO,
     FONT_PRESETS,
     DEFAULT_FONT_KEY,
+    SEAL_TEXT_COLOURS,
     STACKED_CANVAS,
     HORIZONTAL_CANVAS,
     resolveSealTier,

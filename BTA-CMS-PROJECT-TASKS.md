@@ -4408,3 +4408,31 @@ Paste into the admin's browser console on any page where `award-seal-generator.j
 ### XXXV.5 — Git/worktree state
 
 Committed to the same branch as PR #395, `claude/seal-assets-year-folders` (this is QA/fixup work on that exact unmerged PR's own code, not a new feature) and pushed. PR #395 updated accordingly. Still **held unmerged pending user review** — the baked-in-year artwork question and `RIBBON_WIDTH_RATIO` tuning from XXXIV.1 remain open too.
+
+## XXXVI. Seal typography/colour/lockup redesign — project director feedback (2026-12-04)
+
+Project director reviewed the (functionally correct, post-XXXV-fix) seal exports and gave visual-quality feedback: the category-name text still felt "tacked on" below/beside the crest rather than integrated into the mark, and flat black text didn't match the seal's palette. Asked for: (1) default font changed from Montserrat Bold to Cormorant Garamond Bold/SemiBold, with Playfair Display as a selectable alternative; (2) category-text colour harmonised with each tier's own metallic palette instead of flat black; (3) refined lockup spacing/line-height/composition in both layouts, with fresh Winner/Top 3/Finalist samples for review before merging PR #395.
+
+### XXXVI.1 — Font
+
+`FONT_PRESETS` replaced entirely (the old 4 sans presets — Montserrat/DM Sans ×2/Inter — were never exposed through any UI; confirmed via a repo-wide grep that no file outside `award-seal-generator.js` itself and its own tests ever referenced a specific `fontKey`, so keeping them around as dead options would have been needless complexity rather than real flexibility) with 3 serif presets: `cormorant_garamond_bold` (700, new `DEFAULT_FONT_KEY`), `cormorant_garamond_semibold` (600), `playfair_display_bold` (700, selectable alternative, also used as `cormorant_garamond_*`'s own CSS fallback family). All 3 Google Fonts `&text=`-subsetted CSS endpoints verified reachable before implementing (each returns one ~10KB woff2, same subsetting approach as XXXV's fix). `_getEmbeddedFontFaceCss`/`ensureFontsLoaded`/`_embedFontFaceUrl` needed no changes — they're already generic over whatever's in `FONT_PRESETS`.
+
+### XXXVI.2 — Colour
+
+New `SEAL_TEXT_COLOURS` map (nominee `#55565c` pewter/graphite, winner `#8a6914` deep antique gold, top3 `#6e6e76` warm pewter silver, finalist `#7a3e1d` deep bronze/copper) replaces the old flat `fill="#111111"` on both layouts' `<text>` elements. These are deliberately distinct from the lighter `SEAL_FALLBACK_COLOURS` (tuned for large vector-shield fills, not small text) — all 4 independently calculated at ≥5:1 contrast against the white export background before picking final values, so the richer/darker tones stay legible as well as on-palette.
+
+### XXXVI.3 — Lockup composition
+
+- **Spacing/sizing:** `STACKED_TEXT_TOP_PADDING` 50→32 (text sits closer under the shield); `STACKED_TEXT`/`HORIZONTAL_TEXT` maxFontSize/minFontSize bumped up slightly (a serif display face reads visually lighter at the same px as the old bold sans) and `lineHeightRatio` tightened (1.25→1.15 Stacked, 1.3→1.18 Horizontal) for a more engraved, less airy leading. `HORIZONTAL_TEXT_LEFT_PADDING` 60→66 to make room for the new divider.
+- **Divider:** new `_buildStackedDividerFragment`/`_buildHorizontalDividerFragment` draw a small rule-diamond-rule (Stacked: horizontal; Horizontal: vertical) in the tier's own `SEAL_TEXT_COLOURS` ink, bridging shield and text so the two read as one lockup rather than two stacked blocks.
+- **Letter-spacing:** a small `0.4px` letter-spacing on the category text for a more engraved feel, applied identically to the final SVG (`letter-spacing` attribute) and to `fitTextToBox`'s own wrap-measurement canvas (`ctx.letterSpacing`, feature-detected) so the two stay consistent. A `TEXT_WRAP_SAFETY_MARGIN` (0.98) shaves a small safety margin off the measured max width regardless, as cheap insurance against browsers whose canvas `measureText` doesn't yet account for letter-spacing (Safari pre-17.4) repeating the exact class of overflow bug found and fixed in XXXV.2 — rendering with real letter-spacing applied where measurement didn't account for it.
+
+### XXXVI.4 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,529/7,529 tests pass** (+6 net new: default-font/fallback-option presence, all 4 tiers' ink colours, divider presence — all in `generateSealAssets()`'s own describe block; the pre-existing `_getEmbeddedFontFaceCss`/`_embedFontFaceUrl` tests updated to exercise the new preset keys instead of the removed sans ones, same coverage, no regression). `npm run build`: clean.
+- Re-ran the same real-browser (Playwright/Chromium) QA harness from XXXV with the new design, generating fresh Winner/Top 3/Finalist samples (both layouts, both the 21-char and 66-char example names — 12 images). Visually confirmed: correct Cormorant Garamond rendering, correct per-tier ink colour, divider bridges shield+text cleanly, no overflow/clipping on the long example in either layout, tighter/more cohesive composition than the pre-redesign version. 6 of the 12 (long-name, both layouts, all 3 requested tiers) sent to the user for review via `SendUserFile`.
+- Harness/driver script again kept entirely outside the repo (temporary `qa-seal-harness.html` created and deleted again; driver script + output PNGs in the session scratchpad only) and the local HTTP server stopped before finishing.
+
+### XXXVI.5 — Git/worktree state
+
+Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly — **still held unmerged**, now awaiting the project director's visual sign-off on the 6 sample PNGs sent for review.

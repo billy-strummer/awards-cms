@@ -4685,3 +4685,22 @@ Direct follow-up to XLIV: "thinner border I think would look better. As chief gr
 ### XLV.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
+
+## XLVI. Vehicle Livery seal: font weight reconciled against the brief -- 800 -> 700 (2026-12-06)
+
+### XLVI.1 — Instruction
+
+User asked "is the font correct according to the brief?" (brief: "Montserrat 700 bold, or DM Sans 700 Bold or ExtraBold 800 Italic or Inter / Helvetica Neue"). Checked the code directly rather than assuming: family was correct (Montserrat) but weight was **800 (ExtraBold)**, not the brief's **700 (Bold)** -- a deviation introduced in an earlier design pass (XL, "stronger visual presence against the textured seal") that was never reconciled back against this exact brief. Flagged it plainly; user confirmed: "make them 700 to compate [sic]." User also noted this is still the design-iteration stage, not yet a final CMS rollout -- get the look right first.
+
+### XLVI.2 — Changes
+
+`livery_montserrat_bold`'s `weight` and `googleFontsParam` reverted `800` -> `700` (both occurrences); stale comment claiming "ExtraBold (800, not 700)" corrected. No other logic touched -- weight is read from this one constant everywhere (measurement, embedding, rendering), so nothing else needed updating.
+
+### XLVI.3 — Verification
+
+- `npm run lint`: clean. `npm test` (seal-generator suite): 80/80 pass, unchanged count (no test hardcodes the weight value). Full suite: 97/97 suites, 7,553/7,553 tests pass. `npm run build`: clean.
+- Visual QA: real-browser Playwright harness, regenerated all 12 combinations -- still reads bold and legible at 700, no overflow regression on the longest category name (the XLIV border-widening fix still holds at the lighter weight). Samples sent via `SendUserFile`.
+
+### XLVI.4 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed.

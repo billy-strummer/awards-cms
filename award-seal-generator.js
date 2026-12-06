@@ -98,14 +98,16 @@ const awardSealGeneratorModule = (() => {
     // LIVERY_FONT_KEY below) -- not a selectable alternative for the main
     // lockup above, which stays Cormorant Garamond/Playfair Display only.
     // A sturdy geometric sans holds together better than a serif at
-    // vehicle-signage viewing distance and vinyl-cut scale. ExtraBold (800,
-    // not 700) for stronger visual presence against the textured seal.
+    // vehicle-signage viewing distance and vinyl-cut scale. Weight 700
+    // (Bold), matching the font brief's "Montserrat 700 bold" option
+    // exactly -- a prior design pass had bumped this to 800 (ExtraBold)
+    // without reconciling it against the brief; reverted back to 700.
     livery_montserrat_bold: {
       family: 'Montserrat',
-      weight: '800',
+      weight: '700',
       style: 'normal',
       fallback: "'Plus Jakarta Sans', Arial, sans-serif",
-      googleFontsParam: 'Montserrat:wght@800',
+      googleFontsParam: 'Montserrat:wght@700',
     },
   };
   const DEFAULT_FONT_KEY = 'cormorant_garamond_bold';

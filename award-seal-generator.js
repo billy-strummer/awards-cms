@@ -304,7 +304,7 @@ const awardSealGeneratorModule = (() => {
   // (this is a thin outline only, never a filled plate).
   const LIVERY_CONTENT_BORDER_MARGIN_RATIO = 0.05; // fraction of shieldSize, outward from the content's real edges
   const LIVERY_CONTENT_BORDER_RADIUS_RATIO = 0.08; // corner rounding, fraction of shieldSize
-  const LIVERY_CONTENT_BORDER_STROKE_RATIO = 0.012; // stroke width, fraction of shieldSize
+  const LIVERY_CONTENT_BORDER_STROKE_RATIO = 0.006; // stroke width, fraction of shieldSize -- halved from 0.012 per direct feedback ("thinner border... would look better")
 
   /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */

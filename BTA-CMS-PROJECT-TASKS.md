@@ -4663,3 +4663,25 @@ Direct follow-up to XLIII: "dont you think boarder around whole content, not jus
 ### XLIV.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
+
+## XLV. Vehicle Livery seal: border halved to a genuinely thin weight (2026-12-06)
+
+### XLV.1 — Instruction
+
+Direct follow-up to XLIV: "thinner border I think would look better. As chief graphic designer how are these looking?" Agreed with the assessment before changing anything -- at XLIV's weight the frame read as closer to a "medium" card-edge outline than genuinely thin.
+
+### XLV.2 — Changes
+
+`LIVERY_CONTENT_BORDER_STROKE_RATIO` halved from `0.012` to `0.006` (fraction of `shieldSize`) -- the only change. No margin/radius/positioning logic touched. Since the stroke-width tests assert the rendered value against the constant itself (not a hardcoded number), they needed no changes.
+
+### XLV.3 — Verification
+
+- `npm run lint`: clean.
+- `npm test` (`tests/award-seal-generator.test.js`): **80/80 pass**, unchanged count -- stroke-width assertions are derived from the constant, so they pass at either weight.
+- `npm test` (full suite): **97/97 suites, 7,553/7,553 tests pass**.
+- `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
+- Visual QA: real-browser Playwright harness (recreated, deleted before finishing; local `python3 -m http.server 8934` stopped afterward). Regenerated all 12 combinations -- the frame now reads as a fine pinstripe rather than a card edge, stays clearly visible at every tier's ink colour, and the widened-frame fix from XLIV (clearing the longest unbreakable word) still holds at the new weight. 12 samples (zipped) plus 2 full-size previews sent to the user via `SendUserFile`.
+
+### XLV.4 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.

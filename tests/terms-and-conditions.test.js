@@ -228,6 +228,41 @@ describe('terms-and-conditions.js', () => {
     expect(body.textContent).toContain('[here](javascript:alert(1))');
   });
 
+  test('renders a safe mailto: link in a section body without target/rel', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [
+          { heading: 'Custom Heading', body: 'Questions? [Email us](mailto:info@britishtradeawards.com) any time.' },
+        ],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const link = document.querySelector('#tc-s1-body a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+    expect(link.textContent).toBe('Email us');
+  });
+
+  test('leaves a malformed mailto: link in a section body as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [{ heading: 'Custom Heading', body: 'Email [us](mailto:not-an-email) for help.' }],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const body = document.getElementById('tc-s1-body');
+    expect(body.querySelector('a')).toBeNull();
+    expect(body.textContent).toContain('[us](mailto:not-an-email)');
+  });
+
   test('does not throw when the fetch fails', async () => {
     buildDom();
     global.fetch = jest.fn().mockRejectedValue(new Error('network down'));

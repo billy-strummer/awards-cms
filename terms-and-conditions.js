@@ -46,6 +46,14 @@
   // (protocol-relative, effectively any external host), "javascript:",
   // "data:", or anything else.
   const SAFE_LINK_URL_RE = /^(https?:\/\/|\/(?!\/))/;
+  // Matches a safe mailto: link -- "mailto:" followed by a well-formed
+  // email address (and nothing else, aside from an optional "?..." query
+  // like a subject line), rejecting spaces or malformed addresses.
+  const MAILTO_RE = /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\?\S*)?$/i;
+
+  function isSafeLinkUrl(url) {
+    return SAFE_LINK_URL_RE.test(url) || MAILTO_RE.test(url);
+  }
 
   /**
    * Converts markdown-style [label](url) links in an ALREADY-escaped
@@ -58,7 +66,7 @@
    */
   function renderInlineLinks(escapedText) {
     return String(escapedText).replace(/\[([^[\]]+)\]\(([^()\s]+)\)/g, function (whole, label, url) {
-      if (!SAFE_LINK_URL_RE.test(url)) return whole;
+      if (!isSafeLinkUrl(url)) return whole;
       const isExternal = /^https?:\/\//.test(url);
       const relAttr = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
       return '<a href="' + url + '"' + relAttr + '>' + label + '</a>';

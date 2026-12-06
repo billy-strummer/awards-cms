@@ -4587,3 +4587,24 @@ Follow-up to Section XL: the FAQ answer fields and T&Cs section bodies got an "I
 ### XLI.3 — Git/worktree state
 
 New branch `claude/faq-intro-link-button` (off `main`, post-PR#397-merge). Committed and pushed. Not yet a PR -- opened only on request.
+
+## XLII. mailto: email links in the Insert Link helper (2026-12-06, BTA-125)
+
+Follow-up to Sections XL/XLI: `insertMarkdownLinkAt()` and the public `renderInlineLinks()` renderers only ever accepted `https://`, `http://`, and a single leading `/` as safe link URLs. User asked for `mailto:` email links to be supported safely too, across both FAQs (Page Intro and answers) and T&Cs.
+
+### XLII.1 — Changes
+
+Same escape-then-substitute safety pattern as XL.5, extended with a second, independently-anchored regex rather than loosening the existing one: a URL is now accepted if it matches the original `SAFE_LINK_URL_RE` **or** a new `MAILTO_RE` (`^mailto:` + a well-formed `local@domain.tld` address + an optional `?query`, case-insensitive, fully anchored). A malformed `mailto:` (empty address, missing `@`/domain, embedded space, or any extra/injected character outside the allowed sets) matches neither regex and is rejected/left as inert text, exactly like any other unsafe scheme.
+
+- `website-content.js`: added `MAILTO_RE` and an `isSafeLinkUrl(url)` method (`this.SAFE_LINK_URL_RE.test(url) || this.MAILTO_RE.test(url)`); `insertMarkdownLinkAt()` now calls `this.isSafeLinkUrl()` instead of testing `SAFE_LINK_URL_RE` directly, and its prompt text/rejection toast were updated to mention `mailto:`. The FAQ card's help copy was updated the same way. (T&Cs' general help paragraph doesn't mention "Insert Link" at all -- that per-section button has no corresponding help text to update, so nothing changed there.)
+- `faqs-page.js` and `terms-and-conditions.js`: each independently gained its own local `MAILTO_RE` + `isSafeLinkUrl()` function (these files have no shared module system, so the logic is duplicated per established convention) and `renderInlineLinks()` now calls `isSafeLinkUrl(url)` instead of testing `SAFE_LINK_URL_RE` directly. The existing `isExternal = /^https?:\/\//.test(url)` check already evaluates to `false` for a `mailto:` URL, so no code path needed changing to keep `target="_blank" rel="noopener noreferrer"` off mailto links -- only external `http(s)://` links get them, exactly as before.
+
+### XLII.2 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,599/7,599 tests pass**. New coverage: `tests/website-content.test.js` gained a valid-`mailto:` acceptance test, a `mailto:?subject=...` query-string acceptance test, and a parameterised rejection test covering empty address, missing local part, missing domain, missing `@` entirely, an embedded space, and two script-injection attempts (quote-break and `<script>` tag) -- all asserting the textarea is left untouched and the rejection toast mentions `mailto:`. `tests/faqs-page.test.js` and `tests/terms-and-conditions.test.js` each gained: a safe-mailto-render test (Page Intro and answer body/section body) asserting `href="mailto:..."` with `hasAttribute('target')` and `hasAttribute('rel')` both `false`, and a malformed-mailto test asserting no `<a>` is rendered and the literal markdown text remains escaped on the page.
+- `npm run build`: succeeds from a clean `dist/`.
+
+### XLII.3 — Git/worktree state
+
+New branch `claude/mailto-link-support` (off `main`, post-PR#398-merge). Committed and pushed; a PR was opened and merged into `main` in the same session (per explicit user request).

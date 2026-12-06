@@ -37,10 +37,59 @@
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // Matches a safe URL for a markdown-style [label](url) link: http(s)://
+  // or a single leading slash (a site-relative path) -- never a bare "//"
+  // (protocol-relative, effectively any external host), "javascript:",
+  // "data:", or anything else.
+  const SAFE_LINK_URL_RE = /^(https?:\/\/|\/(?!\/))/;
+  // Matches a safe mailto: link -- "mailto:" followed by a well-formed
+  // email address (and nothing else, aside from an optional "?..." query
+  // like a subject line), rejecting spaces or malformed addresses.
+  const MAILTO_RE = /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\?\S*)?$/i;
+
+  function isSafeLinkUrl(url) {
+    return SAFE_LINK_URL_RE.test(url) || MAILTO_RE.test(url);
+  }
+
+  /**
+   * Converts markdown-style [label](url) links in an ALREADY-escaped string
+   * into real <a> tags, leaving everything else (including any bracket
+   * text that isn't a well-formed, safely-prefixed link) as plain escaped
+   * text. Operating on pre-escaped input means the label/url substrings
+   * can never themselves contain a raw "<", ">", "&" or '"' -- so there is
+   * no way to break out of the <a> tag or its href attribute via the
+   * matched content, and a rejected/malformed pattern is simply left as
+   * harmless literal text.
+   * @param {string} escapedText
+   * @returns {string}
+   */
+  function renderInlineLinks(escapedText) {
+    return String(escapedText).replace(/\[([^[\]]+)\]\(([^()\s]+)\)/g, function (whole, label, url) {
+      if (!isSafeLinkUrl(url)) return whole;
+      const isExternal = /^https?:\/\//.test(url);
+      const relAttr = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return '<a href="' + url + '"' + relAttr + '>' + label + '</a>';
+    });
+  }
+
   function setText(id, text) {
     if (!text) return;
     const el = document.getElementById(id);
     if (el) el.textContent = text;
+  }
+
+  /**
+   * Like setText(), but renders safe markdown-style [label](url) links
+   * (escaping everything else) instead of setting plain textContent --
+   * used for the Page Intro, which the admin editor now has an Insert
+   * Link button for.
+   * @param {string} id
+   * @param {string} text
+   */
+  function setHtmlWithLinks(id, text) {
+    if (!text) return;
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = renderInlineLinks(escapeHtml(text));
   }
 
   function renderCategoryAccordion(cat, items) {
@@ -60,7 +109,7 @@
           cat.containerId +
           '">' +
           '<div class="accordion-body"><p>' +
-          escapeHtml(item.answer) +
+          renderInlineLinks(escapeHtml(item.answer)) +
           '</p></div>' +
           '</div>' +
           '</div>'
@@ -92,7 +141,7 @@
     .then(function (data) {
       const faqsPage = (data && data.faqs_page) || {};
       try {
-        setText('faq-intro', faqsPage.intro);
+        setHtmlWithLinks('faq-intro', faqsPage.intro);
       } catch (e) {
         console.warn('[BTA] faqs-page: intro', e);
       }

@@ -41,6 +41,44 @@ function buildDom() {
   return dom;
 }
 
+// "Your Information" is CATEGORIES[5] in faqs-page.js (positional, after
+// about/entering/voting/winners/consumers) -- this fixture only defines
+// that one section's real DOM ids, since applyCategory() is a no-op for
+// any position whose container element doesn't exist on the page.
+function buildInfoSectionDom() {
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head></head><body>
+      <p id="faq-intro">Default intro text.</p>
+      <h2 id="s6"><span id="faq-cat-info-heading">Your Information</span></h2>
+      <div class="accordion" id="faq-info">
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q6-1">What information do you collect?</button></h3>
+          <div id="q6-1" class="accordion-collapse collapse" data-bs-parent="#faq-info">
+            <div class="accordion-body"><p>Default answer.</p></div>
+          </div>
+        </div>
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#q6-6">Need more help?</button></h3>
+          <div id="q6-6" class="accordion-collapse collapse" data-bs-parent="#faq-info">
+            <div class="accordion-body"><p>If your question is not answered here, please contact us at <a href="mailto:info@britishtradeawards.com">info@britishtradeawards.com</a>.</p></div>
+          </div>
+        </div>
+      </div>
+    </body></html>`,
+    { url: 'http://localhost/faqs.html' }
+  );
+  global.window = dom.window;
+  global.document = dom.window.document;
+  return dom;
+}
+
+// A full 6-slot categories array with only the "info" (index 5) entry set
+// -- the other 5 positions are left as no-op overrides ({}), matching how
+// real cms_config data always carries all 6 category slots.
+function infoCategoriesOverride(infoEntry) {
+  return [{}, {}, {}, {}, {}, infoEntry];
+}
+
 function mockPublicData(data) {
   global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve(data) });
   global.window.fetch = global.fetch;
@@ -77,6 +115,49 @@ describe('faqs-page.js', () => {
     await flush();
 
     expect(document.getElementById('faq-intro').textContent).toBe('Custom intro text.');
+  });
+
+  test('renders a safe [label](https://...) markdown link in the Page Intro as a real, safely-attributed link', async () => {
+    buildDom();
+    mockPublicData({ faqs_page: { intro: 'Read our [Privacy Policy](https://example.com/privacy) first.' } });
+    require('../faqs-page.js');
+    await flush();
+
+    const intro = document.getElementById('faq-intro');
+    const link = intro.querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('https://example.com/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('Privacy Policy');
+    expect(intro.textContent).toBe('Read our Privacy Policy first.');
+  });
+
+  test('renders a relative [label](/path) link in the Page Intro without target/rel', async () => {
+    buildDom();
+    mockPublicData({ faqs_page: { intro: 'See [entry form](/submit-entry.html) to apply.' } });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.getElementById('faq-intro').querySelector('a');
+    expect(link.getAttribute('href')).toBe('/submit-entry.html');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+  });
+
+  test('escapes HTML in the Page Intro and leaves an unsafe link scheme as plain text', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: { intro: '<img src=x onerror=alert(1)> Click [here](javascript:alert(1)) now.' },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const intro = document.getElementById('faq-intro');
+    expect(intro.querySelector('img')).toBeNull();
+    expect(intro.querySelector('a')).toBeNull();
+    expect(intro.innerHTML).toContain('&lt;img');
+    expect(intro.textContent).toContain('[here](javascript:alert(1))');
   });
 
   test('overrides a category heading and regenerates its accordion items', async () => {
@@ -153,6 +234,140 @@ describe('faqs-page.js', () => {
     expect(document.getElementById('q2-1')).not.toBeNull();
   });
 
+  test('renders a safe [label](https://...) markdown link in an answer as a real, safely-attributed link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            items: [
+              {
+                question: 'Where can I read more?',
+                answer: 'See our [Privacy Policy](https://example.com/privacy) for details.',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const body = document.querySelector('#faq-about .accordion-body');
+    const link = body.querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('https://example.com/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('Privacy Policy');
+  });
+
+  test('renders a relative [label](/path) link without target/rel (internal link)', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            items: [{ question: 'Where do I enter?', answer: 'Go to [the entry form](/submit-entry.html).' }],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.querySelector('#faq-about .accordion-body a');
+    expect(link.getAttribute('href')).toBe('/submit-entry.html');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+  });
+
+  test('leaves an unsafe link scheme as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [{ id: 'about', items: [{ question: 'Q?', answer: 'Click [here](javascript:alert(1)) now.' }] }],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const body = document.querySelector('#faq-about .accordion-body');
+    expect(body.querySelector('a')).toBeNull();
+    expect(body.textContent).toContain('[here](javascript:alert(1))');
+  });
+
+  test('leaves a protocol-relative //host link as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [{ id: 'about', items: [{ question: 'Q?', answer: 'See [this](//evil.example.com).' }] }],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    expect(document.querySelector('#faq-about .accordion-body a')).toBeNull();
+  });
+
+  test('renders a safe mailto: link in the Page Intro without target/rel', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: { intro: 'Questions? [Email us](mailto:info@britishtradeawards.com) any time.' },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.getElementById('faq-intro').querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+    expect(link.textContent).toBe('Email us');
+  });
+
+  test('renders a safe mailto: link in an answer without target/rel', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            items: [
+              {
+                question: 'How do I contact you?',
+                answer: 'Reach us at [our inbox](mailto:info@britishtradeawards.com).',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.querySelector('#faq-about .accordion-body a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+  });
+
+  test('leaves a malformed mailto: link as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: { intro: 'Email [us](mailto:not-an-email) for help.' },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const intro = document.getElementById('faq-intro');
+    expect(intro.querySelector('a')).toBeNull();
+    expect(intro.textContent).toContain('[us](mailto:not-an-email)');
+  });
+
   test('does not throw when the fetch fails', async () => {
     buildDom();
     global.fetch = jest.fn().mockRejectedValue(new Error('network down'));
@@ -162,6 +377,70 @@ describe('faqs-page.js', () => {
     await flush();
 
     expect(document.getElementById('faq-intro').textContent).toBe('Default intro text.');
+  });
+
+  test('leaves the hardcoded "Your Information" defaults (including "Need more help?") in place when faqs_page is not configured', async () => {
+    buildInfoSectionDom();
+    mockPublicData({});
+    require('../faqs-page.js');
+    await flush();
+
+    const info = document.getElementById('faq-info');
+    expect(info.querySelectorAll('.accordion-item')).toHaveLength(2);
+    expect(document.getElementById('q6-1')).not.toBeNull();
+    const link = document.querySelector('#q6-6 a');
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+  });
+
+  test('a CMS edit to "Your Information" renders a safe mailto: link in the "Need more help?" item with no target/rel', async () => {
+    buildInfoSectionDom();
+    mockPublicData({
+      faqs_page: {
+        categories: infoCategoriesOverride({
+          items: [
+            {
+              question: 'Need more help?',
+              answer:
+                'Email [our team](mailto:info@britishtradeawards.com) or read our [Terms & Conditions](/terms-and-conditions.html).',
+            },
+            { question: 'Important Note', answer: 'General information only.' },
+          ],
+        }),
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const body = document.querySelector('#faq-info .accordion-body');
+    const links = body.querySelectorAll('a');
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(links[0].hasAttribute('target')).toBe(false);
+    expect(links[0].hasAttribute('rel')).toBe(false);
+    expect(links[1].getAttribute('href')).toBe('/terms-and-conditions.html');
+    expect(links[1].hasAttribute('target')).toBe(false);
+
+    // The whole "Your Information" accordion is regenerated from the saved
+    // items -- the old hardcoded q6-1 default question is gone.
+    expect(document.getElementById('q6-1')).toBeNull();
+    expect(document.getElementById('faq-info').querySelectorAll('.accordion-item')).toHaveLength(2);
+  });
+
+  test('a malformed mailto: link saved for "Your Information" renders as plain escaped text, not a clickable link', async () => {
+    buildInfoSectionDom();
+    mockPublicData({
+      faqs_page: {
+        categories: infoCategoriesOverride({
+          items: [{ question: 'Need more help?', answer: 'Email [us](mailto:not-an-email) for help.' }],
+        }),
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const body = document.querySelector('#faq-info .accordion-body');
+    expect(body.querySelector('a')).toBeNull();
+    expect(body.textContent).toContain('[us](mailto:not-an-email)');
   });
 
   test('does not throw on a page with no faq-* ids (e.g. home.html)', async () => {

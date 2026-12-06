@@ -117,6 +117,152 @@ describe('terms-and-conditions.js', () => {
     expect(document.getElementById('tc-s1-body').querySelector('ul')).not.toBeNull();
   });
 
+  test('matches a section by sectionKey rather than raw array position', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        // Section 2's entry appears FIRST in the array -- sectionKey
+        // matching must not apply it to slot 1 just because of that.
+        sections: [
+          { sectionKey: 's2', heading: 'Reordered Eligibility', body: 'New eligibility text.' },
+          { sectionKey: 's1', heading: 'Reordered Introduction', body: 'New intro text.' },
+        ],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    expect(document.getElementById('tc-s1-heading').textContent).toBe('Reordered Introduction');
+    expect(document.getElementById('tc-s1-body').textContent).toContain('New intro text.');
+    expect(document.getElementById('tc-s2-heading').textContent).toBe('Reordered Eligibility');
+    expect(document.getElementById('tc-s2-body').textContent).toContain('New eligibility text.');
+  });
+
+  test('a removed canonical section (sectionKey absent from the saved array) reverts to its hardcoded default', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        // Only section 2 has an entry -- section 1 was removed/reverted
+        // in the admin editor and saved with no sectionKey 's1' entry.
+        sections: [{ sectionKey: 's2', heading: 'Custom Eligibility', body: 'Custom body.' }],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    expect(document.getElementById('tc-s1-heading').textContent).toBe('1. Introduction and Acceptance');
+    expect(document.getElementById('tc-s1-body').querySelector('ul')).not.toBeNull();
+    expect(document.getElementById('tc-s2-heading').textContent).toBe('Custom Eligibility');
+  });
+
+  test('dynamically appends a staff-added custom section (no sectionKey) with its own Table of Contents entry', async () => {
+    const dom = buildDom();
+    const nav = dom.window.document.createElement('nav');
+    nav.setAttribute('aria-label', 'Page contents');
+    const ol = dom.window.document.createElement('ol');
+    nav.appendChild(ol);
+    // The real page wraps everything in a .content-card; this fixture
+    // doesn't have one, so add a minimal one for the custom-section append.
+    const card = dom.window.document.createElement('div');
+    card.className = 'content-card';
+    dom.window.document.body.appendChild(card);
+    dom.window.document.body.appendChild(nav);
+
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [
+          { sectionKey: 's1', heading: '', body: '' },
+          { heading: '11. Regional Promotions', body: 'Terms specific to [this region](/regions/scotland).' },
+        ],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const heading = card.querySelector('#tc-custom-1');
+    expect(heading).not.toBeNull();
+    expect(heading.textContent).toBe('11. Regional Promotions');
+    const body = heading.nextElementSibling;
+    expect(body.querySelector('p').textContent).toBe('Terms specific to this region.');
+    const link = body.querySelector('a');
+    expect(link.getAttribute('href')).toBe('/regions/scotland');
+
+    const tocLink = ol.querySelector('a');
+    expect(tocLink).not.toBeNull();
+    expect(tocLink.getAttribute('href')).toBe('#tc-custom-1');
+    expect(tocLink.textContent).toBe('11. Regional Promotions');
+  });
+
+  test('renders a safe [label](https://...) markdown link in a section body as a real, safely-attributed link', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [
+          { heading: 'Custom Heading', body: 'See our [Privacy Policy](https://example.com/privacy) for details.' },
+        ],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const link = document.querySelector('#tc-s1-body a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('https://example.com/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('Privacy Policy');
+  });
+
+  test('leaves an unsafe link scheme in a section body as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [{ heading: 'Custom Heading', body: 'Click [here](javascript:alert(1)) now.' }],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const body = document.getElementById('tc-s1-body');
+    expect(body.querySelector('a')).toBeNull();
+    expect(body.textContent).toContain('[here](javascript:alert(1))');
+  });
+
+  test('renders a safe mailto: link in a section body without target/rel', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [
+          { heading: 'Custom Heading', body: 'Questions? [Email us](mailto:info@britishtradeawards.com) any time.' },
+        ],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const link = document.querySelector('#tc-s1-body a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+    expect(link.textContent).toBe('Email us');
+  });
+
+  test('leaves a malformed mailto: link in a section body as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      terms_and_conditions: {
+        sections: [{ heading: 'Custom Heading', body: 'Email [us](mailto:not-an-email) for help.' }],
+      },
+    });
+    require('../terms-and-conditions.js');
+    await flush();
+
+    const body = document.getElementById('tc-s1-body');
+    expect(body.querySelector('a')).toBeNull();
+    expect(body.textContent).toContain('[us](mailto:not-an-email)');
+  });
+
   test('does not throw when the fetch fails', async () => {
     buildDom();
     global.fetch = jest.fn().mockRejectedValue(new Error('network down'));

@@ -95,6 +95,7 @@ const dom = new JSDOM(
   <div id="payments-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#payments"></div>
   <div id="entries-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#entries"></div>
   <div id="settings-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#settings"></div>
+  <div id="website-content-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#website-content"></div>
   <div id="reports-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#reports"></div>
   <div id="marketing-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#marketing"></div>
   <div id="crm-tab" class="nav-link sidebar-nav-link" data-bs-toggle="tab" data-bs-target="#crm"></div>
@@ -448,6 +449,9 @@ global.window.emailListsModule = global.emailListsModule;
 
 global.rbacModule = { loadUserRole: jest.fn(() => Promise.resolve()) };
 global.window.rbacModule = global.rbacModule;
+
+global.websiteContentModule = { init: jest.fn(), hasUnsavedChanges: jest.fn(() => false) };
+global.window.websiteContentModule = global.websiteContentModule;
 
 // Mock apiClient methods used by reportsScheduler
 const realApiClient = global.apiClient || global.window.apiClient;
@@ -1578,6 +1582,34 @@ describe('App Module - Tab Navigation (lazy loading)', () => {
     document.getElementById('settings-tab').click();
 
     expect(settingsModule.init).toHaveBeenCalled();
+  });
+
+  test('clicking website-content-tab calls websiteContentModule.init when there are no unsaved changes', () => {
+    websiteContentModule.hasUnsavedChanges.mockReturnValue(false);
+    document.getElementById('website-content-tab').click();
+
+    expect(websiteContentModule.init).toHaveBeenCalled();
+  });
+
+  test('clicking website-content-tab with unsaved changes asks for confirmation before re-rendering', () => {
+    websiteContentModule.hasUnsavedChanges.mockReturnValue(true);
+    const originalConfirm = global.confirm;
+    global.confirm = jest.fn(() => true);
+    document.getElementById('website-content-tab').click();
+
+    expect(global.confirm).toHaveBeenCalled();
+    expect(websiteContentModule.init).toHaveBeenCalled();
+    global.confirm = originalConfirm;
+  });
+
+  test('clicking website-content-tab with unsaved changes does not re-render if the user cancels', () => {
+    websiteContentModule.hasUnsavedChanges.mockReturnValue(true);
+    const originalConfirm = global.confirm;
+    global.confirm = jest.fn(() => false);
+    document.getElementById('website-content-tab').click();
+
+    expect(websiteContentModule.init).not.toHaveBeenCalled();
+    global.confirm = originalConfirm;
   });
 });
 

@@ -4473,11 +4473,175 @@ Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and 
 
 **UPDATE (2026-12-04, later same day):** user confirmed the main lockups should stay as-is and asked to merge PR #395 -- merged (merge commit `05e3c4f`), local branch `claude/seal-assets-year-folders` deleted, `main` fast-forwarded and confirmed clean/synced with `origin/main`. See Section XXXVIII for the next task (Vehicle Livery seal), started immediately after on a fresh branch off this merged `main`.
 
-## XXXVIII. Vehicle Livery seal: a signage-tuned export variant (2026-12-04)
+## XXXVIII. Fix: Full FAQs Page editor had the same "can't edit, can't add" bug as Terms & Conditions, before its own fix (2026-12-06)
+
+User reported two problems with the Website Content → FAQs Page sub-tab: "the boxes in the FAQs won't allow me to edit," and no way to add an extra Q&A box when there's extra content to add. Investigated before changing anything, then fixed both, and gave the Terms & Conditions and FAQs Page editing areas a consistency pass per the user's "UI/UX design director" framing.
+
+### XXXVIII.1 — Investigation findings
+
+- **Root cause — identical to Section XXX's Terms & Conditions bug, never ported over to FAQs Page:** every category's heading and every Q&A row started completely blank, showing the real current text only as a `placeholder` attribute — never selectable, never editable, vanishing the instant you type. Section XXX fixed exactly this for Terms & Conditions (the "Load Current Text to Edit" button) but the fix was never applied to the FAQs Page sub-tab, which shipped in the same original PR (#390) and has carried the same bug ever since.
+- **"No way of adding an extra box" — confirmed, separate root cause:** each of the 6 categories (`about`, `entering`, `voting`, `winners`, `consumers`, `info`) rendered exactly `catDef.slotCount` input rows — a fixed ceiling baked into `FAQS_PAGE_DEFAULTS` (real item count + 2 "headroom" slots) — with no add/remove control of any kind. Once those slots were full there was genuinely no way to add another question without a code change.
+- **Public page already supports arbitrary item counts, no change needed there:** `faqs-page.js` renders `override.items.map(...)` with no fixed length and swaps in a category's whole accordion once it has at least one complete item — confirmed by reading the file in full. The admin-side fixed-slot ceiling was a pure admin-UI limitation, not a public-page constraint.
+- **Terms & Conditions itself:** already fixed in Section XXX (per-section "Load Current Text to Edit" button, full verbatim default text). Not a numbered-section-count problem the way FAQs was — its 10 sections are a fixed legal-document structure (per `CLAUDE.md`'s Design System Rules) that shouldn't grow dynamically — so no "Add Section" control was added there; it didn't need one.
+
+### XXXVIII.2 — Fix
+
+- Added a **`renderFaqItemRow()`** helper producing one Q&A row with `data-faq-field="question"/"answer"` attributes instead of reconstructed index-based ids (`wcFaqsCat_x_q0` etc.) — this is what makes rows addable/removable with no index bookkeeping.
+- Added a **"Load Current Text to Edit"** button per category (`loadFaqCategoryDefaultText(catId)`), mirroring `loadSectionDefaultText()` from Section XXX: copies that category's real current heading and every default Q&A into its own fields (adding rows first if there are more defaults than currently-rendered rows), without touching any other category or saving anything by itself.
+- Added an **"Add Question"** button per category (`addFaqItemRow(catId)`) that appends one blank, fully editable row — the fix for "no way of adding an extra box."
+- Added a **trash-icon remove button** on every row (`removeFaqItemRow(event)`) so any row, default or added, can be deleted outright (blank rows are already dropped on save, but an explicit remove reads clearer and matches the Add control).
+- Rewrote `saveFaqsPage()` to read whatever rows are actually present under each category's `#wcFaqsCat_<id>_rows` container (`querySelectorAll('.wc-faq-item-row')`) instead of looping a fixed `slotCount` — so saves correctly pick up any number of added or removed rows.
+- Reworded the card's help text to explain the new workflow (same plain-language style as the Terms & Conditions card), and updated the `FAQS_PAGE_DEFAULTS` comment to reflect that `slotCount` now only sets the *initial* row count, not a ceiling.
+- Deliberately left the Homepage FAQ teaser (Website Content → Homepage tab, `FAQ_DEFAULTS`/`FAQ_SLOT_COUNT`) untouched: it has the same latent placeholder-only quirk, but it's a different page/section the user didn't ask about, intentionally capped at a small fixed teaser size (same pattern as Testimonials) where an "Add Question" control wouldn't make sense. Flagged here for awareness, not actioned.
+
+### XXXVIII.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npx jest tests/website-content.test.js`: **109/109 tests pass** (rewrote the FAQs Page describe block for the new row-based DOM — no more fixed per-slot ids — and added coverage for Add Question, row removal, `loadFaqCategoryDefaultText()`, a load-then-save round-trip, and saving a row added beyond the original defaults).
+- `npm test` (full suite): **97/97 suites, 7,534/7,534 tests pass**.
+- `npm run build`: succeeds cleanly.
+
+### XXXVIII.4 — Git/worktree state
+
+Branch `claude/faqs-tcs-cms-usability`, created fresh off `origin/main` (deliberately not continued on the unrelated, still-unmerged `claude/vehicle-livery-seal` PR branch this session had been using for prior seal-border and Master Categories audit work). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XXXIX. T&Cs and FAQs Page editing areas — "UI/UX design director" usability pass (2026-12-06)
+
+User asked, separately from the Section XXXVIII bug fix, for a full usability review of the Terms & Conditions and FAQs Page CMS editing areas ("give these pages on the cms a once over form a usability point of view... use your UI/UX design director role"). Proposed 5 concrete improvements and the user approved all 5.
+
+### XXXIX.1 — Changes implemented (`website-content.js`, `app.js`, `styles.css`)
+
+1. **Per-section/per-category "Customized" badge.** Previously only the whole Terms & Conditions card and the whole FAQs Page card had a single Customized/Default badge. Now each of the 10 T&Cs sections and each of the 6 FAQ categories carries its own badge, computed from whether that section/category actually has saved content (`entry.heading || entry.body` / `catEntry.heading || items.length`) — so a staff member can see at a glance which specific sections they've actually edited.
+2. **Better scanability.** The 10 Terms & Conditions sections were a long, always-expanded wall of text boxes. They're now each wrapped in their own collapsible `<details>` (matching the pattern FAQ categories already used), collapsed by default, with the badge in the summary line. The page intro text was reworded accordingly ("Click a section to open it, then...").
+3. **Unsaved-changes warning.** Reused the existing app-wide dirty-tracking system (`utils.trackUnsavedChanges`/`markFormDirty`/`clearFormDirty`/`hasUnsavedFormChanges`, BTA-116/M1 — already wired into app.js's global `beforeunload` handler) instead of inventing a parallel mechanism: both cards are now tracked under the keys `'termsAndConditions'` and `'faqsPage'`. Added `websiteContentModule.hasUnsavedChanges()` (reads `STATE.unsavedChanges` for just these two keys) and used it to guard the Website Content sidebar tab's click handler in `app.js` — re-clicking the tab fully re-renders every sub-tab from the database, which would silently discard an unsaved edit, so it now asks for confirmation first if either card is dirty, and does nothing (leaving the existing DOM/edit intact) if the user cancels. `addFaqItemRow`/`removeFaqItemRow` explicitly call `utils.markFormDirty('faqsPage')` since those are structural DOM changes with no corresponding input/change event for the delegated tracker to catch.
+4. **Bigger, auto-growing text areas.** Added a `.wc-autogrow` CSS class (`overflow-y:hidden; resize:none`) plus `autoGrowTextarea()`/`bindAutoGrowOnInput()` helpers: Terms & Conditions section bodies and FAQ answers (the latter changed from a single-line `<input>` to a `<textarea rows="2">`) now grow to fit their real content as it's loaded or typed, instead of leaving long legal clauses or answers scrolling inside a cramped fixed-height box. Deliberately only auto-grows a textarea that already has real content on initial render (`if (t.value) ...`) — auto-growing a still-blank placeholder-only field would instead *shrink* its default `rows` sizing down to one line, which was caught as a regression during visual QA (see XXXIX.2) before it shipped.
+5. **Clearer save feedback.** Added `flashSaveButton()`: on a successful save, the Save button itself briefly swaps to a green "✓ Saved" state for 2 seconds before reverting — immediate, localized confirmation alongside the existing top-of-screen toast, which is easy to miss on a long page with 10 sections or 6 categories.
+
+Deliberately NOT touched: the Homepage FAQ teaser (`FAQ_DEFAULTS`/`FAQ_SLOT_COUNT`, a different section under the Homepage tab) has the same underlying placeholder-only-field quirk Section XXXVIII fixed for the main FAQs Page, but it's a different area the user didn't ask about, and intentionally capped at a small fixed teaser size (same pattern as Testimonials) where an "Add Question" control wouldn't fit its design intent -- flagged to the user, not actioned.
+
+### XXXIX.2 — Verification
+
+- Visual QA via a scratch Playwright harness (served locally, loading the real `website-content.js`/`utils.js`/`styles.css`, with `actionRegistry.init()` wired up so `data-action` clicks behave exactly as in the real app) — not committed to the repo. This caught and fixed one real regression before it shipped: the initial auto-grow pass was shrinking blank/untouched textareas down from their intended default size; fixed by only auto-growing fields that already have content. Confirmed all 5 changes render and behave correctly end-to-end: collapsible sections open/show badges correctly, "Load Current Text to Edit" populates and grows both the T&Cs body and FAQ answer fields with the real current text, "Add Question" appends a working blank row, and the Save button flashes green "Saved" after a successful save.
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,552/7,552 tests pass** (+15 net new covering badges, dirty-tracking via the shared `utils` mechanism, `flashSaveButton`, `autoGrowTextarea`, and the Website Content tab's unsaved-changes confirmation guard in `app.js`).
+- `npm run build`: succeeds from a clean `dist/`.
+
+### XXXIX.3 — Git/worktree state
+
+Same branch as Section XXXVIII, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XL. FAQs & T&Cs: row/section removal, dynamic addition, and safe hyperlinks (2026-12-06, BTA-123+)
+
+User asked for the same editing/formatting capabilities applied consistently across both the FAQs and Terms & Conditions CMS editing areas **and** their public-facing renderers: (1) remove an entry/section with automatic renumbering, (2) add new entries dynamically beyond the original default count, (3) support safe `[label](url)` markdown-style hyperlinks in FAQ answers and T&Cs section bodies, rendered safely on the public pages, (4) tests covering all of it.
+
+### XL.1 — What FAQs already had vs. what was new
+
+Per-row remove (trash icon) and "Add Question" already existed for the FAQs Page editor from the Section XXXVIII fix. New in this pass: a visible, auto-updating row number, an "Insert Link" button per row, and (see XL.3) a change to what gets persisted on save so a deleted row never resurrects as a blank one. Terms & Conditions had **none** of this — its 10 sections were a hardcoded, fixed-count list with no add/remove capability at all; this was the larger half of the work.
+
+### XL.2 — Terms & Conditions: a `sectionKey`-based model, not raw array position
+
+The 10 standard sections can't simply be "removed and renumbered" like an arbitrary list -- they're numbered legal clauses CLAUDE.md explicitly protects, and the live public page (`terms-and-conditions.html`) is a **fixed, hardcoded** document with exactly 10 `tc-s1..tc-s10` heading/body element pairs and a hardcoded Table of Contents. Naive position-based matching (section *N* in the saved array → the *N*th hardcoded slot) breaks the moment a section is removed or a new one is added, silently misapplying one section's override onto a different section's hardcoded slot.
+
+Fixed by giving each of the 10 canonical sections a stable `sectionKey` (`'s1'`..`'s10'`, added to `TERMS_AND_CONDITIONS_DEFAULTS` and carried through every saved section object) that both the admin editor and the public script match by **key**, not array position:
+- **Admin** (`website-content.js`): the 10 standard sections are *always* rendered (each tagged `data-section-key="sN"`), regardless of save history — a legal clause is never hidden from the editor. "Remove" on one of these 10 clears its override (reverts the live page to its original wording) rather than deleting it outright, and it reappears blank next time the editor loads — a standard section can never be permanently erased through this UI. A custom section added via **"+ Add Section"** (no `sectionKey`) behaves differently: removing it is final — it won't reappear after saving, since there's no canonical default to fall back to.
+- **Public** (`terms-and-conditions.js`): matches each saved section to its hardcoded slot by `sectionKey` first; a saved entry without one (a custom section) is dynamically appended at the end of the content card with its own `<h2>`/body and a matching Table-of-Contents entry — the only way to make "+ Add Section" actually show up on the live page. **Backward compatible**: data saved before this change has no `sectionKey` on any entry at all; that's detected (`hasAnySectionKey`) and the original position-based matching is used unchanged, so existing saved overrides keep applying correctly without needing to be re-saved.
+- "Load Current Text to Edit" is keyed by `sectionKey` too, so it still finds the right section's real default text regardless of how many other sections have been added/removed around it in the same editing session.
+
+### XL.3 — FAQs: no more filtering on save, so a deleted row never comes back
+
+Previously `saveFaqsPage()` dropped any row missing a question or answer before saving, and `renderFaqsPageSettings()` always padded each category back up to its default `slotCount` with headroom rows. Combined, these meant a genuinely deleted row could reappear as a blank "headroom" row on next load — exactly what the user asked to avoid. Fixed by: save now pushes *every* rendered row verbatim (blank or not) — `items.length` on reload is then always an exact record of what was last shown, never re-padded — and reliance moves to the **public** `faqs-page.js`'s existing filter (`item.question && item.answer`), which already silently drops incomplete items before rendering, so a blank row was never shown live either way. Row count on reload: `customized ? items.length : Math.max(slotCount, items.length)` — headroom padding only applies before the page has ever been saved at all.
+
+### XL.4 — Renumbering (both areas) and "Add" focus behaviour
+
+Each FAQ row gained a visible `N.` number (`.wc-faq-row-number`) and each T&Cs section a `Section N` label (`.wc-terms-section-number`), both recomputed by position (`renumberFaqRows()` / `renumberTermsSections()`) after every add/remove — purely a display concern, never tied to a row/section's own identity (`data-faq-field`-less rows for FAQ, `data-section-key` for T&Cs), so there's no index bookkeeping to get wrong. `addFaqItemRow()`/`addTermsSection()` both focus the new row/section's first text field immediately, ready to type.
+
+### XL.5 — Safe markdown-style links
+
+A shared `insertMarkdownLinkAt(textareaEl)` (website-content.js) backs an "Insert Link" button on every FAQ answer and T&Cs section body: prompts for a URL first (rejecting anything that isn't `https://`, `http://`, or a single leading `/`, before asking for display text), inserts `[label](url)` at the cursor, and fires a real `input` event so existing dirty-tracking/auto-grow pick it up like normal typing.
+
+Rendering: both public scripts gained an identical `renderInlineLinks(escapedText)` helper that runs *after* the surrounding text has already been fully HTML-escaped — it only ever substitutes a well-formed, safely-prefixed `[label](url)` match for a real `<a>`; anything else (a different prefix, unmatched brackets) is left as inert escaped text. Because the label/url substrings are matched from already-escaped text, they can never themselves contain a raw `<`, `>`, `&` or `"`, so there's no way to break out of the tag or its `href` attribute via the match. External (`http(s)://`) links get `target="_blank" rel="noopener noreferrer"`; relative (`/path`) links don't. A bare `//host` (protocol-relative) URL is correctly treated as unsafe/external-host, same as `javascript:`/`data:`.
+
+### XL.6 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,580/7,580 tests pass** — extensive new/updated coverage across `tests/website-content.test.js` (sectionKey matching/reordering/removal/custom-section persistence for T&Cs; unfiltered-save/renumbering/focus/insert-link for FAQs; a dedicated `insertMarkdownLinkAt` validation suite), `tests/faqs-page.test.js` and `tests/terms-and-conditions.test.js` (safe-link rendering, sectionKey reordering/removal, dynamic custom-section append with its own ToC entry — all legacy tests re-verified to still pass unchanged for backward compatibility).
+- `npm run build`: succeeds from a clean `dist/`.
+- Manual visual verification in a real browser (Playwright, against the actual `website-content.js`/`utils.js` with the app's real click-delegation wired up): confirmed Add Question/Add Section, trash-icon removal with correct renumbering, Insert Link producing a working markdown snippet, and (via the public-script unit tests) safe link rendering and custom-section append with a matching Table of Contents entry.
+
+### XL.7 — Git/worktree state
+
+Same branch as Sections XXXVIII–XXXIX, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XLI. Insert Link button on FAQs Page Intro (2026-12-06, BTA-124)
+
+Follow-up to Section XL: the FAQ answer fields and T&Cs section bodies got an "Insert Link" button, but the FAQs Page's own **Page Intro** field didn't. User asked for the same capability there. T&Cs has no equivalent "intro" field at all (just `pageTitle`/`lastUpdated`, both single-line inputs where a hyperlink wouldn't make sense) -- confirmed by inspecting `TERMS_AND_CONDITIONS_DEFAULTS`, so nothing to add there.
+
+### XLI.1 — Changes
+
+- `website-content.js`: added an "Insert Link" button beside the Page Intro label (`insertFaqIntroLink()`, calling the existing shared `insertMarkdownLinkAt()`), gave the intro `<textarea>` the `wc-autogrow` class so it grows like every other link-capable field, and updated the card's help text to mention it. No separate dirty-tracking call needed -- `insertMarkdownLinkAt()` already dispatches a real `input` event, which the card's existing delegated `utils.trackUnsavedChanges()` listener (covering the whole container, Intro included) already picks up.
+- `faqs-page.js`: added a small `setHtmlWithLinks()` helper (escape, then run the existing `renderInlineLinks()`, then set `innerHTML`) used only for the intro -- left the existing `setText()` (plain `textContent`) in place for category headings, which aren't in scope for link rendering.
+
+### XLI.2 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,585/7,585 tests pass** (new coverage: Insert Link button renders + marks dirty in `tests/website-content.test.js`; safe/unsafe link rendering in the public Page Intro in `tests/faqs-page.test.js`). `npm run build`: succeeds.
+- Manual Playwright check of the real admin render path (same technique as Section XXXIX/XL): confirmed the button renders next to the label and clicking it inserts a working `[label](url)` snippet into the Intro field.
+
+### XLI.3 — Git/worktree state
+
+New branch `claude/faq-intro-link-button` (off `main`, post-PR#397-merge). Committed and pushed. Not yet a PR -- opened only on request.
+
+## XLII. mailto: email links in the Insert Link helper (2026-12-06, BTA-125)
+
+Follow-up to Sections XL/XLI: `insertMarkdownLinkAt()` and the public `renderInlineLinks()` renderers only ever accepted `https://`, `http://`, and a single leading `/` as safe link URLs. User asked for `mailto:` email links to be supported safely too, across both FAQs (Page Intro and answers) and T&Cs.
+
+### XLII.1 — Changes
+
+Same escape-then-substitute safety pattern as XL.5, extended with a second, independently-anchored regex rather than loosening the existing one: a URL is now accepted if it matches the original `SAFE_LINK_URL_RE` **or** a new `MAILTO_RE` (`^mailto:` + a well-formed `local@domain.tld` address + an optional `?query`, case-insensitive, fully anchored). A malformed `mailto:` (empty address, missing `@`/domain, embedded space, or any extra/injected character outside the allowed sets) matches neither regex and is rejected/left as inert text, exactly like any other unsafe scheme.
+
+- `website-content.js`: added `MAILTO_RE` and an `isSafeLinkUrl(url)` method (`this.SAFE_LINK_URL_RE.test(url) || this.MAILTO_RE.test(url)`); `insertMarkdownLinkAt()` now calls `this.isSafeLinkUrl()` instead of testing `SAFE_LINK_URL_RE` directly, and its prompt text/rejection toast were updated to mention `mailto:`. The FAQ card's help copy was updated the same way. (T&Cs' general help paragraph doesn't mention "Insert Link" at all -- that per-section button has no corresponding help text to update, so nothing changed there.)
+- `faqs-page.js` and `terms-and-conditions.js`: each independently gained its own local `MAILTO_RE` + `isSafeLinkUrl()` function (these files have no shared module system, so the logic is duplicated per established convention) and `renderInlineLinks()` now calls `isSafeLinkUrl(url)` instead of testing `SAFE_LINK_URL_RE` directly. The existing `isExternal = /^https?:\/\//.test(url)` check already evaluates to `false` for a `mailto:` URL, so no code path needed changing to keep `target="_blank" rel="noopener noreferrer"` off mailto links -- only external `http(s)://` links get them, exactly as before.
+
+### XLII.2 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,599/7,599 tests pass**. New coverage: `tests/website-content.test.js` gained a valid-`mailto:` acceptance test, a `mailto:?subject=...` query-string acceptance test, and a parameterised rejection test covering empty address, missing local part, missing domain, missing `@` entirely, an embedded space, and two script-injection attempts (quote-break and `<script>` tag) -- all asserting the textarea is left untouched and the rejection toast mentions `mailto:`. `tests/faqs-page.test.js` and `tests/terms-and-conditions.test.js` each gained: a safe-mailto-render test (Page Intro and answer body/section body) asserting `href="mailto:..."` with `hasAttribute('target')` and `hasAttribute('rel')` both `false`, and a malformed-mailto test asserting no `<a>` is rendered and the literal markdown text remains escaped on the page.
+- `npm run build`: succeeds from a clean `dist/`.
+
+### XLII.3 — Git/worktree state
+
+New branch `claude/mailto-link-support` (off `main`, post-PR#398-merge). Committed and pushed; a PR was opened and merged into `main` in the same session (per explicit user request).
+
+## XLIII. "Your Information" note-box: real content-loss bug found and fixed (2026-12-06, BTA-126)
+
+User reported trying to add an email address "in other boxes" and couldn't get a clear answer from them on which box until they shared a live screenshot of the "Need more help? / Important Note" panel at the bottom of the "Your Information" FAQ section. That panel turned out to be **hardcoded directly in `faqs.html`** (a `.note-box` div, entirely separate from the "Your Information" accordion, added before the FAQs Page CMS work existed) -- so editing it was never possible. The user's own prior attempt to make it editable (typing "Need more help?"/"Important Note" as two new rows into the "Your Information" category in the admin) **had a real, live side effect that nobody had noticed yet.**
+
+### XLIII.1 — The bug (pre-existing, not introduced today)
+
+`faqs-page.js`'s `applyCategory()` has always worked by **full replacement**: if a category's saved `items` array has at least one complete (question+answer) entry, the entire hardcoded accordion for that category is thrown away and rebuilt from *only* the saved items -- there is no merge with the category's other, non-overridden default questions. Confirmed directly against the **production** Supabase project (`qdzyknercdqwhwijbcxf`, read-only `execute_sql`) and a live Playwright load of `https://awards-cms.vercel.app/faqs.html`:
+
+- **"Your Information"**: the saved override is exactly 2 items (`Need more help?`, `Important Note`) -- as a result, the live accordion for this category had already silently lost its real 5 default questions (`What information do you collect?`, etc.), while the separate static `.note-box` kept showing the same 2 items again below it (duplicated, not fixed).
+- **"Winners & Recognition"**: found by the same live check, unrelated to what the user asked about -- its saved override is 1 item (an edited/expanded version of the old "Can a winner... promote their success" question), so the live accordion now shows only that 1 question, having silently lost the other 5 of its 6 default questions. **This is flagged to the user as a separate pre-existing issue, not fixed as part of this task** -- it may be an intentional edit of that one question (just incidentally also triggering the same full-replace data loss), so restoring it needs the user's own call, not an assumption.
+
+### XLIII.2 — Fix implemented (exactly per the user's spec)
+
+- **`faqs.html`**: removed the hardcoded `.note-box` div and its 3 CSS rules entirely. Added two new, normal hardcoded accordion items to `#faq-info` -- `q6-6` ("Need more help?") and `q6-7` ("Important Note") -- with the same real `<a href="mailto:...">`/`<a href="/...">` links the old note-box had (now site-relative `/terms-and-conditions.html` etc. instead of bare relative paths, consistent with the rest of the page). "Your Information" is now **9 lines of ordinary accordion markup, nothing special** -- exactly "just like the other FAQ categories," matching what the live override was *already* forcing it to look like, minus the duplication.
+- **`website-content.js`**: `FAQS_PAGE_DEFAULTS.categories` entry for `info` grew from 5 to 7 items, appending `Need more help?`/`Important Note` with the equivalent markdown link syntax (`[info@britishtradeawards.com](mailto:info@britishtradeawards.com)`, `[Terms & Conditions](/terms-and-conditions.html)`, `[Privacy Policy](/privacy-policy.html)`, `[Cookie Policy](/cookie-policy.html)`). `slotCount` for `info` was already `7` (a pre-existing, previously-unused 2-row headroom allowance) so no change needed there. The "(N default Q&As)" badge text reads `catDef.items.length` directly, so it now automatically shows "(7 default Q&As)" with no separate fix required. `loadFaqCategoryDefaultText('info')` (the "Load Current Text to Edit" button) pulls from this same defaults object, so clicking it now loads all 7 rows, including the two link-ified ones, ready to edit or re-save as-is.
+- **Production data**: deliberately **left untouched**. Since `loadFaqCategoryDefaultText` reads from the (now-fixed) in-code defaults rather than scraping the live page, the admin can self-service the restore themselves -- open "Your Information", click "Load Current Text to Edit", confirm the 7 rows look right, then Save -- without needing a direct database write from this session. This was a deliberate choice, consistent with this project's standing caution around touching production data directly (see CLAUDE.md's RLS/migration-093 history) -- flagged to the user rather than acted on unilaterally.
+
+### XLIII.3 — Verification
+
+- `npm run lint`: clean. `npm test` (full suite): **97/97 suites, 7,606/7,606 tests pass**. New coverage: `tests/website-content.test.js` (the 7-item `info` defaults with correct link syntax, the fixed "(7 default Q&As)" badge text, `loadFaqCategoryDefaultText('info')` loading all 7 rows, and an end-to-end `insertFaqAnswerLink()` mailto: insertion on the "Need more help?" row); `tests/faqs-page.test.js` (a new DOM fixture isolating `faqs-page.js`'s positional `CATEGORIES[5]` ("info") slot: hardcoded 7-item fallback with a working mailto: link when unconfigured, full accordion regeneration with safe mailto:/relative links and no `target`/`rel` when a CMS override is saved, and malformed-mailto rejection).
+- `npm run build`: succeeds. Manual Playwright verification against the **built `dist/faqs.html`** (served locally, API fetch failing on purpose so the hardcoded fallback renders) confirmed: 7 accordion items under "Your Information" including the ex-hardcoded two, zero `.note-box` elements, and all 4 links (`mailto:info@britishtradeawards.com`, `/terms-and-conditions.html`, `/privacy-policy.html`, `/cookie-policy.html`) present with correct `href`s.
+
+### XLIII.4 — Git/worktree state
+
+Same branch as Section XLII, `claude/mailto-link-support`. Changes made directly to the working tree; commit/push/PR to follow in the same session, alongside a direct flag to the user about the still-open "Winners & Recognition" data-loss finding (Section XLIII.1), which is intentionally out of scope for this fix.
+
+## XLIV. Vehicle Livery seal: a signage-tuned export variant (2026-12-04)
 
 User confirmed the main (Stacked/Horizontal) seal lockups from Sections XXXVI/XXXVII should stay as-is, merged PR #395, then asked for a new, dedicated **Vehicle Livery seal** export -- a third pair of outputs (Stacked + Horizontal) placed inside a `Vehicle livery seal/` folder within the same one-click download package, graphic-design-tuned for real-world vehicle/signage legibility: (1) a sturdier/higher-legibility font+weight than Cormorant Garamond's fine hairlines, (2) no tiny micro-divider ornament (clean spacing/hierarchy instead), (3) ink contrast/backing treatment that stays legible on both light and dark vehicle surfaces, with clean wrapping for long category names, (4) both layouts, plus unit/render tests.
 
-### XXXVIII.1 — Design
+### XLIV.1 — Design
 
 - **Font:** reused the already-wired `playfair_display_bold` preset (no new font fetch/embed machinery needed -- `_getEmbeddedFontFaceCss`/`ensureFontsLoaded` are already generic over `FONT_PRESETS`) as a new `LIVERY_FONT_KEY` constant. Playfair Display Bold's stronger stroke contrast holds together at distance/vinyl-cut scale far better than Cormorant Garamond's fine hairlines -- a fixed design choice for livery, not caller-selectable the way the main lockup's `fontKey` is.
 - **No divider:** `buildLiveryStackedSealSvg`/`buildLiveryHorizontalSealSvg` are new, dedicated functions (not the main lockup's `buildStackedSealSvg`/`buildHorizontalSealSvg` with a flag) -- they never call `_buildStackedDividerFragment`/`_buildHorizontalDividerFragment` or `_buildTextGradientDef` at all. Clean spacing (`LIVERY_GAP_SHIELD_TO_PLATE`, `LIVERY_HORIZONTAL_TEXT_LEFT_PADDING`) and the plate's own strong contrast carry the hierarchy instead.
@@ -4486,22 +4650,22 @@ User confirmed the main (Stacked/Horizontal) seal lockups from Sections XXXVI/XX
 - **Export folder:** `LIVERY_EXPORT_FOLDER = 'Vehicle livery seal'`; `generateSealAssets` now downloads 4 files per click -- the existing 2 unprefixed, plus `Vehicle livery seal/<base>-livery-stacked.png` and `Vehicle livery seal/<base>-livery-horizontal.png`. A forward slash in the anchor `download` attribute's filename is honoured by Chromium/Edge (and generally Firefox) as a subfolder under the browser's default Downloads location -- standard HTML5 behaviour, not something this repo's own code controls.
 - **Canvas sizing:** `LIVERY_STACKED_CANVAS` (1000x1160) and `LIVERY_HORIZONTAL_CANVAS` (1400x700) are new, separate constants from the main lockup's -- same shield/proportions, sized for the plate's own padding plus the worst-case 4-line title.
 
-### XXXVIII.2 — Verification
+### XLIV.2 — Verification
 
 - `npm run lint`: clean. `npm test`: **97/97 suites, 7,540/7,540 tests pass** (+13 net new: `_maxLineWidth()` unit tests; a new describe block for `buildLiveryStackedSealSvg()`/`buildLiveryHorizontalSealSvg()` covering font family, divider/gradient absence, per-tier plate colour, long-name wrap-without-dropping-words, and canvas dimensions; `generateSealAssets()`'s existing 2-download assertions updated to 4, including the folder-prefixed livery filenames).
 - `npm run build`: clean.
 - Visual QA: real-browser Playwright harness (same approach as Sections XXXV-XXXVII) generating all 3 requested tiers (Winner/Top 3/Finalist) x both layouts x both example name lengths (12 images). Confirmed: bold, sturdy Playfair Display Bold text; no micro-divider; solid tier-coloured plate with solid white text reads cleanly; long names wrap to 4 lines with no overflow in either layout. 6 sent to the user via `SendUserFile`.
 - Harness/driver kept out of the repo again (temporary `qa-seal-harness.html` created and deleted, driver script + output PNGs in the session scratchpad only), local HTTP server stopped before finishing.
 
-### XXXVIII.3 — Git/worktree state
+### XLIV.3 — Git/worktree state
 
 New branch `claude/vehicle-livery-seal`, created off the just-merged `main` (commit `05e3c4f`). Committed, pushed, and PR #396 opened against `main` — **held unmerged**, pending the user's review of the 6 sample PNGs sent.
 
 **UPDATE (2026-12-04, same day): Chief Graphic Designer rejected the first cut.** The solid dark backing box behind the category text (with white text on top) read as "a heavy sticker/label slapped next to a refined crest" rather than a cohesive vehicle livery graphic. Asked to: (1) remove the backing box entirely, (2) use a sturdier high-legibility sans (Montserrat Bold / Plus Jakarta Sans Bold, or similar) instead of the boxed serif treatment, (3) crisp high-contrast ink pairing cleanly with the seal, tight spacing/balanced alignment, (4) tighter multi-line wrapping on long names, (5) fresh samples + updated tests/docs on the same PR.
 
-## XXXIX. Vehicle Livery seal redesign #2: box removed, bold sans, tighter lockup (2026-12-04)
+## XLV. Vehicle Livery seal redesign #2: box removed, bold sans, tighter lockup (2026-12-04)
 
-### XXXIX.1 — Design changes
+### XLV.1 — Design changes
 
 - **Backing box removed entirely.** `_buildLiveryPlateFragment` and the now-unused `_maxLineWidth` helper (it existed only to size the plate) deleted outright, not left as dead code. Category text now sits directly on the white canvas, exactly like the main lockup's structure, just without that lockup's divider/gradient.
 - **Font:** new `livery_montserrat_bold` preset added to the real `FONT_PRESETS` map (Montserrat 700, fallback `'Plus Jakarta Sans', Arial, sans-serif`) -- added to the map itself (not bolted on via a later mutation) so the existing `_getEmbeddedFontFaceCss`/`ensureFontsLoaded` machinery, which is generic over `FONT_PRESETS`, picks it up with no further change. Explicitly commented as reserved for livery, not a selectable alternative for the main Cormorant Garamond lockup.
@@ -4510,20 +4674,20 @@ New branch `claude/vehicle-livery-seal`, created off the just-merged `main` (com
 - **Tighter wrapping:** `lineHeightRatio` dropped to 1.08 (from 1.2) in both `LIVERY_STACKED_TEXT`/`LIVERY_HORIZONTAL_TEXT`, and letter-spacing tightened to 0.3px (from 0.6px) -- a bold geometric sans needs little extra tracking, and denser lines read as "signage", not "sprawling". `LIVERY_STACKED_CANVAS.height` trimmed 1160->1100 to match the now-tighter, plate-free text block.
 - Wrap/measurement machinery (`fitTextToBox`, `_measureCtx`) and the optical-centring constants are fully reused, unchanged, from the main lockup -- no new wrap logic needed.
 
-### XXXIX.2 — Verification
+### XLV.2 — Verification
 
 - `npm run lint`: clean. `npm test`: **97/97 suites, 7,538/7,538 tests pass** (net 2 fewer than the first livery cut's +13: the `_maxLineWidth` describe block was removed along with the function itself; the per-tier "backing plate colour" test rewritten to check the `<text>` fill directly instead, and a new "has no backing box/plate" test added using the removed plate's unique `rx="10"` corner-radius as the signature to assert absent).
 - `npm run build`: clean.
 - Visual QA: same real-browser Playwright harness, regenerated the full 12-image set (Winner/Top 3/Finalist x both layouts x both name lengths). Confirmed: no backing box anywhere, bold Montserrat Bold reads clean and cohesive with the crest, solid tier ink, tighter line-height visibly reduces a previously-4-line long title to 3 lines in the Horizontal layout, no overflow. 6 sent to the user via `SendUserFile`.
 - Harness/driver kept out of the repo again, server stopped before finishing.
 
-### XXXIX.3 — Git/worktree state
+### XLV.3 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's sign-off on this redesign's 6 sample PNGs.
 
-## XL. Vehicle Livery seal redesign #3: 10/10 refinement pass -- tight spacing, stronger weight, dynamic cadence, reverse/dark variant (2026-12-04)
+## XLVI. Vehicle Livery seal redesign #3: 10/10 refinement pass -- tight spacing, stronger weight, dynamic cadence, reverse/dark variant (2026-12-04)
 
-### XL.1 — Design changes (Chief Graphic Designer's 5-point "7.5/10 -> 10/10" feedback)
+### XLVI.1 — Design changes (Chief Graphic Designer's 5-point "7.5/10 -> 10/10" feedback)
 
 - **Horizontal spacing tightened to the seal's real visual bounds.** Measured the actual non-transparent extent of the real seal artwork (`images/seals/2026/winner.png`, 2084x2084 canvas) via `convert ... -trim -format "trimmed: %wx%h offset: %X,%Y\n" info:` -> `1829x1897` offset `+127,+93`. Derived `SEAL_VISUAL_RIGHT_RATIO`/`SEAL_VISUAL_BOTTOM_RATIO` (~0.939/~0.955) from that, and used them in both livery builders to measure the shield-to-text gap from its real silhouette edge rather than its square canvas's edge (which has a large built-in transparent margin on every side).
 - **Horizontal text re-anchored, not just re-gapped.** Beyond the bounds-based gap, found and fixed a deeper issue during visual QA: centring the category text across the *entire* remaining canvas width (the main lockup's own long-standing Horizontal behaviour, reused unchanged by livery cut 1/2) left a short name floating far from the seal even after the gap itself was tightened, since centring in a wide box leaves equal dead space on both sides. `buildLiveryHorizontalSealSvg` now left-anchors the text block (`text-anchor="start"`, `x` fixed at `textBlockLeft` for the outer `<text>` and every `<tspan>`) directly at the seal's real edge + a small fixed padding, independent of name length -- the fix the Chief Graphic Designer's "feels like one unified livery mark" framing actually called for. (The main lockup's own `buildHorizontalSealSvg` is untouched -- this anchoring change is livery-only, per the standing "keep the main seals as-is" instruction.)
@@ -4532,7 +4696,7 @@ Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushe
 - **New reverse/dark variant for dark or coloured vans.** Both livery builders take a 4th `variant` parameter (`'light'` default | `'reverse'`). In `'reverse'`, a dark rounded-rect card (`_buildLiveryReverseCardFragment`, fill `#111111` -- the project's own brand dark-card colour per this file's Design System Rules, not an arbitrary new colour) is drawn first, spanning the canvas minus a thin `LIVERY_REVERSE_CARD_MARGIN` (24px); category text colour is forced to `LIVERY_REVERSE_TEXT_COLOUR` (`#ffffff`) regardless of tier, since the tiers' own inks (gold/silver/bronze/pewter) don't have reliable contrast against a dark card. The shield artwork itself is unchanged in both variants -- confirmed via visual QA that the real seal art reads cleanly against the dark card without modification, consistent with common crest/plaque convention. (A fully transparent card was not an option: the shared `winnersModule.downloadSVGAsImage` pipeline, reused unchanged from the main lockup and other badge types, always fills the canvas white before drawing, so "reverse" is implemented as an in-canvas dark card rather than true transparency.)
 - **`generateSealAssets` now produces 6 downloads per click** (was 4): the 2 main-lockup files plus 4 livery files (`-livery-stacked`, `-livery-stacked-reverse`, `-livery-horizontal`, `-livery-horizontal-reverse`), all 4 livery files still inside the `Vehicle livery seal/` folder.
 
-### XL.2 — A real bug found and fixed during visual QA: `fitTextToBox`'s font-string double-quoting
+### XLVI.2 — A real bug found and fixed during visual QA: `fitTextToBox`'s font-string double-quoting
 
 While investigating a genuine overflow (the long-name Horizontal sample clipped text at the canvas's right edge in the very first post-refinement render), traced the root cause to a pre-existing bug in the **shared** `fitTextToBox`/`setFont` helper (used by the main lockup's own Stacked/Horizontal builders as well as both livery builders, unchanged since it was first written): it built the canvas measurement context's font string as `` `${weight} ${size}px "${family}"` ``, wrapping the *already* comma-joined `family` string (e.g. `Montserrat, 'Plus Jakarta Sans', Arial, sans-serif`) in one more pair of outer quotes. That turns the whole thing into a single bogus font name the browser can't resolve, so the *measurement* context silently falls back to a generic font -- while the real exported `<text font-family="...">` attribute (built separately, correctly, with no such wrapping) renders with the real font. The mismatch between what was measured and what was rendered is exactly why a wrap decision could look right during word-wrapping yet overflow its box once rendered.
 
@@ -4540,203 +4704,203 @@ Fixed by removing the extra wrapping quotes so the measurement context's font st
 
 A new regression test (`"Horizontal left-anchors the category text at the seal's real visual edge..."`) locks in the left-anchoring behaviour so this can't silently regress back to centred-in-the-whole-box.
 
-### XL.3 — Verification
+### XLVI.3 — Verification
 
 - `npm run lint`: clean.
 - `npm test`: **97/97 suites, 7,540/7,540 tests pass** (net +1 over redesign #2's 7,538 -- 1 new regression test added for the left-anchor behaviour, plus the download-count/font-weight/return-type assertions in the existing Vehicle Livery describe blocks updated in place for the v3 API, not added as new tests).
 - `npm run build`: clean (same chunk sizes/warnings as before -- unrelated, pre-existing).
-- Visual QA: real-browser Playwright harness (`qa-seal-harness.html`, deleted before finishing; local `python3 -m http.server 8934` stopped). Rendered all 24 combinations (3 tiers x Stacked/Horizontal x short/long name x light/reverse) via the real `buildLiveryStackedSealSvg`/`buildLiveryHorizontalSealSvg` with the real `_getEmbeddedFontFaceCss`/`ensureFontsLoaded` paths (not mocked, unlike the Jest unit tests) -- zero console/page errors across the full set. Confirmed by direct inspection: tightened Horizontal gap reads as one unified mark for both short and long names; ExtraBold weight reads strong against the seal; Stacked's dynamic height is visibly tighter (913px short / 978px long, vs. the old fixed 1100px) with no clipping; the reverse/dark variant looks clean and high-contrast across all three tiers (winner gold, top3 silver, finalist bronze) with crisp white text. Also re-rendered the main lockup's own long-name Stacked/Horizontal as a regression check for the shared `fitTextToBox` fix (XL.2) -- visually unchanged, no overflow. 7 representative samples sent to the user via `SendUserFile`.
+- Visual QA: real-browser Playwright harness (`qa-seal-harness.html`, deleted before finishing; local `python3 -m http.server 8934` stopped). Rendered all 24 combinations (3 tiers x Stacked/Horizontal x short/long name x light/reverse) via the real `buildLiveryStackedSealSvg`/`buildLiveryHorizontalSealSvg` with the real `_getEmbeddedFontFaceCss`/`ensureFontsLoaded` paths (not mocked, unlike the Jest unit tests) -- zero console/page errors across the full set. Confirmed by direct inspection: tightened Horizontal gap reads as one unified mark for both short and long names; ExtraBold weight reads strong against the seal; Stacked's dynamic height is visibly tighter (913px short / 978px long, vs. the old fixed 1100px) with no clipping; the reverse/dark variant looks clean and high-contrast across all three tiers (winner gold, top3 silver, finalist bronze) with crisp white text. Also re-rendered the main lockup's own long-name Stacked/Horizontal as a regression check for the shared `fitTextToBox` fix (XLVI.2) -- visually unchanged, no overflow. 7 representative samples sent to the user via `SendUserFile`.
 
-### XL.4 — Git/worktree state
+### XLVI.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's final 10/10 sign-off on this refinement's samples.
 
-## XLI. Vehicle Livery seal: reverse/dark variant rolled back, visual hierarchy flipped (2026-12-04)
+## XLVII. Vehicle Livery seal: reverse/dark variant rolled back, visual hierarchy flipped (2026-12-04)
 
-### XLI.1 — Instruction
+### XLVII.1 — Instruction
 
-The user explicitly stated the reverse/dark variant added in XL (redesign #3) was **not in the original brief** and asked to stop and roll it back on PR #396, then redesign the light-ground export with an exact new hierarchy: category text as the dominant focal element, seal as a small supporting mark. This is a correction, not a further refinement request from "the Chief Graphic Designer" persona -- the user's own words, overriding XL's reverse-variant work entirely.
+The user explicitly stated the reverse/dark variant added in XLVI (redesign #3) was **not in the original brief** and asked to stop and roll it back on PR #396, then redesign the light-ground export with an exact new hierarchy: category text as the dominant focal element, seal as a small supporting mark. This is a correction, not a further refinement request from "the Chief Graphic Designer" persona -- the user's own words, overriding XLVI's reverse-variant work entirely.
 
-### XLI.2 — Changes
+### XLVII.2 — Changes
 
 - **Reverse/dark variant removed completely.** `_buildLiveryReverseCardFragment` and all `LIVERY_REVERSE_*` constants (`LIVERY_REVERSE_CARD_COLOUR`/`_CARD_MARGIN`/`_CARD_RADIUS`/`_TEXT_COLOUR`) deleted outright. Both `buildLiveryStackedSealSvg`/`buildLiveryHorizontalSealSvg` lost their `variant` parameter entirely -- there is only one export per layout now, always light-ground with tier-matched ink. `generateSealAssets` reverted from 6 downloads back to 4 (2 main-lockup + 2 livery, no `-reverse` files) and its own doc comment updated to match.
 - **Visual hierarchy flipped per the user's exact instructions:**
-  - Category text colour stays the tier-matched `SEAL_TEXT_COLOURS` flat ink straight on white -- unchanged from XL, already correct per the brief's point 2.
-  - **Seal shrunk to a small supporting mark:** new `LIVERY_STACKED_SHIELD_SIZE` (340, ~34% of `LIVERY_STACKED_CANVAS_WIDTH`'s 1000) and `LIVERY_HORIZONTAL_SHIELD_SIZE` (480, ~34.3% of `LIVERY_HORIZONTAL_CANVAS.width`'s 1400) replace reuse of the main lockup's own much larger `STACKED_SHIELD_SIZE` (700) / `HORIZONTAL_SHIELD_SIZE` (600) -- both land inside the requested 32-36% range. `SEAL_VISUAL_RIGHT_RATIO`/`SEAL_VISUAL_BOTTOM_RATIO` (from XL) are scale-invariant ratios of the seal's real silhouette, so they apply correctly unchanged at this much smaller rendered size -- no dead gap introduced by the resize.
+  - Category text colour stays the tier-matched `SEAL_TEXT_COLOURS` flat ink straight on white -- unchanged from XLVI, already correct per the brief's point 2.
+  - **Seal shrunk to a small supporting mark:** new `LIVERY_STACKED_SHIELD_SIZE` (340, ~34% of `LIVERY_STACKED_CANVAS_WIDTH`'s 1000) and `LIVERY_HORIZONTAL_SHIELD_SIZE` (480, ~34.3% of `LIVERY_HORIZONTAL_CANVAS.width`'s 1400) replace reuse of the main lockup's own much larger `STACKED_SHIELD_SIZE` (700) / `HORIZONTAL_SHIELD_SIZE` (600) -- both land inside the requested 32-36% range. `SEAL_VISUAL_RIGHT_RATIO`/`SEAL_VISUAL_BOTTOM_RATIO` (from XLVI) are scale-invariant ratios of the seal's real silhouette, so they apply correctly unchanged at this much smaller rendered size -- no dead gap introduced by the resize.
   - **Category text promoted to the dominant element:** `LIVERY_STACKED_TEXT`/`LIVERY_HORIZONTAL_TEXT` font sizes roughly doubled (maxFontSize 60->100 Stacked, 56->96 Horizontal; minFontSize 28->44 / 26->40) and `lineHeightRatio` tightened further to 1.05 (from 1.13) per the explicit "~1.05" instruction. Stacked's text-wrap width is no longer derived from the (now much smaller) shield's own ribbon width -- it would artificially cap the dominant text block far too narrow -- but from a new `LIVERY_STACKED_TEXT_SIDE_MARGIN` (40px each side) measured against the full canvas width instead, since the text, not the shield, now drives the layout.
-  - Spacing between the compact seal and the text block stays tight and measured from the seal's own real visual bounds (unchanged principle from XL), just re-tuned for the smaller seal: `LIVERY_GAP_SHIELD_TO_TEXT` 16->20, `LIVERY_STACKED_SHIELD_TOP` (new, 36), `LIVERY_HORIZONTAL_TEXT_LEFT_PADDING` 24->28, new `LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING` (48, livery-specific rather than reusing the main lockup's 60px).
-  - Horizontal's left-anchored text positioning (from XL, in response to the "pull text closer, feels like one unified mark" feedback) is unchanged and still correct under the new scale.
-- **`fitTextToBox`'s font-string double-quoting fix (XL.2) is untouched** -- it's a correctness fix unrelated to the reverse-variant rollback, explicitly asked to be kept.
+  - Spacing between the compact seal and the text block stays tight and measured from the seal's own real visual bounds (unchanged principle from XLVI), just re-tuned for the smaller seal: `LIVERY_GAP_SHIELD_TO_TEXT` 16->20, `LIVERY_STACKED_SHIELD_TOP` (new, 36), `LIVERY_HORIZONTAL_TEXT_LEFT_PADDING` 24->28, new `LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING` (48, livery-specific rather than reusing the main lockup's 60px).
+  - Horizontal's left-anchored text positioning (from XLVI, in response to the "pull text closer, feels like one unified mark" feedback) is unchanged and still correct under the new scale.
+- **`fitTextToBox`'s font-string double-quoting fix (XLVI.2) is untouched** -- it's a correctness fix unrelated to the reverse-variant rollback, explicitly asked to be kept.
 
-### XLI.3 — Verification
+### XLVII.3 — Verification
 
 - `npm run lint`: clean.
-- `npm test`: **97/97 suites, 7,541/7,541 tests pass** (net +1 over XL's 7,540 -- the reverse-variant test replaced with two new tests: one confirming no reverse/dark card exists at any call shape, one asserting the seal-to-canvas size ratio stays within 25-40% and the category text renders at a large font size; the two download-count assertions reverted from 6 back to 4 calls with the `-reverse` filename assertions removed).
+- `npm test`: **97/97 suites, 7,541/7,541 tests pass** (net +1 over XLVI's 7,540 -- the reverse-variant test replaced with two new tests: one confirming no reverse/dark card exists at any call shape, one asserting the seal-to-canvas size ratio stays within 25-40% and the category text renders at a large font size; the two download-count assertions reverted from 6 back to 4 calls with the `-reverse` filename assertions removed).
 - `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
 - Visual QA: same real-browser Playwright harness (`qa-seal-harness.html`, deleted before finishing; local `python3 -m http.server 8934` stopped). Regenerated all 12 combinations (3 tiers x Stacked/Horizontal x short/long name) -- zero console/page errors. Confirmed by direct inspection: the category text is now unmistakably the dominant visual element (large, bold, high-contrast tier ink), the seal reads as a clean compact supporting mark above/beside it with no dead gap, long names wrap cleanly across 4 lines with no overflow, and no backing box, gradient, or dark card appears anywhere. 6 representative samples sent to the user via `SendUserFile`.
 
-### XLI.4 — Git/worktree state
+### XLVII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off on this corrected redesign.
 
-## XLII. Vehicle Livery seal: strict dimensional containment + a real font-metrics bug found and fixed (2026-12-06)
+## XLVIII. Vehicle Livery seal: strict dimensional containment + a real font-metrics bug found and fixed (2026-12-06)
 
-### XLII.1 — Instruction
+### XLVIII.1 — Instruction
 
-The user asked for exact dimensional rules on the redesigned (XLI) light-ground livery export: **Stacked** -- the category text must sit between the seal's own widest left-to-right points, never wider; **Horizontal** -- the category text can be as tall as the seal, confined to the vertical band between the seal's own top and bottom edges, never above or below it.
+The user asked for exact dimensional rules on the redesigned (XLVII) light-ground livery export: **Stacked** -- the category text must sit between the seal's own widest left-to-right points, never wider; **Horizontal** -- the category text can be as tall as the seal, confined to the vertical band between the seal's own top and bottom edges, never above or below it.
 
-### XLII.2 — Changes
+### XLVIII.2 — Changes
 
 - **Stacked width containment.** `buildLiveryStackedSealSvg`'s text-wrap width is no longer derived from a fixed side-margin against the canvas (`LIVERY_STACKED_TEXT_SIDE_MARGIN`, removed) -- it's now the seal's own real left-to-right visual extent: `LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_WIDTH_RATIO` (a new derived constant, `SEAL_VISUAL_RIGHT_RATIO - SEAL_VISUAL_LEFT_RATIO`, using a new `SEAL_VISUAL_LEFT_RATIO` measured the same way as the existing right/bottom ratios). The seal is horizontally centred and its own silhouette is itself roughly symmetric within its bounding square, so capping text to this width keeps it centred between the seal's own widest points without any extra positioning math. `LIVERY_STACKED_TEXT.maxFontSize` raised to a high sentinel (200) since the width constraint itself is now what bounds the font size, not an arbitrary cap.
 - **Horizontal height containment.** `buildLiveryHorizontalSealSvg`'s text block is now capped to the seal's own real top-to-bottom visual height (`LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_HEIGHT_RATIO`, via a new `SEAL_VISUAL_TOP_RATIO`/`SEAL_VISUAL_HEIGHT_RATIO`) and vertically centred within that same band (`sealVisualTop` to `sealVisualTop + sealVisualHeight`), not the full canvas height as before. `fitTextToBox` gained two new optional parameters, `maxTotalHeight` and `lineHeightRatio`, so the step-down auto-fit loop also rejects a candidate font size whose total visual block height (ascent + interior line gaps + descent) would exceed the given ceiling -- additive and backward-compatible; existing callers that don't pass `maxTotalHeight` are unaffected.
 - **A real, previously-undiscovered bug found and fixed: `fitTextToBox` never actually verified line *width*, only line *count*.** `wrapTextLines` deliberately places a single word alone on its own line rather than looping, even if that word alone is wider than `maxWidth` (a documented, accepted escape hatch for a genuinely unbreakable long word). But the *outer* `fitTextToBox` loop only ever checked `lines.length <= maxLines` before accepting a candidate font size -- it never checked whether the wrapped lines it got back actually measured within `maxWidth` at that size. This was invisible while `maxFontSize` was always a small, hand-tuned absolute constant (60-100px), but once `maxFontSize` became a *dynamic, seal-geometry-derived ceiling* (up to 200px Stacked, up to ~437px Horizontal) to implement this task's containment requirement, a short 1-2 word category name could accept the very first (largest, often wildly oversized) candidate purely because its line *count* stayed low, regardless of how far each line's actual width exceeded the box -- a real, reproducible overflow bug, not a cosmetic one. Fixed by adding a `fitsWidth` check (re-measuring every wrapped line against `maxWidth` at the candidate size) alongside the existing line-count and (new) height checks.
 - **A second, independent real bug found and fixed during visual QA: Google Fonts can serve a *different underlying font file* -- with meaningfully different glyph metrics -- for "the same" family+weight, depending on the exact shape of the request.** Empirically confirmed (not a guess): for Montserrat weight 800 at the same size, a combined multi-family `<link>` request (what `ensureFontsLoaded()` sends, used for *measurement*) measured 801px for a test string, while the subsetted `&text=...` request (what `_getEmbeddedFontFaceCss` sends to build the *embedded, rendered* font) measured 882px for the identical string -- a ~10% discrepancy, confirmed via a live in-DOM `<text>` element (which matched the measurement exactly, ruling out any SVG-vs-canvas text-layout difference) and via direct pixel inspection of the rasterised export (which matched the *wider* file, confirming the final render, not the measurement, was the one disagreeing with what was actually embedded). This meant a wrap decision that looked correct at measurement time could still overflow once rendered -- invisible while every layout had generous margins, but a real, visible overflow (text reaching the literal canvas edge) once this task's strict seal-geometry containment left little to no slack. **Fixed at the root, for every font preset (not just livery):** `_getEmbeddedFontFaceCss` now also registers the *exact bytes* it embeds into the exported SVG into `document.fonts`, under a private family name (`__sealEmbed_<fontKey>`, via a new `_registerMeasurementFont` helper), and all four builder functions (`buildStackedSealSvg`, `buildHorizontalSealSvg`, `buildLiveryStackedSealSvg`, `buildLiveryHorizontalSealSvg`) now measure against that private family (via a new `_measurementFontFamily(fontKey)` accessor) instead of the real preset family name. This guarantees measurement and final render always use byte-identical font data, regardless of whatever Google happens to serve for any particular request shape -- eliminating the whole class of mismatch by construction rather than chasing individual symptoms. Falls back gracefully (to the previous, imperfect-but-not-broken behaviour) if the FontFace API is unavailable or registration fails.
 
-### XLII.3 — Verification
+### XLVIII.3 — Verification
 
 - `npm run lint`: clean.
-- `npm test`: **97/97 suites, 7,546/7,546 tests pass** (net +3 over XLI's 7,543 -- two new tests for the dimensional containment itself (Stacked width, Horizontal height/vertical-band), and three new tests for `_registerMeasurementFont`/`_measurementFontFamily` covering the fallback path, the FontFace-unavailable no-op path, and the successful-registration path with a mocked `FontFace`).
+- `npm test`: **97/97 suites, 7,546/7,546 tests pass** (net +3 over XLVII's 7,543 -- two new tests for the dimensional containment itself (Stacked width, Horizontal height/vertical-band), and three new tests for `_registerMeasurementFont`/`_measurementFontFamily` covering the fallback path, the FontFace-unavailable no-op path, and the successful-registration path with a mocked `FontFace`).
 - `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
 - Visual QA: real-browser Playwright harness (`qa-seal-harness.html`, deleted before finishing; local `python3 -m http.server 8934` stopped). The font-metrics bug was diagnosed methodically in-browser before any fix was written: confirmed via canvas `measureText` vs a live in-DOM `<text>` element (ruling out SVG-vs-canvas layout differences), then via directly inspecting the rasterised PNG's real pixel extent (confirming genuine overflow, not an artefact of the measurement technique), then by comparing font files fetched via different request shapes (confirming Google Fonts serves different files). After the fix, regenerated all 12 combinations (3 tiers × 2 layouts × 2 name lengths) -- zero console/page errors, zero overflow, text visibly contained within the seal's own width (Stacked) or height (Horizontal) in every case. Also re-rendered the main lockup's own long-name Stacked/Horizontal as a regression check, since the measurement-font fix touches shared code used by all four builders -- visually unchanged, no overflow. 6 representative samples sent to the user via `SendUserFile`.
 
-### XLII.4 — Git/worktree state
+### XLVIII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
 
-## XLIII. Vehicle Livery seal: a thin tier-coloured border framing the whole seal (2026-12-06)
+## XLIX. Vehicle Livery seal: a thin tier-coloured border framing the whole seal (2026-12-06)
 
-### XLIII.1 — Instruction
+### XLIX.1 — Instruction
 
 The user asked whether the Vehicle Livery seal artwork itself could be made "more bold" and, after an exploratory recommendation, authorised ("Lets promote you to graphic director on this") an attempt at reinforcing it at export time rather than hand-redrawing the asset. Two alpha-channel-based attempts were tried and rejected on sight before landing on the approach actually shipped here; the user's own follow-up instruction after rejecting those -- "What about a small thin boarder around the whole thing. Keep colour same as seal colour." -- is what this section implements.
 
-### XLIII.2 — Rejected attempts (not shipped; reverted to the clean XLII baseline before any commit)
+### XLIX.2 — Rejected attempts (not shipped; reverted to the clean XLVIII baseline before any commit)
 
 - **`feMorphology` dilate + `feFlood`/`feComposite` outline, plus a `feColorMatrix` saturation boost.** Implemented correctly (code worked, lint clean, 74/74 tests passed) but visually traced *every* internal transparent gap in the real seal artwork -- crown spikes, laurel-leaf veins, lettering counters, the double-ring border gaps -- producing a cluttered black tracery rather than a clean bold outline. A genuine design finding from real rendering, not a code bug.
 - **Morphological "closing"** (dilate then erode at the same radius, to bridge those small internal gaps before outlining), tried at two radii via direct debug scripts: both produced blotchy, moire/checkerboard-artifact-ridden results, visually worse than the plain outline.
 - **Saturation boost alone**: technically clean, no artifacts, but barely perceptible on the gold-gradient artwork -- not meaningfully "bolder" on its own.
 - All three were visually tested via the Playwright QA harness before being rejected, and all source/test changes were discarded (`git checkout -- award-seal-generator.js tests/award-seal-generator.test.js`, after confirming via `git status --short` that nothing had been committed) rather than shipped. The user rejected the result and proposed the simpler border approach directly.
 
-### XLIII.3 — What shipped: a plain geometric rounded-rect border
+### XLIX.3 — What shipped: a plain geometric rounded-rect border
 
-Rather than any per-pixel trace of the artwork's own alpha channel (the common failure mode of all three rejected attempts above), the border is a single `<rect>` sized to the seal's own real visual bounds (`SEAL_VISUAL_LEFT/TOP/RIGHT/BOTTOM_RATIO`, from XLII) plus a small fixed outward margin -- a plain geometric frame around the seal, not a trace of its detail.
+Rather than any per-pixel trace of the artwork's own alpha channel (the common failure mode of all three rejected attempts above), the border is a single `<rect>` sized to the seal's own real visual bounds (`SEAL_VISUAL_LEFT/TOP/RIGHT/BOTTOM_RATIO`, from XLVIII) plus a small fixed outward margin -- a plain geometric frame around the seal, not a trace of its detail.
 
 - Four new constants: `LIVERY_SEAL_BORDER_MARGIN_RATIO` (0.05, outward margin as a fraction of the shield's own render size), `LIVERY_SEAL_BORDER_RADIUS_RATIO` (0.08, corner rounding), `LIVERY_SEAL_BORDER_STROKE_RATIO` (0.012, stroke width -- genuinely thin, well under 2% of the shield size), and a derived `LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO` (margin + half the stroke width, i.e. how far the border's own *outer* edge sits beyond the seal's bare visual edge).
 - New helper `_buildLiverySealBorderFragment(shieldSize, colour)` returns the `<rect>` fragment; both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` append it as a sibling to `sealFragment` inside the same shield-wrapping `<g transform="translate(...)">` group, passing `textColour` -- the same `SEAL_TEXT_COLOURS[tier]` value already used for the category text -- so the border is always the tier's own ink colour, never a new/arbitrary one, per the user's explicit "keep colour same as seal colour" instruction.
 - The existing gap-to-text spacing math (`shieldVisualBottom` in Stacked, `shieldVisualRight` in Horizontal) now folds in `LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO` so the category text clears the new border's own outer edge, not just the bare artwork edge underneath it -- the border never crowds or overlaps the text.
 - A rectangle (not an ellipse/circle) was used deliberately: the seal's real silhouette is a medallion plus a ribbon banner that protrudes further at the bottom (width ratio ~0.877 vs height ratio ~0.910 -- taller than wide), so a rectangle is guaranteed not to clip the ribbon's tails the way a tighter curved frame could.
 
-### XLIII.4 — Verification
+### XLIX.4 — Verification
 
 - `npm run lint`: clean.
-- `npm test` (`tests/award-seal-generator.test.js`): **79/79 pass** (net +6 over XLII's 73 -- new tests: the border exists per-tier with `fill="none"` and `stroke` equal to that tier's own ink colour, not an arbitrary new one; the border's exact geometry matches the seal's real visual bounds plus the documented margin/stroke/radius ratios; the Stacked category text's top edge clears the border's own outer edge, not just the bare artwork edge, confirming the gap math was actually updated rather than the text clearing it by coincidence).
+- `npm test` (`tests/award-seal-generator.test.js`): **79/79 pass** (net +6 over XLVIII's 73 -- new tests: the border exists per-tier with `fill="none"` and `stroke` equal to that tier's own ink colour, not an arbitrary new one; the border's exact geometry matches the seal's real visual bounds plus the documented margin/stroke/radius ratios; the Stacked category text's top edge clears the border's own outer edge, not just the bare artwork edge, confirming the gap math was actually updated rather than the text clearing it by coincidence).
 - `npm test` (full suite): **97/97 suites, 7,552/7,552 tests pass**.
 - `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
 - Visual QA: real-browser Playwright harness (`qa-seal-harness.html`, recreated for this check, deleted before finishing; local `python3 -m http.server 8934` stopped afterward). Rendered all 12 combinations (4 tiers × 2 layouts × short/long category name) via the real builder functions -- zero console/page errors. Confirmed by direct inspection across all four tiers: the border reads as genuinely thin and clean, correctly colour-matched to each tier's own ink (gold/winner, silver/top3, bronze/finalist, pewter/nominee), frames the whole seal including the ribbon's protruding tails without clipping them, and does not interfere with or crowd the category text in either layout. A clear, unambiguous improvement over all three rejected filter-based attempts. 12 samples (zipped) plus 2 full-size previews sent to the user via `SendUserFile`.
 - A real bug in the test written for this feature was caught and fixed before it was committed: the first version of the "gap-to-text clears the border" test matched the *first* `text-anchor="middle"` element in the SVG, which is actually the fallback shield's own ribbon label ("WINNER" etc.), not the category-name `<text>` element -- giving a false failure. Fixed by scoping the regex to the Montserrat-font-family text element specifically, matching the pattern the other tests in this file already use for the same reason.
 
-### XLIII.5 — Git/worktree state
+### XLIX.5 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
 
-## XLIV. Vehicle Livery seal: border widened from the seal alone to the whole lockup (2026-12-06)
+## L. Vehicle Livery seal: border widened from the seal alone to the whole lockup (2026-12-06)
 
-### XLIV.1 — Instruction
+### L.1 — Instruction
 
-Direct follow-up to XLIII: "dont you think boarder around whole content, not just the seal?" I flagged one risk before touching the code -- a border around the whole seal+text lockup could reintroduce the "boxed card" look the redesign (XLI) explicitly rejected ("has no backing box/plate... a boxed treatment read as a clunky sticker") -- and asked whether a "boxed card" or a "decal cut-line" frame was intended. The user replied "lets try it please," so this implements the widened frame as a thin outline only (never a filled plate), consistent with the existing border's own treatment, to avoid recreating that rejected look.
+Direct follow-up to XLIX: "dont you think boarder around whole content, not just the seal?" I flagged one risk before touching the code -- a border around the whole seal+text lockup could reintroduce the "boxed card" look the redesign (XLVII) explicitly rejected ("has no backing box/plate... a boxed treatment read as a clunky sticker") -- and asked whether a "boxed card" or a "decal cut-line" frame was intended. The user replied "lets try it please," so this implements the widened frame as a thin outline only (never a filled plate), consistent with the existing border's own treatment, to avoid recreating that rejected look.
 
-### XLIV.2 — Changes
+### L.2 — Changes
 
-- Renamed `LIVERY_SEAL_BORDER_MARGIN_RATIO`/`_RADIUS_RATIO`/`_STROKE_RATIO` to `LIVERY_CONTENT_BORDER_MARGIN_RATIO`/`_RADIUS_RATIO`/`_STROKE_RATIO` (same values, 0.05/0.08/0.012) now that the frame is no longer seal-only; dropped `LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO` entirely, since the frame no longer sits *between* the seal and the text (requiring the text to clear it) -- it now wraps around both, so the original (XLII) shield-to-text gap math is unchanged/reverted to its pre-border form.
+- Renamed `LIVERY_SEAL_BORDER_MARGIN_RATIO`/`_RADIUS_RATIO`/`_STROKE_RATIO` to `LIVERY_CONTENT_BORDER_MARGIN_RATIO`/`_RADIUS_RATIO`/`_STROKE_RATIO` (same values, 0.05/0.08/0.012) now that the frame is no longer seal-only; dropped `LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO` entirely, since the frame no longer sits *between* the seal and the text (requiring the text to clear it) -- it now wraps around both, so the original (XLVIII) shield-to-text gap math is unchanged/reverted to its pre-border form.
 - Replaced `_buildLiverySealBorderFragment(shieldSize, colour)` with a generic `_buildLiveryContentBorderFragment(x, y, width, height, colour, strokeWidth, radius)` that takes an explicit box in canvas coordinates (not shield-local ones), since the frame now spans both the shield's own `<g>` and the separately positioned `<text>` -- it's rendered as a top-level sibling `<rect>` after the `<text>` element, not nested inside the shield's group.
 - **Stacked**: the frame's horizontal span is the seal's own real left/right visual edges (as before) *unless* the actual widest rendered line is wider than that -- in which case the frame widens to cover it instead of clipping it. Vertical span: seal's own real top edge through the text block's own real bottom edge.
-- **Horizontal**: the frame's vertical span is the seal's own real top/bottom visual edges (text is already vertically centred within that band). The horizontal span runs from the seal's own real left edge through to the text's own actual widest rendered line (measured directly, via the same registered measurement-font bytes `fitTextToBox` used to choose the wrap -- see XLII's `_measurementFontFamily` fix) plus a margin -- not the full remaining canvas width, which would leave a short name's frame trailing off into empty space well past the actual text.
+- **Horizontal**: the frame's vertical span is the seal's own real top/bottom visual edges (text is already vertically centred within that band). The horizontal span runs from the seal's own real left edge through to the text's own actual widest rendered line (measured directly, via the same registered measurement-font bytes `fitTextToBox` used to choose the wrap -- see XLVIII's `_measurementFontFamily` fix) plus a margin -- not the full remaining canvas width, which would leave a short name's frame trailing off into empty space well past the actual text.
 - **A real visual defect found and fixed during this task's own visual QA, before shipping:** `wrapTextLines` has a long-documented, previously-harmless escape hatch -- a single unbreakable word wider than the wrap width is placed alone on its own line rather than looped on forever (e.g. "Air-Conditioning" in the Hammersmith & Fulham long-name example). This was invisible when there was no border to clip against, but once the frame was drawn at exactly the seal's own visual width, that one documented edge case became a real, visible defect: the word's glyphs touched and crossed the border's own stroke line in the rendered PNG (confirmed by direct pixel inspection via a cropped, zoomed ImageMagick render, not just eyeballing the full image). Fixed by measuring the actual widest rendered line (same technique used for Horizontal's own frame, see above) and widening the Stacked frame to the larger of the seal's own visual width or that measured width, rather than assuming text is always contained within the seal's width. Re-rendered and re-inspected the same cropped region after the fix to directly confirm the glyphs now clear the border line with a visible gap.
 
-### XLIV.3 — Verification
+### L.3 — Verification
 
 - `npm run lint`: clean.
-- `npm test` (`tests/award-seal-generator.test.js`): **80/80 pass** (net +4 over XLIII's 76 non-seal-border-geometry tests plus 4 replacement border tests for the new whole-lockup scope -- a per-tier border-exists-and-is-correctly-coloured test now also asserts the border `<rect>` is the *last* rect in the document and appears after the closing `</text>` tag, confirming it's a top-level sibling spanning both the seal and text rather than nested inside the shield's own group; two bounds tests confirming the frame's edges actually reach past the rendered text's own bottom edge (Stacked) / past the text's own left edge by more than the margin alone (Horizontal), not just the seal; one test confirming the frame never reaches the literal canvas edge for both a short and a long category name, across both layouts).
+- `npm test` (`tests/award-seal-generator.test.js`): **80/80 pass** (net +4 over XLIX's 76 non-seal-border-geometry tests plus 4 replacement border tests for the new whole-lockup scope -- a per-tier border-exists-and-is-correctly-coloured test now also asserts the border `<rect>` is the *last* rect in the document and appears after the closing `</text>` tag, confirming it's a top-level sibling spanning both the seal and text rather than nested inside the shield's own group; two bounds tests confirming the frame's edges actually reach past the rendered text's own bottom edge (Stacked) / past the text's own left edge by more than the margin alone (Horizontal), not just the seal; one test confirming the frame never reaches the literal canvas edge for both a short and a long category name, across both layouts).
 - `npm test` (full suite): **97/97 suites, 7,553/7,553 tests pass**.
 - `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
 - Visual QA: real-browser Playwright harness (`qa-seal-harness.html`, recreated for this check, deleted before finishing; local `python3 -m http.server 8934` stopped afterward). First render surfaced the "Air-Conditioning" clipping defect described above -- caught before shipping, not after. After the fix, regenerated all 12 combinations (4 tiers × 2 layouts × short/long category name) -- zero console/page errors, the frame reads as one cohesive lockup card (seal and text inside a single clean outline) in every case, long names no longer clip or crowd the frame, and the look stays a thin outline only (no filled plate), avoiding the "boxed card" risk flagged before implementation. 12 samples (zipped) plus 2 full-size previews sent to the user via `SendUserFile`.
 
-### XLIV.4 — Git/worktree state
+### L.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
 
-## XLV. Vehicle Livery seal: border halved to a genuinely thin weight (2026-12-06)
+## LI. Vehicle Livery seal: border halved to a genuinely thin weight (2026-12-06)
 
-### XLV.1 — Instruction
+### LI.1 — Instruction
 
-Direct follow-up to XLIV: "thinner border I think would look better. As chief graphic designer how are these looking?" Agreed with the assessment before changing anything -- at XLIV's weight the frame read as closer to a "medium" card-edge outline than genuinely thin.
+Direct follow-up to L: "thinner border I think would look better. As chief graphic designer how are these looking?" Agreed with the assessment before changing anything -- at L's weight the frame read as closer to a "medium" card-edge outline than genuinely thin.
 
-### XLV.2 — Changes
+### LI.2 — Changes
 
 `LIVERY_CONTENT_BORDER_STROKE_RATIO` halved from `0.012` to `0.006` (fraction of `shieldSize`) -- the only change. No margin/radius/positioning logic touched. Since the stroke-width tests assert the rendered value against the constant itself (not a hardcoded number), they needed no changes.
 
-### XLV.3 — Verification
+### LI.3 — Verification
 
 - `npm run lint`: clean.
 - `npm test` (`tests/award-seal-generator.test.js`): **80/80 pass**, unchanged count -- stroke-width assertions are derived from the constant, so they pass at either weight.
 - `npm test` (full suite): **97/97 suites, 7,553/7,553 tests pass**.
 - `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
-- Visual QA: real-browser Playwright harness (recreated, deleted before finishing; local `python3 -m http.server 8934` stopped afterward). Regenerated all 12 combinations -- the frame now reads as a fine pinstripe rather than a card edge, stays clearly visible at every tier's ink colour, and the widened-frame fix from XLIV (clearing the longest unbreakable word) still holds at the new weight. 12 samples (zipped) plus 2 full-size previews sent to the user via `SendUserFile`.
+- Visual QA: real-browser Playwright harness (recreated, deleted before finishing; local `python3 -m http.server 8934` stopped afterward). Regenerated all 12 combinations -- the frame now reads as a fine pinstripe rather than a card edge, stays clearly visible at every tier's ink colour, and the widened-frame fix from L (clearing the longest unbreakable word) still holds at the new weight. 12 samples (zipped) plus 2 full-size previews sent to the user via `SendUserFile`.
 
-### XLV.4 — Git/worktree state
+### LI.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
 
-## XLVI. Vehicle Livery seal: font weight reconciled against the brief -- 800 -> 700 (2026-12-06)
+## LII. Vehicle Livery seal: font weight reconciled against the brief -- 800 -> 700 (2026-12-06)
 
-### XLVI.1 — Instruction
+### LII.1 — Instruction
 
-User asked "is the font correct according to the brief?" (brief: "Montserrat 700 bold, or DM Sans 700 Bold or ExtraBold 800 Italic or Inter / Helvetica Neue"). Checked the code directly rather than assuming: family was correct (Montserrat) but weight was **800 (ExtraBold)**, not the brief's **700 (Bold)** -- a deviation introduced in an earlier design pass (XL, "stronger visual presence against the textured seal") that was never reconciled back against this exact brief. Flagged it plainly; user confirmed: "make them 700 to compate [sic]." User also noted this is still the design-iteration stage, not yet a final CMS rollout -- get the look right first.
+User asked "is the font correct according to the brief?" (brief: "Montserrat 700 bold, or DM Sans 700 Bold or ExtraBold 800 Italic or Inter / Helvetica Neue"). Checked the code directly rather than assuming: family was correct (Montserrat) but weight was **800 (ExtraBold)**, not the brief's **700 (Bold)** -- a deviation introduced in an earlier design pass (XLVI, "stronger visual presence against the textured seal") that was never reconciled back against this exact brief. Flagged it plainly; user confirmed: "make them 700 to compate [sic]." User also noted this is still the design-iteration stage, not yet a final CMS rollout -- get the look right first.
 
-### XLVI.2 — Changes
+### LII.2 — Changes
 
 `livery_montserrat_bold`'s `weight` and `googleFontsParam` reverted `800` -> `700` (both occurrences); stale comment claiming "ExtraBold (800, not 700)" corrected. No other logic touched -- weight is read from this one constant everywhere (measurement, embedding, rendering), so nothing else needed updating.
 
-### XLVI.3 — Verification
+### LII.3 — Verification
 
 - `npm run lint`: clean. `npm test` (seal-generator suite): 80/80 pass, unchanged count (no test hardcodes the weight value). Full suite: 97/97 suites, 7,553/7,553 tests pass. `npm run build`: clean.
-- Visual QA: real-browser Playwright harness, regenerated all 12 combinations -- still reads bold and legible at 700, no overflow regression on the longest category name (the XLIV border-widening fix still holds at the lighter weight). Samples sent via `SendUserFile`.
+- Visual QA: real-browser Playwright harness, regenerated all 12 combinations -- still reads bold and legible at 700, no overflow regression on the longest category name (the L border-widening fix still holds at the lighter weight). Samples sent via `SendUserFile`.
 
-### XLVI.4 — Git/worktree state
+### LII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed.
 
-## XLVII. Vehicle Livery seal: category text set in ALL CAPS, matching the seal badge's own lettering (2026-12-06)
+## LIII. Vehicle Livery seal: category text set in ALL CAPS, matching the seal badge's own lettering (2026-12-06)
 
-### XLVII.1 — Instruction
+### LIII.1 — Instruction
 
 "What do you think chief graphic designer? What about if the letters wer all in CAPS instead? Can we try that?" Gave a recommendation first (the seal badge's own lettering -- "WINNER", "BRITISH TRADE AWARDS" -- is already set in caps, so matching the category text to caps would tighten cohesion rather than fight it; tradeoff is long names get visually wider/heavier) and implemented it as a trial per the explicit "can we try that."
 
-### XLVII.2 — Changes
+### LIII.2 — Changes
 
 Both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` now upper-case `categoryName` (`categoryName.toUpperCase()`) *before* passing it into `fitTextToBox` for wrapping/measurement -- not just at render time -- so the wrap decision is made against the actual wider upper-case glyphs rather than the narrower mixed-case ones (consistent with this file's standing measurement-before-render discipline from earlier sections). `buildCategoryName` itself and the main (non-livery) lockup builders are untouched -- this is livery-only, same scoping precedent as the font/border changes in this PR.
 
-### XLVII.3 — Verification
+### LIII.3 — Verification
 
 - `npm run lint`: clean. `npm test` (seal-generator suite): 80/80 pass -- one existing test ("wraps a long category name without dropping any word") updated to compare against `word.toUpperCase()` instead of the original mixed case, since the livery text is now upper-cased by design; no other test needed changing (the width/height-measurement tests read back whatever text is actually rendered, so they adapted automatically). Full suite: 97/97 suites, 7,553/7,553 tests pass. `npm run build`: clean.
-- Visual QA: real-browser Playwright harness, regenerated all 12 combinations. Confirmed: reads as more cohesive with the seal badge's own caps lettering, no overflow regression even on the longest category name (the XLIV border-widening fix and XLII's containment logic both still hold with the wider upper-case glyphs), clean wrap in both layouts. Samples sent via `SendUserFile`.
+- Visual QA: real-browser Playwright harness, regenerated all 12 combinations. Confirmed: reads as more cohesive with the seal badge's own caps lettering, no overflow regression even on the longest category name (the L border-widening fix and XLVIII's containment logic both still hold with the wider upper-case glyphs), clean wrap in both layouts. Samples sent via `SendUserFile`.
 
-### XLVII.4 — Git/worktree state
+### LIII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still a design-stage trial per the user's standing note -- PR #396 held unmerged pending sign-off on whether to keep this.
 
-## XLVIII. Real bug found and fixed: a standalone "&" could wrap onto its own line (2026-12-06)
+## LIV. Real bug found and fixed: a standalone "&" could wrap onto its own line (2026-12-06)
 
-### XLVIII.1 — Instruction
+### LIV.1 — Instruction
 
 User sent a screenshot of the finalist/long-name Stacked export and said "This stacked version looks awkard. Can we improve the lay out?" The image showed 7 wrapped lines, including a bare "&" alone on its own line between "BEST" and "VENTILATION" -- a classic bad-wrap "orphaned connector" defect, not a cosmetic nitpick.
 
-### XLVIII.2 — Root cause and fix
+### LIV.2 — Root cause and fix
 
-The shared `wrapTextLines` helper (used by the main lockup's own builders as well as both livery builders) tokenizes on whitespace and greedily packs words onto the current line, with no concept of keeping a short connector word glued to its neighbour. When "Best" plus "Air-Conditioning" didn't both fit on the same line as the preceding "&", the lone "&" got pushed onto the end of a line by itself, or -- as shown in the screenshot -- started a new line entirely on its own. Fixed by pre-processing the split word list: a standalone `"&"` token is now merged with the word immediately following it into one indivisible unit (`"& Fulham's"`, `"& Ventilation"`) before the greedy-wrap loop runs, so it can never be separated from its neighbour or placed alone. This mirrors the existing, already-accepted "a single unbreakable word may overflow maxWidth rather than being split" exception (from BTA-125/XLII) -- the merged unit gets the same treatment, since gluing "&" is strictly better than leaving it orphaned even in the rare case the merged pair is itself wider than the box.
+The shared `wrapTextLines` helper (used by the main lockup's own builders as well as both livery builders) tokenizes on whitespace and greedily packs words onto the current line, with no concept of keeping a short connector word glued to its neighbour. When "Best" plus "Air-Conditioning" didn't both fit on the same line as the preceding "&", the lone "&" got pushed onto the end of a line by itself, or -- as shown in the screenshot -- started a new line entirely on its own. Fixed by pre-processing the split word list: a standalone `"&"` token is now merged with the word immediately following it into one indivisible unit (`"& Fulham's"`, `"& Ventilation"`) before the greedy-wrap loop runs, so it can never be separated from its neighbour or placed alone. This mirrors the existing, already-accepted "a single unbreakable word may overflow maxWidth rather than being split" exception (from BTA-125/XLVIII) -- the merged unit gets the same treatment, since gluing "&" is strictly better than leaving it orphaned even in the rare case the merged pair is itself wider than the box.
 
-This is a fix to the **shared** helper, not livery-only -- it benefits the main (non-livery) lockup's own Stacked/Horizontal builders too, for any category name containing "&", though the all-caps livery variant (XLVII) made the defect far more visible (wider glyphs forced more lines).
+This is a fix to the **shared** helper, not livery-only -- it benefits the main (non-livery) lockup's own Stacked/Horizontal builders too, for any category name containing "&", though the all-caps livery variant (LIII) made the defect far more visible (wider glyphs forced more lines).
 
-### XLVIII.3 — Verification
+### LIV.3 — Verification
 
 - `npm run lint`: clean.
 - `npm test` (seal-generator suite): 80/80 pass. Two pre-existing tests needed updating to reflect the new accepted exception: `wrapTextLines`'s own "no returned line ever measures wider than maxWidth" test, and the livery Stacked "every wrapped line stays within the seal's own real visual width" integration test -- both now also exempt a merged `"& word"` unit from the "must fit" assertion, the same way they already exempted a single unbreakable word.
@@ -4744,42 +4908,42 @@ This is a fix to the **shared** helper, not livery-only -- it benefits the main 
 - `npm run build`: clean.
 - Visual QA: real-browser Playwright harness, regenerated all 12 combinations. The exact flagged example (finalist/long-name Stacked) now wraps to 5 lines instead of 7, with "& Fulham's" and "& Ventilation" each staying together on one line and no orphaned "&" anywhere. Horizontal layout was already merging correctly in practice (wider canvas, fewer forced breaks) and shows no regression. Short names (no "&") are unaffected. Samples sent via `SendUserFile`.
 
-### XLVIII.4 — Git/worktree state
+### LIV.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still design-stage -- PR #396 held unmerged.
 
-## XLIX. ALL CAPS trial (XLVII) reverted back to mixed case
+## LV. ALL CAPS trial (LIII) reverted back to mixed case
 
-### XLIX.1 — Instruction
+### LV.1 — Instruction
 
-User sent 3 screenshots (Winner/Finalist/Top3, long-name, Stacked) in mixed case asking to fix the "&" wrap issue in them, "keep all configurations the same." Since the branch's current default had switched to ALL CAPS (XLVII) in between, there was a real discrepancy to flag before guessing: asked via `AskUserQuestion` whether to keep caps (fixed) or revert to the mixed case shown in the screenshots. User chose: **revert to mixed case**.
+User sent 3 screenshots (Winner/Finalist/Top3, long-name, Stacked) in mixed case asking to fix the "&" wrap issue in them, "keep all configurations the same." Since the branch's current default had switched to ALL CAPS (LIII) in between, there was a real discrepancy to flag before guessing: asked via `AskUserQuestion` whether to keep caps (fixed) or revert to the mixed case shown in the screenshots. User chose: **revert to mixed case**.
 
-### XLIX.2 — Changes
+### LV.2 — Changes
 
-Removed `categoryName.toUpperCase()` from both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` -- back to passing `categoryName` straight into `fitTextToBox`, matching the pre-XLVII behaviour. The orphaned-"&" fix (XLVIII) lives in the shared `wrapTextLines` helper and is case-agnostic, so it's unaffected and still applies. One test (`wraps a long category name without dropping any word`) reverted to compare against the original mixed-case word instead of `word.toUpperCase()`.
+Removed `categoryName.toUpperCase()` from both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` -- back to passing `categoryName` straight into `fitTextToBox`, matching the pre-LIII behaviour. The orphaned-"&" fix (LIV) lives in the shared `wrapTextLines` helper and is case-agnostic, so it's unaffected and still applies. One test (`wraps a long category name without dropping any word`) reverted to compare against the original mixed-case word instead of `word.toUpperCase()`.
 
-### XLIX.3 — Verification
+### LV.3 — Verification
 
 - `npm run lint`: clean. `npm test` (seal-generator suite): 80/80 pass. Full suite: 97/97 suites, 7,553/7,553 tests pass. `npm run build`: clean.
 - Visual QA: real-browser Playwright harness, regenerated the exact 3 flagged configs (Winner/Finalist/Top3, long-name, Stacked). Confirmed they now match the user's reference screenshots exactly -- same mixed case, same border/colour/layout -- with the ampersand fix applied (5 lines instead of 7, "& Fulham's"/"& Ventilation" intact, no orphaned "&"). Samples sent via `SendUserFile`.
 
-### XLIX.4 — Git/worktree state
+### LV.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still design-stage -- PR #396 held unmerged.
 
-## L. Master Categories project-wide audit against a new canonical list — PARKED pending user confirmation (2026-12-06)
+## LVI. Master Categories project-wide audit against a new canonical list — PARKED pending user confirmation (2026-12-06)
 
-### L.1 — Instruction
+### LVI.1 — Instruction
 
 User provided a new canonical Large Areas / Small Areas / Sectors category table and asked for a project-wide search (CMS code, HTML, Supabase, GitHub, Vercel) to check every category/sector name against it, reporting discrepancies **before updating anything**. After the report, user asked to park this here (no changes made), update this task sheet, wait for explicit confirmation before executing any fix, and work on something else in the meantime.
 
 **No code or data was changed in this investigation. Read-only audit only.**
 
-### L.2 — Where the master list lives (read-only findings)
+### LVI.2 — Where the master list lives (read-only findings)
 
 The category/sector lists are hardcoded in parallel in ~10 places, all currently in agreement with each other: `config.js` (`STANDARD_CATEGORIES` + `SECTORS`), `api/_lib/award-categories.js` (explicitly commented as a manually-kept-in-sync server-side mirror of config.js), `scripts/award-categories-config.js` (the only file with both `STANDARD_CATEGORIES` *and* a separate `SMALL_CATEGORIES` + `SMALL_COUNTIES` list), `submit-entry.js` (its own `STANDARD_CATEGORIES`/`SMALL_CATEGORIES`), plus `submit-entry-payment.js`, `awards.js`, `home-data.js`, `home.js`, `industry-leader.js`, `nominate.js`, `website-content.js`.
 
-### L.3 — Six confirmed mismatches against the user's new canonical list (present in all ~10 files)
+### LVI.3 — Six confirmed mismatches against the user's new canonical list (present in all ~10 files)
 
 | Current code value | User's new canonical value | Location |
 |---|---|---|
@@ -4787,28 +4951,28 @@ The category/sector lists are hardcoded in parallel in ~10 places, all currently
 | `Shop Fitting Company` | `Shopfitting Company` | SPECIALIST TRADES, Large |
 | `ENERGY, TECH & SUSTAINABILITY` (sector name) | `TECH & GREEN ENERGY` | Sector key everywhere -- category contents under it already match |
 | `Plumbing & Heating Company` | `Heating & Plumbing Company` | MECHANICAL/ELECTRICAL/PLUMBING, Small only (word order) |
-| `Tradeswoman of the Year` | `Female Tradesperson of the Year` | INDUSTRY LEADERSHIP -- **see L.4, this reverses a deliberate past migration** |
-| `Tradesman of the Year` | `Male Tradesperson of the Year` | INDUSTRY LEADERSHIP -- **see L.4** |
+| `Tradeswoman of the Year` | `Female Tradesperson of the Year` | INDUSTRY LEADERSHIP -- **see LVI.4, this reverses a deliberate past migration** |
+| `Tradesman of the Year` | `Male Tradesperson of the Year` | INDUSTRY LEADERSHIP -- **see LVI.4** |
 
 Everything else (all other category names, both Large/Small lists, all sectors) matches the user's new table exactly. The "Suggested year 2" categories (Removals & Storage, Japanese Knotweed, etc.) are correctly absent from all live code, consistent with being future/not-yet-active.
 
-### L.4 — Critical flag requiring explicit confirmation before any fix
+### LVI.4 — Critical flag requiring explicit confirmation before any fix
 
 `migrations/068-rename-six-categories.sql` shows "Tradeswoman of the Year"/"Tradesman of the Year" were **deliberately renamed from** "Female/Male Tradesperson of the Year" as a past intentional decision, and that migration already updated live `awards`/`entries` rows accordingly at the time. The user's new canonical list asks to reverse this exact rename. **Do not act on this pair until the user explicitly confirms the reversal is intended, not an oversight in the new list.**
 
-### L.5 — Production database findings (Supabase `qdzyknercdqwhwijbcxf`)
+### LVI.5 — Production database findings (Supabase `qdzyknercdqwhwijbcxf`)
 
 - `awards` table: 0 rows -- no live drift risk.
 - `entries` table: 28 real rows. Of these: 4 use `Fencing Installer` and 8 use sector `ENERGY, TECH & SUSTAINABILITY` (consistent with *current* code -- any rename needs an accompanying data-fix migration, same pattern as 068). Separately, **5 rows are legacy/orphaned data that don't match any current code at all**: 1 row has `Security System Installer` (singular -- a typo already fixed in code per a regression test in `tests/award-categories.test.js`, but this already-submitted entry was never backfilled) and 4 rows have sector `INTERIOR FIT-OUT & FINISHING` (no current code uses "INTERIOR" -- traced to the standalone script below).
 
-### L.6 — A standalone SQL script never in sync with the master list
+### LVI.6 — A standalone SQL script never in sync with the master list
 
 `create-bedfordshire-2026-awards.sql` (repo root) independently uses names that match neither the old nor new canonical list: `Plastering Services`, `Tiling Services`, `Carpet Fitting Services`, `Curtins & Blinds Installer` (typo), `Drylining & Ceiling Specialist`, `Screeding Specialist`, `Rendering Services` (also wrong sector -- Rendering is SPECIALIST TRADES, not FIT-OUT), and sector `INTERIOR FIT-OUT & FINISHING`. Needs a decision on whether this script is still needed or safe to delete.
 
-### L.7 — GitHub Actions / Vercel / DB schema
+### LVI.7 — GitHub Actions / Vercel / DB schema
 
 No category or sector names appear in `.github/workflows`, `vercel.json`, or any database `CHECK` constraint -- categories are free-text columns, so any rename is an application + data-correction concern only, not a schema migration.
 
-### L.8 — Status: PARKED
+### LVI.8 — Status: PARKED
 
-**Full report already sent to the user in-chat.** Waiting on explicit confirmation (especially on L.4's gendered-award reversal) before touching any code, data, or the Bedfordshire script. **Resume this exact task the moment the user gives the go-ahead** -- do not start it unprompted. No commit/push for this entry (read-only investigation, no branch work done).
+**Full report already sent to the user in-chat.** Waiting on explicit confirmation (especially on LVI.4's gendered-award reversal) before touching any code, data, or the Bedfordshire script. **Resume this exact task the moment the user gives the go-ahead** -- do not start it unprompted. No commit/push for this entry (read-only investigation, no branch work done).

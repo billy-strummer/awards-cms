@@ -8,6 +8,120 @@
  * Sponsor sections are added in a follow-up PR. */
 
 const websiteContentModule = {
+  /**
+   * Whether either of the two individually-tracked Website Content cards
+   * (Terms & Conditions, FAQs Page) has unsaved edits -- backed by the
+   * same generic STATE.unsavedChanges flag utils.markFormDirty()/
+   * clearFormDirty() already use for Settings etc. (BTA-116, M1), so it's
+   * also already covered by app.js's existing beforeunload warning
+   * (utils.hasUnsavedFormChanges()). Used here only by the Website Content
+   * sidebar tab's own re-render-on-click guard in app.js, so re-clicking
+   * the tab doesn't silently wipe an in-progress edit.
+   * @returns {boolean}
+   */
+  hasUnsavedChanges() {
+    return !!(STATE.unsavedChanges && (STATE.unsavedChanges.termsAndConditions || STATE.unsavedChanges.faqsPage));
+  },
+
+  /**
+   * Grows a <textarea> to fit its content instead of leaving long text
+   * scrolling inside a fixed-height box -- used for Terms & Conditions
+   * section bodies and FAQ answers, both of which can run well beyond a
+   * couple of lines once their real current text is loaded in.
+   * @param {HTMLTextAreaElement} el
+   */
+  autoGrowTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  },
+
+  /**
+   * Keeps any `.wc-autogrow` textarea inside a container growing as the
+   * user types into it, via one delegated 'input' listener -- added once
+   * per container (guarded by a data attribute) so it also covers rows
+   * added later (e.g. addFaqItemRow), not just what was in the initial
+   * render. Dirty-tracking itself is handled separately by
+   * utils.trackUnsavedChanges().
+   * @param {HTMLElement} container
+   */
+  bindAutoGrowOnInput(container) {
+    if (!container || container.dataset.wcAutoGrowBound) return;
+    container.dataset.wcAutoGrowBound = '1';
+    container.addEventListener('input', (e) => {
+      if (e.target && e.target.tagName === 'TEXTAREA' && e.target.classList.contains('wc-autogrow')) {
+        this.autoGrowTextarea(e.target);
+      }
+    });
+  },
+
+  /**
+   * Only http(s):// or a single leading "/" (a site-relative path) --
+   * never "//" (protocol-relative, effectively any external host),
+   * "javascript:", "data:", or anything else. Shared with the public-page
+   * link renderers (faqs-page.js, terms-and-conditions.js), which accept
+   * the exact same prefixes when turning a saved [label](url) into a real
+   * link.
+   * @type {RegExp}
+   */
+  SAFE_LINK_URL_RE: /^(https?:\/\/|\/(?!\/))/,
+
+  /**
+   * A `mailto:` link with a plausible, fully-formed email address --
+   * local-part@domain.tld, optionally followed by a `?subject=...`-style
+   * query string. Deliberately stricter than the prefix-only check above:
+   * `mailto:` alone, a missing `@`/domain, any whitespace, or anything
+   * that isn't a bare address (e.g. an attempted `"><script>` break-out)
+   * all fail this and are rejected outright, never reaching the point
+   * where a prefix match alone would have let them through. Shared with
+   * the public-page link renderers, same reasoning as SAFE_LINK_URL_RE.
+   * @type {RegExp}
+   */
+  MAILTO_RE: /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\?\S*)?$/i,
+
+  /**
+   * Whether a URL is safe to turn into a real link: http(s)://, a single
+   * leading "/", or a valid `mailto:` address.
+   * @param {string} url
+   * @returns {boolean}
+   */
+  isSafeLinkUrl(url) {
+    return this.SAFE_LINK_URL_RE.test(url) || this.MAILTO_RE.test(url);
+  },
+
+  /**
+   * Inserts a markdown-style [label](url) link at the cursor position of
+   * a textarea -- backs the "Insert a link" button on FAQ answers and
+   * Terms & Conditions section bodies. Prompts for the URL first so an
+   * invalid one can be rejected before asking for display text. Doesn't
+   * touch the textarea at all if cancelled or invalid. Dispatches a real
+   * 'input' event afterwards so the existing dirty-tracking and
+   * auto-grow-on-input listeners pick up the change exactly as if the
+   * user had typed it.
+   * @param {HTMLTextAreaElement|null|undefined} textareaEl
+   */
+  insertMarkdownLinkAt(textareaEl) {
+    if (!textareaEl) return;
+    const rawUrl = prompt('Link URL (must start with https://, http://, /, or mailto:):', 'https://');
+    if (!rawUrl) return;
+    const url = rawUrl.trim();
+    if (!this.isSafeLinkUrl(url)) {
+      utils.showToast('Link URL must start with https://, http://, a single /, or be a valid mailto: address', 'error');
+      return;
+    }
+    const rawLabel = prompt('Link text to display:', url);
+    const label = (rawLabel || url).trim() || url;
+    const start = textareaEl.selectionStart ?? textareaEl.value.length;
+    const end = textareaEl.selectionEnd ?? textareaEl.value.length;
+    const snippet = `[${label}](${url})`;
+    textareaEl.value = textareaEl.value.slice(0, start) + snippet + textareaEl.value.slice(end);
+    const newPos = start + snippet.length;
+    textareaEl.focus();
+    textareaEl.setSelectionRange(newPos, newPos);
+    this.autoGrowTextarea(textareaEl);
+    textareaEl.dispatchEvent(new Event('input', { bubbles: true }));
+  },
+
   async init() {
     await Promise.all([
       this.renderPublicSiteSettings(),
@@ -600,6 +714,7 @@ const websiteContentModule = {
     lastUpdated: '3 September 2026',
     sections: [
       {
+        sectionKey: 's1',
         heading: '1. Introduction and Acceptance',
         body:
           '1.1 These Terms and Conditions (the "Terms") govern participation in the British Trade Awards (the "Awards"). By submitting an entry, being nominated or voted for, or by taking part in any public voting or awards-related activity, you (the "Entrant", "Nominee", "Winner" or "Voter") agree to be bound by these Terms.\n\n' +
@@ -619,6 +734,7 @@ const websiteContentModule = {
           '"Publication Channels" means the official British Trade Awards website, social media accounts, email newsletters, printed materials, press releases, and any other marketing or promotional media used by the Organiser in relation to the Awards.',
       },
       {
+        sectionKey: 's2',
         heading: '2. Eligibility',
         body:
           '2.1 The Awards are open to businesses, sole traders and organisations operating within the construction, building and trade services sectors.\n\n' +
@@ -628,6 +744,7 @@ const websiteContentModule = {
           '2.5 Professional Conduct: By entering, the Entrant agrees to uphold high standards of workmanship, safety and professional conduct, and to communicate clearly, honestly and lawfully with customers. The Organiser may disqualify any Entrant or revoke a Title from any Winner who brings the industry or the Awards into disrepute.',
       },
       {
+        sectionKey: 's3',
         heading: '3. Submission of Entries',
         body:
           '3.1 Entries must be submitted via the official website or other method specified by the Organiser.\n\n' +
@@ -637,6 +754,7 @@ const websiteContentModule = {
           '3.5 The Organiser reserves the right to vet and shortlist any nominated or directly selected business to become a Nominee. Any business selected as a Nominee without direct entry will be notified where practicable and reserves the right to withdraw from the Awards and have their details removed from the Publication Channels upon written request.',
       },
       {
+        sectionKey: 's4',
         heading: '4. Voting Rules and Integrity',
         body:
           '4.1 Winners in publicly-voted categories are determined by a public vote using a first-past-the-post system, subject to the validation, audit and integrity provisions in these Terms. For judged categories, Winners may be determined by an independent panel.\n\n' +
@@ -651,6 +769,7 @@ const websiteContentModule = {
           '4.10 All decisions made by the Organiser in relation to voting eligibility, vote validity, disqualification, tie-breaking, shortlisting and winners are final and binding.',
       },
       {
+        sectionKey: 's5',
         heading: '5. Judging and Selection',
         body:
           '5.1 The Organiser will vet entries to ensure they meet category requirements and may request evidence such as proof of public liability insurance, photo identification, proof of trading address and evidence of relevant qualifications or accreditations.\n\n' +
@@ -659,6 +778,7 @@ const websiteContentModule = {
           '5.4 All decisions made by the Organiser regarding eligibility, shortlisting, vetting, category allocation and winners are final and binding.',
       },
       {
+        sectionKey: 's6',
         heading: '6. Intellectual Property, Branding and Publication',
         body:
           '6.1 By entering, the Entrant grants the Organiser a non-exclusive, royalty-free, perpetual and worldwide licence to use their business name, logo, trading style and submission materials for promotional purposes related to the Awards and associated marketing activities.\n\n' +
@@ -677,12 +797,14 @@ const websiteContentModule = {
           '6.9.3 Consumers remain solely responsible for carrying out their own checks (including identity, qualifications, insurance, references and suitability) before instructing any tradesperson, and for complying with their own legal obligations. Use of the guide or any website listing does not replace independent enquiries or due diligence.',
       },
       {
+        sectionKey: 's7',
         heading: '7. Limitation of Liability',
         body:
           '7.1 To the fullest extent permitted by law, the Organiser and its representatives shall have no liability to any Entrant, Nominee, Winner or Voter for any loss, damage, cost, expense or injury arising out of or in connection with the Awards.\n\n' +
           '7.2 Nothing in these Terms excludes or limits liability for death or personal injury caused by negligence, fraud or other liability that cannot lawfully be excluded or limited.',
       },
       {
+        sectionKey: 's8',
         heading: '8. Data Protection and Privacy',
         body:
           "8.1 Personal data collected during entry, nomination, vetting, events and voting will be processed by the Organiser as Data Controller in accordance with the Organiser's Privacy Policy and current UK data protection legislation, including the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018.\n\n" +
@@ -714,12 +836,14 @@ const websiteContentModule = {
           "8.7.3 Individuals also have the right to lodge a complaint with the Information Commissioner's Office (ICO) or any other competent supervisory authority if they consider that their data protection rights have been infringed.",
       },
       {
+        sectionKey: 's9',
         heading: '9. Amendments to These Terms',
         body:
           '9.1 The Organiser may amend, update, replace, suspend or withdraw these Terms at any time. Any changes will be posted on the official website and shall take effect from the time of posting.\n\n' +
           '9.2 Continued participation in the Awards following the posting of changes constitutes acceptance of the revised Terms.',
       },
       {
+        sectionKey: 's10',
         heading: '10. Governing Law',
         body:
           '10.1 These Terms are governed by and construed in accordance with the laws of England and Wales.\n\n' +
@@ -730,10 +854,12 @@ const websiteContentModule = {
   TERMS_AND_CONDITIONS_SECTION_COUNT: 10,
 
   // BTA-120+: faqs.html's intro and its 6 accordion categories, mirrored
-  // here only as admin-UI placeholder text/data. Slot counts below are the
-  // real current item count per category plus 2 headroom slots, so staff
-  // can add a couple of new Q&As to any category without a code change;
-  // blank slots are dropped on save exactly like Testimonials/Homepage FAQ.
+  // here only as admin-UI placeholder text/data. slotCount below only sets
+  // how many rows render on first load (the real current item count plus a
+  // little headroom) -- it is no longer a hard ceiling: the "Add Question"
+  // button (BTA-122+) appends further rows with no code change needed, and
+  // the trash icon removes any row. Blank rows are dropped on save exactly
+  // like Testimonials/Homepage FAQ.
   FAQS_PAGE_DEFAULTS: {
     intro:
       'Whether you are entering your business, nominating a trade professional, or voting for a favourite local business, here is what you need to know about British Trade Awards.',
@@ -930,6 +1056,16 @@ const websiteContentModule = {
             question: 'How do you use cookies?',
             answer:
               'We use essential cookies to make the website and forms work securely. Other cookies are used only where appropriate consent has been given.',
+          },
+          {
+            question: 'Need more help?',
+            answer:
+              'If your question is not answered here, please contact us at [info@britishtradeawards.com](mailto:info@britishtradeawards.com). You can also read our [Terms & Conditions](/terms-and-conditions.html), [Privacy Policy](/privacy-policy.html) and [Cookie Policy](/cookie-policy.html) for further information.',
+          },
+          {
+            question: 'Important Note',
+            answer:
+              'These FAQs, along with any details on the British Trade Awards website, are provided for general information only. If there is any conflict or inconsistency between these FAQs and our official [Terms & Conditions](/terms-and-conditions.html), the latter will always prevail.',
           },
         ],
       },
@@ -2108,6 +2244,79 @@ const websiteContentModule = {
     }
   },
 
+  /**
+   * Builds one Terms & Conditions section box. `def` is the matching
+   * canonical TERMS_AND_CONDITIONS_DEFAULTS entry (sectionKey + its real
+   * current heading/body), or null for a staff-added custom section with
+   * no default to load. `sectionKeyAttr` (e.g. 's3') is baked into the
+   * section's `data-section-key` as its stable identity -- saveTermsAndConditions()
+   * reads it back directly, and it's what loadSectionDefaultText() uses to
+   * find this exact section regardless of how many other sections are
+   * added/removed around it. Omitted (empty string) for a custom section.
+   * @param {{heading?:string, body?:string}} entry
+   * @param {{sectionKey:string, heading:string, body:string}|null} def
+   * @param {string} sectionKeyAttr
+   * @param {string} uidSuffix - makes this section's field ids unique
+   * @returns {string}
+   */
+  renderTermsSection(entry, def, sectionKeyAttr, uidSuffix) {
+    const esc = (v) => utils.escapeHtml(v || '');
+    const sectionCustomized = !!(entry && (entry.heading || entry.body));
+    const badge = sectionCustomized
+      ? '<span class="badge bg-warning text-dark">Customized</span>'
+      : '<span class="badge bg-secondary">Default</span>';
+    const summaryLabel = def ? def.heading : (entry && entry.heading) || 'New Section';
+    const loadBtn = def
+      ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadSectionDefaultText" data-id="${def.sectionKey}">
+                <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
+              </button>`
+      : '';
+    const headingId = `wcTermsSection_${uidSuffix}_heading`;
+    const bodyId = `wcTermsSection_${uidSuffix}_body`;
+    return `
+        <details class="wc-terms-section mb-3 pb-2 border-bottom"${sectionKeyAttr ? ` data-section-key="${sectionKeyAttr}"` : ''}>
+          <summary class="fw-semibold small d-flex align-items-center justify-content-between">
+            <span><span class="wc-terms-section-number"></span>: ${utils.escapeHtml(summaryLabel)}</span>
+            ${badge}
+          </summary>
+          <div class="ps-3 pt-2">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <label for="${headingId}" class="form-label small fw-semibold mb-0">Section Heading</label>
+              ${loadBtn}
+            </div>
+            <input type="text" class="form-control form-control-sm mb-2" id="${headingId}" data-terms-field="heading" value="${esc(entry && entry.heading)}" placeholder="${def ? utils.escapeHtml(def.heading) : 'e.g. 11. Additional Terms'}">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <label for="${bodyId}" class="form-label small mb-0">Section Body</label>
+              <div>
+                <button type="button" class="btn btn-outline-secondary btn-sm me-1" data-action="websiteContentModule.insertTermsSectionLink" title="Insert a link">
+                  <i class="bi bi-link-45deg"></i>
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm" data-action="websiteContentModule.removeTermsSection" aria-label="Remove this section" title="Remove this section">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>
+            <textarea class="form-control form-control-sm wc-autogrow" id="${bodyId}" data-terms-field="body" rows="6" placeholder="${def ? utils.escapeHtml(def.body) : 'Section text (optional)'}">${esc(entry && entry.body)}</textarea>
+          </div>
+        </details>`;
+  },
+
+  /**
+   * Updates every section's visible "Section N" label to match its
+   * current position, so adding/removing a section never leaves a gap or
+   * a stale number -- purely a display concern; a section's own identity
+   * (data-section-key, used by Load Current Text and by saving) is never
+   * affected by renumbering.
+   * @param {HTMLElement} sectionsContainer
+   */
+  renumberTermsSections(sectionsContainer) {
+    if (!sectionsContainer) return;
+    Array.from(sectionsContainer.children).forEach((section, i) => {
+      const numEl = section.querySelector('.wc-terms-section-number');
+      if (numEl) numEl.textContent = `Section ${i + 1}`;
+    });
+  },
+
   async renderTermsAndConditionsSettings() {
     const container = document.getElementById('wcTermsContainer');
     if (!container) return;
@@ -2132,8 +2341,29 @@ const websiteContentModule = {
       const esc = (v) => utils.escapeHtml(v || '');
       const customized = !!row;
 
+      // New-format saves tag every canonical section with its sectionKey
+      // (s1..s10); legacy saves (from before sections could be
+      // added/removed) have none at all, and are matched by raw position
+      // instead -- see terms-and-conditions.js's identical fallback.
+      const hasAnySectionKey = sections.some((s) => s && s.sectionKey);
+      const bySectionKey = {};
+      sections.forEach((s) => {
+        if (s && s.sectionKey) bySectionKey[s.sectionKey] = s;
+      });
+      const customSections = hasAnySectionKey ? sections.filter((s) => s && !s.sectionKey) : [];
+
+      const canonicalHtml = d.sections
+        .map((def, i) => {
+          const entry = bySectionKey[def.sectionKey] || (hasAnySectionKey ? {} : sections[i] || {});
+          return this.renderTermsSection(entry, def, def.sectionKey, def.sectionKey);
+        })
+        .join('');
+      const customHtml = customSections
+        .map((entry, i) => this.renderTermsSection(entry, null, '', `custom${i}`))
+        .join('');
+
       const bodyHtml = `
-        <p class="text-muted small mb-3">Each section starts blank, which keeps its exact current clauses live on the page -- including any lists or sub-headings a plain-text override can't reproduce. To edit a section's wording, click "Load Current Text to Edit" to bring its exact current text into the fields below, make your changes, then save. Only the sections you've loaded and changed will be affected on the live page; every other section keeps its current formatting untouched.</p>
+        <p class="text-muted small mb-3">Each of the 10 standard sections starts blank, which keeps its exact current clauses live on the page -- including any lists or sub-headings a plain-text override can't reproduce. Click a section to open it, then "Load Current Text to Edit" to bring its exact current text into the fields, make your changes, then save. Only the sections you've loaded and changed will be affected on the live page; every other section keeps its current formatting untouched. Removing one of the 10 standard sections clears its override (reverting it to its original wording on the live page), rather than deleting it outright; use "Add Section" to add an extra clause beyond the standard 10 -- those can be removed outright.</p>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label for="wcTerms_pageTitle" class="form-label small">Page Title</label>
@@ -2144,27 +2374,15 @@ const websiteContentModule = {
             <input type="text" class="form-control form-control-sm" id="wcTerms_lastUpdated" value="${esc(tc.lastUpdated)}" placeholder="${utils.escapeHtml(d.lastUpdated)}">
           </div>
         </div>
-        ${Array.from({ length: this.TERMS_AND_CONDITIONS_SECTION_COUNT })
-          .map((_, i) => {
-            const entry = sections[i] || {};
-            const def = d.sections[i];
-            return `
-        <div class="mb-3 pb-3 border-bottom">
-          <div class="d-flex align-items-center justify-content-between mb-2">
-            <label for="wcTerms_s${i}_heading" class="form-label small fw-semibold mb-0">Section ${i + 1} Heading</label>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadSectionDefaultText" data-id="${i}">
-              <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
-            </button>
-          </div>
-          <input type="text" class="form-control form-control-sm mb-2" id="wcTerms_s${i}_heading" value="${esc(entry.heading)}" placeholder="${utils.escapeHtml(def.heading)}">
-          <label for="wcTerms_s${i}_body" class="form-label small">Section ${i + 1} Body</label>
-          <textarea class="form-control form-control-sm" id="wcTerms_s${i}_body" rows="6" placeholder="${utils.escapeHtml(def.body)}">${esc(entry.body)}</textarea>
+        <div id="wcTermsSections">${canonicalHtml}${customHtml}</div>
+        <button type="button" class="btn btn-outline-primary btn-sm mb-3" data-action="websiteContentModule.addTermsSection">
+          <i class="bi bi-plus-circle me-1"></i>Add Section
+        </button>
+        <div>
+          <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveTermsAndConditions">
+            <i class="bi bi-save me-1"></i>Save Terms & Conditions
+          </button>
         </div>`;
-          })
-          .join('')}
-        <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveTermsAndConditions">
-          <i class="bi bi-save me-1"></i>Save Terms & Conditions
-        </button>`;
 
       container.innerHTML =
         this.renderFrontendLinkBanner({
@@ -2174,42 +2392,125 @@ const websiteContentModule = {
           id: 'termsAndConditions',
           icon: 'bi-file-earmark-text',
           title: 'Terms & Conditions (terms-and-conditions.html)',
-          description: 'Page title, last-updated date and all 10 numbered sections.',
+          description: 'Page title, last-updated date, the 10 standard sections, and any extra sections added here.',
           customized,
           bodyHtml,
         });
+      this.renumberTermsSections(document.getElementById('wcTermsSections'));
+      utils.trackUnsavedChanges('wcTermsContainer', 'termsAndConditions');
+      this.bindAutoGrowOnInput(container);
+      container.querySelectorAll('textarea.wc-autogrow').forEach((t) => {
+        if (t.value) this.autoGrowTextarea(t);
+      });
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load Terms & Conditions settings.</div>';
     }
   },
 
   /**
-   * Copies one section's real current heading/body text into its own
-   * editable fields, as a starting point for editing it in place --
-   * every other section's fields are left exactly as they were. This is
-   * the only way to see/edit the section's actual current wording: the
+   * Copies one canonical section's real current heading/body text into
+   * its own editable fields, as a starting point for editing it in place
+   * -- every other section's fields are left exactly as they were. This
+   * is the only way to see/edit the section's actual current wording: the
    * fields otherwise start blank (showing the current text only as a
    * placeholder, which is never selectable) so that saving without
    * touching a section leaves its real, richly-formatted clauses on the
    * live page untouched. Doesn't save anything by itself.
-   * @param {string} indexStr
+   * @param {string} sectionKey - e.g. 's3'
    */
-  loadSectionDefaultText(indexStr) {
-    const i = Number(indexStr);
-    const def = this.TERMS_AND_CONDITIONS_DEFAULTS.sections[i];
+  loadSectionDefaultText(sectionKey) {
+    const def = this.TERMS_AND_CONDITIONS_DEFAULTS.sections.find((s) => s.sectionKey === sectionKey);
     if (!def) return;
-    const headingEl = document.getElementById(`wcTerms_s${i}_heading`);
-    const bodyEl = document.getElementById(`wcTerms_s${i}_body`);
+    const section = document.querySelector(`.wc-terms-section[data-section-key="${sectionKey}"]`);
+    if (!section) return;
+    const headingEl = section.querySelector('[data-terms-field="heading"]');
+    const bodyEl = section.querySelector('[data-terms-field="body"]');
     if (headingEl) headingEl.value = def.heading;
-    if (bodyEl) bodyEl.value = def.body;
+    if (bodyEl) {
+      bodyEl.value = def.body;
+      this.autoGrowTextarea(bodyEl);
+    }
+  },
+
+  /**
+   * Appends one blank, custom section (no sectionKey -- there's no
+   * canonical default to revert to) -- the "+ Add Section" control.
+   * Focuses its heading field, ready to type a title.
+   */
+  addTermsSection() {
+    const container = document.getElementById('wcTermsSections');
+    if (!container) return;
+    const uid = `custom${Date.now()}`;
+    container.insertAdjacentHTML('beforeend', this.renderTermsSection({}, null, '', uid));
+    this.renumberTermsSections(container);
+    utils.markFormDirty('termsAndConditions');
+    const newSection = container.lastElementChild;
+    newSection.open = true;
+    const headingInput = newSection.querySelector('[data-terms-field="heading"]');
+    if (headingInput) headingInput.focus();
+  },
+
+  /**
+   * Removes the section containing the clicked trash button from the
+   * current editing view. For one of the 10 standard sections this clears
+   * its override on save (the live page reverts to its original wording,
+   * never deleted outright) and it reappears, blank, the next time the
+   * editor loads -- a standard section is never permanently erasable
+   * here. A custom/added section is removed outright and will not
+   * reappear once saved.
+   * @param {Event} event
+   */
+  removeTermsSection(event) {
+    const section = event?.target?.closest?.('.wc-terms-section');
+    if (!section) return;
+    const container = section.parentElement;
+    section.remove();
+    this.renumberTermsSections(container);
+    utils.markFormDirty('termsAndConditions');
+  },
+
+  /**
+   * Inserts a markdown-style link into the section body textarea
+   * containing the clicked "Insert a link" button.
+   * @param {Event} event
+   */
+  insertTermsSectionLink(event) {
+    const section = event?.target?.closest?.('.wc-terms-section');
+    const textarea = section && section.querySelector('[data-terms-field="body"]');
+    this.insertMarkdownLinkAt(textarea);
+  },
+
+  /**
+   * Briefly swaps a Save button's label/colour to a success state as
+   * immediate, localized confirmation that a save succeeded -- the
+   * existing top-of-screen toast says the same thing, but on a long page
+   * with 10 sections or 6 categories it's easy to miss while looking at
+   * the button you just clicked.
+   * @param {string} dataAction - the button's data-action value
+   */
+  flashSaveButton(dataAction) {
+    const btn = document.querySelector(`[data-action="${dataAction}"]`);
+    if (!btn) return;
+    const original = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Saved';
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-success');
+    setTimeout(() => {
+      btn.innerHTML = original;
+      btn.classList.remove('btn-success');
+      btn.classList.add('btn-primary');
+    }, 2000);
   },
 
   async saveTermsAndConditions() {
+    const sectionsContainer = document.getElementById('wcTermsSections');
     const sections = [];
-    for (let i = 0; i < this.TERMS_AND_CONDITIONS_SECTION_COUNT; i++) {
-      sections.push({
-        heading: document.getElementById(`wcTerms_s${i}_heading`).value.trim(),
-        body: document.getElementById(`wcTerms_s${i}_body`).value.trim(),
+    if (sectionsContainer) {
+      sectionsContainer.querySelectorAll('.wc-terms-section').forEach((section) => {
+        const heading = section.querySelector('[data-terms-field="heading"]').value.trim();
+        const body = section.querySelector('[data-terms-field="body"]').value.trim();
+        const sectionKey = section.dataset.sectionKey || null;
+        sections.push(sectionKey ? { sectionKey, heading, body } : { heading, body });
       });
     }
     const tc = {
@@ -2225,12 +2526,79 @@ const websiteContentModule = {
         { key: 'terms_and_conditions', value: JSON.stringify(tc), updated_at: new Date().toISOString() },
         { onConflict: 'key' }
       );
+      utils.clearFormDirty('termsAndConditions');
+      this.flashSaveButton('websiteContentModule.saveTermsAndConditions');
       utils.showToast('Terms & Conditions saved', 'success');
     } catch (e) {
       utils.showToast('Failed to save Terms & Conditions: ' + e.message, 'error');
     } finally {
       utils.hideLoading();
     }
+  },
+
+  /**
+   * Builds one Question/Answer row for the Full FAQs Page editor. Rows carry
+   * no id -- unlike the old fixed-slot design, rows can be added or removed
+   * freely (see addFaqItemRow/removeFaqItemRow below), so save/load both
+   * work off the rendered row elements themselves (`.wc-faq-item-row` +
+   * `[data-faq-field]`) rather than reconstructed index-based ids.
+   * @param {{question?:string, answer?:string}} itemEntry
+   * @param {{question?:string, answer?:string}} [itemDef]
+   * @returns {string}
+   */
+  renderFaqItemRow(itemEntry, itemDef) {
+    const esc = (v) => utils.escapeHtml(v || '');
+    return `
+            <div class="row g-2 align-items-start mb-2 wc-faq-item-row">
+              <div class="col-md-1 pt-2 text-muted small wc-faq-row-number"></div>
+              <div class="col-md-4">
+                <input type="text" class="form-control form-control-sm" data-faq-field="question" value="${esc(itemEntry && itemEntry.question)}" placeholder="${utils.escapeHtml((itemDef && itemDef.question) || 'Question (optional)')}">
+              </div>
+              <div class="col-md-5">
+                <textarea class="form-control form-control-sm wc-autogrow" rows="2" data-faq-field="answer" placeholder="${utils.escapeHtml((itemDef && itemDef.answer) || 'Answer (optional)')}">${esc(itemEntry && itemEntry.answer)}</textarea>
+              </div>
+              <div class="col-md-2 pt-1 text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1" data-action="websiteContentModule.insertFaqAnswerLink" title="Insert a link">
+                  <i class="bi bi-link-45deg"></i>
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="websiteContentModule.removeFaqItemRow" aria-label="Remove this question" title="Remove this question">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>`;
+  },
+
+  /**
+   * Updates every row's visible "N." number to match its current
+   * position -- purely a display concern; rows carry no persisted index
+   * of their own, so removing/adding one never leaves a gap or requires
+   * reconstructing other rows' ids.
+   * @param {HTMLElement} rowsContainer
+   */
+  renumberFaqRows(rowsContainer) {
+    if (!rowsContainer) return;
+    Array.from(rowsContainer.children).forEach((row, i) => {
+      const numEl = row.querySelector('.wc-faq-row-number');
+      if (numEl) numEl.textContent = `${i + 1}.`;
+    });
+  },
+
+  /**
+   * Inserts a markdown-style link into the answer textarea of the row
+   * containing the clicked "Insert a link" button.
+   * @param {Event} event
+   */
+  insertFaqAnswerLink(event) {
+    const row = /** @type {Element} */ (event?.target)?.closest?.('.wc-faq-item-row');
+    const textarea = row && row.querySelector('[data-faq-field="answer"]');
+    this.insertMarkdownLinkAt(textarea);
+  },
+
+  /**
+   * Inserts a markdown-style link into the Page Intro textarea.
+   */
+  insertFaqIntroLink() {
+    this.insertMarkdownLinkAt(document.getElementById('wcFaqs_intro'));
   },
 
   async renderFaqsPageSettings() {
@@ -2258,37 +2626,51 @@ const websiteContentModule = {
       const customized = !!row;
 
       const bodyHtml = `
-        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Leave a category's Heading blank to keep its existing default heading. Leave a question/answer slot blank to drop it -- blank slots are never shown on the live page.</p>
+        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Each category's heading and questions start blank -- showing the real current wording only as grey placeholder text, which can't be edited directly -- so saving without touching a category leaves it exactly as it is on the live page. Click <strong>Load Current Text to Edit</strong> to bring a category's actual current heading and Q&amp;As into the fields below so you can edit them in place. Use <strong>Add Question</strong> to add extra Q&amp;A rows beyond the current ones, or the trash icon to remove a row. Leave a question or answer blank to drop it -- blank rows are never shown on the live page. Use <strong>Insert Link</strong> on the Intro or any answer to add a <code>[link text](https://...)</code> hyperlink (or <code>mailto:</code> for an email address), rendered safely on the live page.</p>
         <div class="mb-3">
-          <label for="wcFaqs_intro" class="form-label small">Page Intro</label>
-          <textarea class="form-control form-control-sm" id="wcFaqs_intro" rows="2" placeholder="${utils.escapeHtml(d.intro)}">${esc(faqsPage.intro)}</textarea>
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <label for="wcFaqs_intro" class="form-label small mb-0">Page Intro</label>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.insertFaqIntroLink" title="Insert a link">
+              <i class="bi bi-link-45deg me-1"></i>Insert Link
+            </button>
+          </div>
+          <textarea class="form-control form-control-sm wc-autogrow" id="wcFaqs_intro" rows="2" placeholder="${utils.escapeHtml(d.intro)}">${esc(faqsPage.intro)}</textarea>
         </div>
         ${d.categories
           .map((catDef, ci) => {
             const catEntry = categories[ci] || {};
             const items = Array.isArray(catEntry.items) ? catEntry.items : [];
+            // Once the page has ever been saved, render exactly what was
+            // saved (including a category reduced all the way to 0 rows)
+            // -- no headroom padding, so a deleted row never resurrects as
+            // a blank one. Before any save, fall back to the default
+            // slotCount headroom so the page doesn't look empty on first use.
+            const rowCount = customized ? items.length : Math.max(catDef.slotCount, items.length);
+            const rowsHtml = Array.from({ length: rowCount })
+              .map((_, i) => this.renderFaqItemRow(items[i] || {}, catDef.items[i]))
+              .join('');
+            const catCustomized = !!(catEntry.heading || items.length);
+            const catBadge = catCustomized
+              ? '<span class="badge bg-warning text-dark">Customized</span>'
+              : '<span class="badge bg-secondary">Default</span>';
             return `
         <details class="mb-3">
-          <summary class="fw-semibold small">${utils.escapeHtml(catDef.heading)} (${catDef.items.length} default Q&amp;As)</summary>
+          <summary class="fw-semibold small d-flex align-items-center justify-content-between">
+            <span>${utils.escapeHtml(catDef.heading)} (${catDef.items.length} default Q&amp;As)</span>
+            ${catBadge}
+          </summary>
           <div class="ps-3 pt-2">
-            <label for="wcFaqsCat_${catDef.id}_heading" class="form-label small">Category Heading</label>
-            <input type="text" class="form-control form-control-sm mb-2" id="wcFaqsCat_${catDef.id}_heading" value="${esc(catEntry.heading)}" placeholder="${utils.escapeHtml(catDef.heading)}">
-            ${Array.from({ length: catDef.slotCount })
-              .map((_, i) => {
-                const itemDef = catDef.items[i] || { question: '', answer: '' };
-                const itemEntry = items[i] || {};
-                return `
-            <div class="row g-2 align-items-start mb-2">
-              <div class="col-md-1 pt-2"><span class="small text-muted">${i + 1}</span></div>
-              <div class="col-md-5">
-                <input type="text" class="form-control form-control-sm" id="wcFaqsCat_${catDef.id}_q${i}" value="${esc(itemEntry.question)}" placeholder="${utils.escapeHtml(itemDef.question || 'Question (optional)')}">
-              </div>
-              <div class="col-md-6">
-                <input type="text" class="form-control form-control-sm" id="wcFaqsCat_${catDef.id}_a${i}" value="${esc(itemEntry.answer)}" placeholder="${utils.escapeHtml(itemDef.answer || 'Answer (optional)')}">
-              </div>
-            </div>`;
-              })
-              .join('')}
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <label for="wcFaqsCat_${catDef.id}_heading" class="form-label small fw-semibold mb-0">Category Heading</label>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadFaqCategoryDefaultText" data-id="${catDef.id}">
+                <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
+              </button>
+            </div>
+            <input type="text" class="form-control form-control-sm mb-3" id="wcFaqsCat_${catDef.id}_heading" value="${esc(catEntry.heading)}" placeholder="${utils.escapeHtml(catDef.heading)}">
+            <div id="wcFaqsCat_${catDef.id}_rows">${rowsHtml}</div>
+            <button type="button" class="btn btn-outline-primary btn-sm mt-1" data-action="websiteContentModule.addFaqItemRow" data-id="${catDef.id}">
+              <i class="bi bi-plus-circle me-1"></i>Add Question
+            </button>
           </div>
         </details>`;
           })
@@ -2309,9 +2691,86 @@ const websiteContentModule = {
           customized,
           bodyHtml,
         });
+      d.categories.forEach((catDef) => {
+        this.renumberFaqRows(document.getElementById(`wcFaqsCat_${catDef.id}_rows`));
+      });
+      utils.trackUnsavedChanges('wcFaqsPageContainer', 'faqsPage');
+      this.bindAutoGrowOnInput(container);
+      container.querySelectorAll('textarea.wc-autogrow').forEach((t) => {
+        if (t.value) this.autoGrowTextarea(t);
+      });
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load FAQs Page settings.</div>';
     }
+  },
+
+  /**
+   * Copies one category's real current heading and Q&As into its own
+   * editable fields, as a starting point for editing it in place -- every
+   * other category is left exactly as it was. Mirrors
+   * loadSectionDefaultText() for Terms & Conditions above. Adds extra rows
+   * first if the category currently has fewer rendered rows than it has
+   * default items, so every default Q&A has somewhere to land. Doesn't
+   * save anything by itself.
+   * @param {string} catId
+   */
+  loadFaqCategoryDefaultText(catId) {
+    const catDef = this.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === catId);
+    if (!catDef) return;
+    const headingEl = document.getElementById(`wcFaqsCat_${catId}_heading`);
+    if (headingEl) headingEl.value = catDef.heading;
+    const rowsContainer = document.getElementById(`wcFaqsCat_${catId}_rows`);
+    if (!rowsContainer) return;
+    while (rowsContainer.children.length < catDef.items.length) {
+      rowsContainer.insertAdjacentHTML('beforeend', this.renderFaqItemRow({}, {}));
+    }
+    const rows = Array.from(rowsContainer.children);
+    catDef.items.forEach((item, i) => {
+      const row = rows[i];
+      if (!row) return;
+      const qEl = row.querySelector('[data-faq-field="question"]');
+      const aEl = row.querySelector('[data-faq-field="answer"]');
+      if (qEl) qEl.value = item.question;
+      if (aEl) {
+        aEl.value = item.answer;
+        this.autoGrowTextarea(aEl);
+      }
+    });
+    this.renumberFaqRows(rowsContainer);
+  },
+
+  /**
+   * Appends one blank, editable Q&A row to a category -- the "no way of
+   * adding an extra box" gap in the old fixed-slotCount design. The new
+   * row is picked up by saveFaqsPage() like any other, with no index or id
+   * bookkeeping needed. Counts as an unsaved change itself (no 'input'
+   * event fires for a row that's just been inserted, so it's marked dirty
+   * explicitly here). Focuses the new row's Question field, ready to type.
+   * @param {string} catId
+   */
+  addFaqItemRow(catId) {
+    const rowsContainer = document.getElementById(`wcFaqsCat_${catId}_rows`);
+    if (!rowsContainer) return;
+    rowsContainer.insertAdjacentHTML('beforeend', this.renderFaqItemRow({}, {}));
+    this.renumberFaqRows(rowsContainer);
+    utils.markFormDirty('faqsPage');
+    const newRow = rowsContainer.lastElementChild;
+    const questionInput = newRow && newRow.querySelector('[data-faq-field="question"]');
+    if (questionInput) questionInput.focus();
+  },
+
+  /**
+   * Removes the Q&A row containing the clicked trash button. Counts as an
+   * unsaved change (removing a filled-in row loses it if not saved).
+   * @param {Event} event
+   */
+  removeFaqItemRow(event) {
+    const row = /** @type {Element} */ (event?.target)?.closest?.('.wc-faq-item-row');
+    if (!row) return;
+    const rowsContainer = row.parentElement;
+    row.remove();
+    this.renumberFaqRows(rowsContainer);
+    utils.markFormDirty('faqsPage');
   },
 
   async saveFaqsPage() {
@@ -2319,10 +2778,20 @@ const websiteContentModule = {
     const categories = d.categories.map((catDef) => {
       const heading = document.getElementById(`wcFaqsCat_${catDef.id}_heading`).value.trim();
       const items = [];
-      for (let i = 0; i < catDef.slotCount; i++) {
-        const question = document.getElementById(`wcFaqsCat_${catDef.id}_q${i}`).value.trim();
-        const answer = document.getElementById(`wcFaqsCat_${catDef.id}_a${i}`).value.trim();
-        if (question && answer) items.push({ question, answer });
+      const rowsContainer = document.getElementById(`wcFaqsCat_${catDef.id}_rows`);
+      if (rowsContainer) {
+        // Every rendered row is saved, blank or not -- so the row count on
+        // next load always matches exactly what was last shown here (no
+        // deleted row ever resurrects as a blank one; see the matching
+        // comment in renderFaqsPageSettings). The public faqs-page.js
+        // already filters out any incomplete (question-or-answer-blank)
+        // item before rendering, so a blank row is still never shown on
+        // the live page.
+        rowsContainer.querySelectorAll('.wc-faq-item-row').forEach((row) => {
+          const question = row.querySelector('[data-faq-field="question"]').value.trim();
+          const answer = row.querySelector('[data-faq-field="answer"]').value.trim();
+          items.push({ question, answer });
+        });
       }
       return { id: catDef.id, heading, items };
     });
@@ -2338,6 +2807,8 @@ const websiteContentModule = {
         { key: 'faqs_page', value: JSON.stringify(faqsPage), updated_at: new Date().toISOString() },
         { onConflict: 'key' }
       );
+      utils.clearFormDirty('faqsPage');
+      this.flashSaveButton('websiteContentModule.saveFaqsPage');
       utils.showToast('FAQs Page saved', 'success');
     } catch (e) {
       utils.showToast('Failed to save FAQs Page: ' + e.message, 'error');

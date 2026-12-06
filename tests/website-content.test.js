@@ -36,6 +36,7 @@ global.document = dom.window.document;
 global.localStorage = dom.window.localStorage;
 global.navigator = dom.window.navigator;
 global.HTMLElement = dom.window.HTMLElement;
+global.Event = dom.window.Event;
 global.Blob = dom.window.Blob;
 global.URL = { createObjectURL: jest.fn(() => 'blob:test'), revokeObjectURL: jest.fn() };
 
@@ -1406,6 +1407,13 @@ describe('Website Content Module - Stage pill switcher (Hero & Key Action/Previe
 });
 
 describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsAndConditions (BTA-121+)', () => {
+  function termsHeadingInput(sectionKey) {
+    return document.getElementById(`wcTermsSection_${sectionKey}_heading`);
+  }
+  function termsBodyInput(sectionKey) {
+    return document.getElementById(`wcTermsSection_${sectionKey}_body`);
+  }
+
   beforeEach(async () => {
     apiClient.select = jest.fn().mockResolvedValue({ data: [] });
     await websiteContentModule.renderTermsAndConditionsSettings();
@@ -1416,7 +1424,7 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     utils.showToast.mockRestore?.();
   });
 
-  test('renders pre-filled from cms_config, pre-filling all 10 sections', async () => {
+  test('renders pre-filled from cms_config, matching legacy (no sectionKey) saved data by position', async () => {
     apiClient.select = jest.fn().mockResolvedValue({
       data: [
         {
@@ -1433,13 +1441,59 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
 
     expect(document.getElementById('wcTerms_pageTitle').value).toBe('Custom Title');
     expect(document.getElementById('wcTerms_lastUpdated').value).toBe('1 January 2027');
-    expect(document.getElementById('wcTerms_s0_heading').value).toBe('Custom Heading 1');
-    expect(document.getElementById('wcTerms_s0_body').value).toBe('Custom body text.');
+    expect(termsHeadingInput('s1').value).toBe('Custom Heading 1');
+    expect(termsBodyInput('s1').value).toBe('Custom body text.');
     // Section 2 wasn't in the override -- input is blank (the live page
     // itself keeps its own default, this is just the admin-UI field state).
-    expect(document.getElementById('wcTerms_s1_heading').value).toBe('');
-    // All 10 sections are rendered, not just the ones with saved data.
-    expect(document.getElementById('wcTerms_s9_heading')).not.toBeNull();
+    expect(termsHeadingInput('s2').value).toBe('');
+    // All 10 standard sections are always rendered, not just the ones
+    // with saved data.
+    expect(termsHeadingInput('s10')).not.toBeNull();
+  });
+
+  test('renders pre-filled from cms_config, matching new-format (sectionKey-tagged) saved data by key regardless of array order', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'terms_and_conditions',
+          value: JSON.stringify({
+            sections: [
+              { sectionKey: 's3', heading: 'Custom Section 3', body: 'Section 3 body.' },
+              { sectionKey: 's1', heading: 'Custom Section 1', body: 'Section 1 body.' },
+            ],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+
+    expect(termsHeadingInput('s1').value).toBe('Custom Section 1');
+    expect(termsHeadingInput('s3').value).toBe('Custom Section 3');
+    expect(termsHeadingInput('s2').value).toBe('');
+  });
+
+  test('always renders exactly the 10 standard sections plus any saved custom (non-sectionKey) ones', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'terms_and_conditions',
+          value: JSON.stringify({
+            sections: [
+              { sectionKey: 's1', heading: '', body: '' },
+              { heading: '11. Regional Promotions', body: 'Extra clause text.' },
+            ],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+
+    const sections = document.getElementById('wcTermsSections');
+    expect(sections.querySelectorAll('.wc-terms-section')).toHaveLength(11);
+    const custom = sections.querySelector('[data-section-key=""]') || sections.lastElementChild;
+    expect(custom.querySelector('[data-terms-field="heading"]').value).toBe('11. Regional Promotions');
+    // A custom section has no canonical default, so no Load button.
+    expect(custom.querySelector('[data-action="websiteContentModule.loadSectionDefaultText"]')).toBeNull();
   });
 
   test('shows a warning when loading fails', async () => {
@@ -1464,11 +1518,11 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     expect(card.querySelector('.wc-status-badge').textContent).toBe('Customized');
   });
 
-  test('saves pageTitle/lastUpdated and all 10 sections as one JSON object', async () => {
+  test('saves pageTitle/lastUpdated and all 10 standard sections, each tagged with its sectionKey', async () => {
     document.getElementById('wcTerms_pageTitle').value = 'New Title';
     document.getElementById('wcTerms_lastUpdated').value = '2 February 2027';
-    document.getElementById('wcTerms_s0_heading').value = 'New Section 1 Heading';
-    document.getElementById('wcTerms_s0_body').value = 'New section 1 body.';
+    termsHeadingInput('s1').value = 'New Section 1 Heading';
+    termsBodyInput('s1').value = 'New section 1 body.';
 
     await websiteContentModule.saveTermsAndConditions();
 
@@ -1481,9 +1535,27 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     expect(saved.pageTitle).toBe('New Title');
     expect(saved.lastUpdated).toBe('2 February 2027');
     expect(saved.sections).toHaveLength(10);
-    expect(saved.sections[0]).toEqual({ heading: 'New Section 1 Heading', body: 'New section 1 body.' });
-    expect(saved.sections[1]).toEqual({ heading: '', body: '' });
+    expect(saved.sections[0]).toEqual({
+      sectionKey: 's1',
+      heading: 'New Section 1 Heading',
+      body: 'New section 1 body.',
+    });
+    expect(saved.sections[1]).toEqual({ sectionKey: 's2', heading: '', body: '' });
     expect(utils.showToast).toHaveBeenCalledWith('Terms & Conditions saved', 'success');
+  });
+
+  test('saves a custom added section with no sectionKey', async () => {
+    websiteContentModule.addTermsSection();
+    const container = document.getElementById('wcTermsSections');
+    const newSection = container.lastElementChild;
+    newSection.querySelector('[data-terms-field="heading"]').value = '11. Custom Clause';
+    newSection.querySelector('[data-terms-field="body"]').value = 'Custom clause body.';
+
+    await websiteContentModule.saveTermsAndConditions();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.sections).toHaveLength(11);
+    expect(saved.sections[10]).toEqual({ heading: '11. Custom Clause', body: 'Custom clause body.' });
   });
 
   test('shows an error toast when the save fails', async () => {
@@ -1492,10 +1564,11 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to save Terms & Conditions'), 'error');
   });
 
-  test('every section has a real "current text" default that renders differently from a bare clause number (regression: fields used to be unreadable/unwritable placeholders only)', () => {
+  test('every standard section has a real "current text" default that renders differently from a bare clause number (regression: fields used to be unreadable/unwritable placeholders only)', () => {
     const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS;
     expect(d.sections).toHaveLength(10);
-    d.sections.forEach((def) => {
+    d.sections.forEach((def, i) => {
+      expect(def.sectionKey).toBe(`s${i + 1}`);
       expect(def.heading.length).toBeGreaterThan(5);
       expect(def.body.length).toBeGreaterThan(20);
     });
@@ -1510,46 +1583,168 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     expect(d.sections[7].body).toContain('8.7.3 Individuals also have the right to lodge a complaint');
   });
 
-  test("loadSectionDefaultText() loads the real current heading/body into just that section's fields", () => {
-    websiteContentModule.loadSectionDefaultText('1');
+  test("loadSectionDefaultText() loads the real current heading/body into just that section's fields, found by sectionKey", () => {
+    websiteContentModule.loadSectionDefaultText('s2');
 
-    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS.sections[1];
-    expect(document.getElementById('wcTerms_s1_heading').value).toBe(d.heading);
-    expect(document.getElementById('wcTerms_s1_body').value).toBe(d.body);
-    expect(document.getElementById('wcTerms_s1_heading').value).toBe('2. Eligibility');
+    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS.sections.find((s) => s.sectionKey === 's2');
+    expect(termsHeadingInput('s2').value).toBe(d.heading);
+    expect(termsBodyInput('s2').value).toBe(d.body);
+    expect(termsHeadingInput('s2').value).toBe('2. Eligibility');
   });
 
   test('loadSectionDefaultText() leaves every other section untouched', () => {
-    document.getElementById('wcTerms_s3_heading').value = 'Admin was already editing this one';
+    termsHeadingInput('s4').value = 'Admin was already editing this one';
 
-    websiteContentModule.loadSectionDefaultText('1');
+    websiteContentModule.loadSectionDefaultText('s2');
 
-    expect(document.getElementById('wcTerms_s0_heading').value).toBe('');
-    expect(document.getElementById('wcTerms_s3_heading').value).toBe('Admin was already editing this one');
+    expect(termsHeadingInput('s1').value).toBe('');
+    expect(termsHeadingInput('s4').value).toBe('Admin was already editing this one');
   });
 
   test('loadSectionDefaultText() does not save anything by itself', () => {
-    websiteContentModule.loadSectionDefaultText('0');
+    websiteContentModule.loadSectionDefaultText('s1');
     expect(apiClient.upsert).not.toHaveBeenCalled();
   });
 
-  test('loadSectionDefaultText() is a no-op for an out-of-range index', () => {
-    expect(() => websiteContentModule.loadSectionDefaultText('99')).not.toThrow();
+  test('loadSectionDefaultText() is a no-op for an unknown sectionKey', () => {
+    expect(() => websiteContentModule.loadSectionDefaultText('s99')).not.toThrow();
   });
 
-  test('a section loaded via loadSectionDefaultText(), then saved unchanged, round-trips the exact current text', async () => {
-    websiteContentModule.loadSectionDefaultText('5');
+  test('a section loaded via loadSectionDefaultText(), then saved unchanged, round-trips the exact current text, still correctly keyed even after another section is removed', async () => {
+    // Remove section 3 first -- section 6's own sectionKey-based Load
+    // button and save output must stay correct regardless.
+    const s3RemoveBtn = document.querySelector(
+      '.wc-terms-section[data-section-key="s3"] [data-action="websiteContentModule.removeTermsSection"]'
+    );
+    websiteContentModule.removeTermsSection({ target: s3RemoveBtn });
+    websiteContentModule.loadSectionDefaultText('s6');
     await websiteContentModule.saveTermsAndConditions();
 
     const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
-    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS.sections[5];
-    expect(saved.sections[5]).toEqual({ heading: d.heading, body: d.body });
+    const d = websiteContentModule.TERMS_AND_CONDITIONS_DEFAULTS.sections.find((s) => s.sectionKey === 's6');
+    const savedS6 = saved.sections.find((s) => s.sectionKey === 's6');
+    expect(savedS6).toEqual({ sectionKey: 's6', heading: d.heading, body: d.body });
+    // Section 3 was removed from the current editing view -- it's simply
+    // absent from what gets saved (reverting it, not deleting the clause).
+    expect(saved.sections.find((s) => s.sectionKey === 's3')).toBeUndefined();
     // Every other section is still blank -- untouched on the live page.
-    expect(saved.sections[0]).toEqual({ heading: '', body: '' });
+    const savedS1 = saved.sections.find((s) => s.sectionKey === 's1');
+    expect(savedS1).toEqual({ sectionKey: 's1', heading: '', body: '' });
+  });
+
+  test('removing one of the 10 standard sections reverts it (reappears blank) on the next render, rather than being permanently deleted', async () => {
+    termsHeadingInput('s1').value = 'Will be removed';
+    const s1RemoveBtn = document.querySelector(
+      '.wc-terms-section[data-section-key="s1"] [data-action="websiteContentModule.removeTermsSection"]'
+    );
+    websiteContentModule.removeTermsSection({ target: s1RemoveBtn });
+    expect(document.querySelector('.wc-terms-section[data-section-key="s1"]')).toBeNull();
+
+    await websiteContentModule.saveTermsAndConditions();
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.sections.find((s) => s.sectionKey === 's1')).toBeUndefined();
+
+    // Reload the editor from what was just saved -- section 1 is back,
+    // blank, ready to be edited or loaded again; it was never erasable.
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'terms_and_conditions', value: apiClient.upsert.mock.calls[0][1].value }],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    expect(termsHeadingInput('s1')).not.toBeNull();
+    expect(termsHeadingInput('s1').value).toBe('');
+  });
+
+  test('removing a custom (non-standard) section removes it outright -- it does not reappear after saving', async () => {
+    websiteContentModule.addTermsSection();
+    let container = document.getElementById('wcTermsSections');
+    let newSection = container.lastElementChild;
+    newSection.querySelector('[data-terms-field="heading"]').value = '11. Temporary Clause';
+    newSection.querySelector('[data-terms-field="body"]').value = 'Will be removed.';
+    websiteContentModule.removeTermsSection({
+      target: newSection.querySelector('[data-action="websiteContentModule.removeTermsSection"]'),
+    });
+
+    await websiteContentModule.saveTermsAndConditions();
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    expect(saved.sections).toHaveLength(10); // only the 10 standard ones
+
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [{ key: 'terms_and_conditions', value: apiClient.upsert.mock.calls[0][1].value }],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    container = document.getElementById('wcTermsSections');
+    expect(container.querySelectorAll('.wc-terms-section')).toHaveLength(10);
+  });
+
+  test('addTermsSection() appends a blank custom section, focuses its heading field, and marks the card dirty', () => {
+    STATE.unsavedChanges = {};
+    websiteContentModule.addTermsSection();
+
+    const container = document.getElementById('wcTermsSections');
+    expect(container.querySelectorAll('.wc-terms-section')).toHaveLength(11);
+    const newSection = container.lastElementChild;
+    expect(newSection.querySelector('[data-terms-field="heading"]').value).toBe('');
+    expect(document.activeElement).toBe(newSection.querySelector('[data-terms-field="heading"]'));
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('removeTermsSection renumbers the remaining sections and marks the card dirty', () => {
+    STATE.unsavedChanges = {};
+    const s2RemoveBtn = document.querySelector(
+      '.wc-terms-section[data-section-key="s2"] [data-action="websiteContentModule.removeTermsSection"]'
+    );
+    websiteContentModule.removeTermsSection({ target: s2RemoveBtn });
+
+    const container = document.getElementById('wcTermsSections');
+    const numbers = Array.from(container.querySelectorAll('.wc-terms-section-number')).map((el) => el.textContent);
+    expect(numbers).toHaveLength(9);
+    expect(numbers[0]).toBe('Section 1');
+    // Section 3 (now 2nd remaining) is correctly renumbered to "Section 2".
+    expect(numbers[1]).toBe('Section 2');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test("insertTermsSectionLink() inserts a markdown link into that section's body field", () => {
+    const originalPrompt = global.prompt;
+    global.prompt = jest.fn().mockReturnValueOnce('https://example.com/privacy').mockReturnValueOnce('Privacy Policy');
+    const section = document.querySelector('.wc-terms-section[data-section-key="s1"]');
+    const linkBtn = section.querySelector('[data-action="websiteContentModule.insertTermsSectionLink"]');
+
+    websiteContentModule.insertTermsSectionLink({ target: linkBtn });
+
+    expect(termsBodyInput('s1').value).toBe('[Privacy Policy](https://example.com/privacy)');
+    global.prompt = originalPrompt;
+  });
+
+  test('each section is its own collapsible <details>, with a Customized badge only for sections with saved content', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'terms_and_conditions',
+          value: JSON.stringify({ sections: [{ sectionKey: 's1', heading: 'Edited heading', body: 'Edited body' }] }),
+        },
+      ],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+
+    const detailsEls = document.querySelectorAll('#wcTermsSections details');
+    expect(detailsEls.length).toBe(websiteContentModule.TERMS_AND_CONDITIONS_SECTION_COUNT);
+    expect(detailsEls[0].querySelector('.badge').textContent).toBe('Customized');
+    expect(detailsEls[1].querySelector('.badge').textContent).toBe('Default');
   });
 });
 
 describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-121+)', () => {
+  function faqRow(catId, i) {
+    const container = document.getElementById(`wcFaqsCat_${catId}_rows`);
+    return container ? container.children[i] : null;
+  }
+  function faqRowValue(catId, i, field) {
+    const row = faqRow(catId, i);
+    const el = row && row.querySelector(`[data-faq-field="${field}"]`);
+    return el ? el.value : undefined;
+  }
+
   beforeEach(async () => {
     apiClient.select = jest.fn().mockResolvedValue({ data: [] });
     await websiteContentModule.renderFaqsPageSettings();
@@ -1576,24 +1771,185 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
 
     expect(document.getElementById('wcFaqs_intro').value).toBe('Custom intro text.');
     expect(document.getElementById('wcFaqsCat_about_heading').value).toBe('Custom About Heading');
-    expect(document.getElementById('wcFaqsCat_about_q0').value).toBe('Q1?');
-    expect(document.getElementById('wcFaqsCat_about_a0').value).toBe('A1.');
+    expect(faqRowValue('about', 0, 'question')).toBe('Q1?');
+    expect(faqRowValue('about', 0, 'answer')).toBe('A1.');
     // All 6 categories are rendered even when only one has saved data.
     expect(document.getElementById('wcFaqsCat_entering_heading')).not.toBeNull();
     expect(document.getElementById('wcFaqsCat_info_heading')).not.toBeNull();
   });
 
-  test('renders every category with headroom slots beyond its current default item count', async () => {
-    // "entering" has 10 real defaults -- slotCount is 12 (2 headroom slots).
-    expect(document.getElementById('wcFaqsCat_entering_q11')).not.toBeNull();
-    // "consumers" has 1 real default -- slotCount is 3 (2 headroom slots).
-    expect(document.getElementById('wcFaqsCat_consumers_q2')).not.toBeNull();
+  test('renders every category with headroom rows beyond its current default item count', async () => {
+    // "entering" has 10 real defaults -- slotCount is 12 (2 headroom rows).
+    expect(faqRow('entering', 11)).not.toBeNull();
+    // "consumers" has 1 real default -- slotCount is 3 (2 headroom rows).
+    expect(faqRow('consumers', 2)).not.toBeNull();
+  });
+
+  test('"Add Question" appends an extra blank, editable row to a category, focuses its Question field, and marks the card dirty', async () => {
+    STATE.unsavedChanges = {};
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    const before = rows.children.length;
+    websiteContentModule.addFaqItemRow('about');
+    expect(rows.children.length).toBe(before + 1);
+    const newRow = rows.children[before];
+    expect(newRow.querySelector('[data-faq-field="question"]').value).toBe('');
+    expect(newRow.querySelector('[data-faq-field="answer"]').value).toBe('');
+    expect(document.activeElement).toBe(newRow.querySelector('[data-faq-field="question"]'));
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('"Add Question" renumbers every row in the category, including the new one', async () => {
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    websiteContentModule.addFaqItemRow('about');
+    const numbers = Array.from(rows.querySelectorAll('.wc-faq-row-number')).map((el) => el.textContent);
+    expect(numbers[numbers.length - 1]).toBe(`${rows.children.length}.`);
+    expect(numbers[0]).toBe('1.');
+  });
+
+  test("a row's trash button removes only that row", async () => {
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    const countBefore = rows.children.length;
+    const secondRowTrashBtn = rows.children[1].querySelector('[data-action="websiteContentModule.removeFaqItemRow"]');
+    websiteContentModule.removeFaqItemRow({ target: secondRowTrashBtn });
+    expect(rows.children.length).toBe(countBefore - 1);
+  });
+
+  test('removing a row renumbers the remaining ones so there is never a gap', async () => {
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    const secondRowTrashBtn = rows.children[1].querySelector('[data-action="websiteContentModule.removeFaqItemRow"]');
+    websiteContentModule.removeFaqItemRow({ target: secondRowTrashBtn });
+    const numbers = Array.from(rows.querySelectorAll('.wc-faq-row-number')).map((el) => el.textContent);
+    expect(numbers).toEqual(numbers.map((_, i) => `${i + 1}.`));
+  });
+
+  test("insertFaqAnswerLink() inserts a markdown link into that row's Answer field", async () => {
+    const originalPrompt = global.prompt;
+    global.prompt = jest.fn().mockReturnValueOnce('https://example.com/faq-link').mockReturnValueOnce('More info');
+    const row = faqRow('about', 0);
+    const linkBtn = row.querySelector('[data-action="websiteContentModule.insertFaqAnswerLink"]');
+
+    websiteContentModule.insertFaqAnswerLink({ target: linkBtn });
+
+    expect(faqRowValue('about', 0, 'answer')).toBe('[More info](https://example.com/faq-link)');
+    global.prompt = originalPrompt;
+  });
+
+  test('renders an Insert Link button for the Page Intro field', () => {
+    const btn = document.querySelector('[data-action="websiteContentModule.insertFaqIntroLink"]');
+    expect(btn).not.toBeNull();
+    expect(document.getElementById('wcFaqs_intro').classList.contains('wc-autogrow')).toBe(true);
+  });
+
+  test('insertFaqIntroLink() inserts a markdown link into the Page Intro field and marks the card dirty', async () => {
+    STATE.unsavedChanges = {};
+    const originalPrompt = global.prompt;
+    global.prompt = jest.fn().mockReturnValueOnce('https://example.com/about').mockReturnValueOnce('About Us');
+
+    websiteContentModule.insertFaqIntroLink();
+
+    expect(document.getElementById('wcFaqs_intro').value).toBe('[About Us](https://example.com/about)');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+    global.prompt = originalPrompt;
+  });
+
+  test('once the page has been saved, a category renders exactly the saved row count -- no headroom padding, so a deleted row never resurrects as blank', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'faqs_page',
+          value: JSON.stringify({
+            categories: [{ id: 'about', heading: '', items: [{ question: 'Only one left?', answer: 'Yes.' }] }],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderFaqsPageSettings();
+
+    // "about"'s default slotCount is 5, but since the page is customized,
+    // only the 1 saved row is rendered -- not padded back up to 5.
+    expect(document.getElementById('wcFaqsCat_about_rows').children).toHaveLength(1);
+  });
+
+  test("loadFaqCategoryDefaultText() copies a category's real current heading and Q&As into its fields", async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('about');
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'about');
+    expect(document.getElementById('wcFaqsCat_about_heading').value).toBe(def.heading);
+    def.items.forEach((item, i) => {
+      expect(faqRowValue('about', i, 'question')).toBe(item.question);
+      expect(faqRowValue('about', i, 'answer')).toBe(item.answer);
+    });
+  });
+
+  test('a category loaded via loadFaqCategoryDefaultText(), then saved unchanged, round-trips the exact current text', async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('consumers');
+    await websiteContentModule.saveFaqsPage();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'consumers');
+    const consumers = saved.categories.find((c) => c.id === 'consumers');
+    expect(consumers.heading).toBe(def.heading);
+    // The loaded default item lands in the first row; every rendered row
+    // is saved now (blank or not) -- the public faqs-page.js is what
+    // filters incomplete ones out before rendering.
+    expect(consumers.items[0]).toEqual(def.items[0]);
+    expect(consumers.items.slice(1).every((item) => !item.question && !item.answer)).toBe(true);
+    // Every other category is still blank -- untouched on the live page.
+    const about = saved.categories.find((c) => c.id === 'about');
+    expect(about.heading).toBe('');
+    expect(about.items.every((item) => !item.question && !item.answer)).toBe(true);
   });
 
   test('shows a warning when loading fails', async () => {
     apiClient.select = jest.fn().mockRejectedValue(new Error('db down'));
     await websiteContentModule.renderFaqsPageSettings();
     expect(document.getElementById('wcFaqsPageContainer').innerHTML).toContain('Could not load');
+  });
+
+  test('"Your Information" default Q&As include the former hardcoded "Need more help?"/"Important Note" items, with proper mailto:/relative link syntax', () => {
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'info');
+    expect(def.items).toHaveLength(7);
+    const needMoreHelp = def.items[5];
+    const importantNote = def.items[6];
+    expect(needMoreHelp.question).toBe('Need more help?');
+    expect(needMoreHelp.answer).toContain('[info@britishtradeawards.com](mailto:info@britishtradeawards.com)');
+    expect(needMoreHelp.answer).toContain('[Terms & Conditions](/terms-and-conditions.html)');
+    expect(needMoreHelp.answer).toContain('[Privacy Policy](/privacy-policy.html)');
+    expect(needMoreHelp.answer).toContain('[Cookie Policy](/cookie-policy.html)');
+    expect(importantNote.question).toBe('Important Note');
+    expect(importantNote.answer).toContain('[Terms & Conditions](/terms-and-conditions.html)');
+  });
+
+  test('the "Your Information" category header now shows the correct, non-stale default Q&A count', async () => {
+    const detailsEls = document.querySelectorAll('#wcFaqsPageContainer details');
+    const infoDetails = Array.from(detailsEls).find((el) =>
+      el.querySelector('summary span').textContent.startsWith('Your Information')
+    );
+    expect(infoDetails.querySelector('summary span').textContent).toBe('Your Information (7 default Q&As)');
+  });
+
+  test('loadFaqCategoryDefaultText("info") loads all 7 rows, including the mailto:/relative-link items, ready to edit', async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('info');
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'info');
+    def.items.forEach((item, i) => {
+      expect(faqRowValue('info', i, 'question')).toBe(item.question);
+      expect(faqRowValue('info', i, 'answer')).toBe(item.answer);
+    });
+  });
+
+  test('insertFaqAnswerLink() inserts a working mailto: link into the "Need more help?" row of "Your Information"', async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('info');
+    const originalPrompt = global.prompt;
+    global.prompt = jest
+      .fn()
+      .mockReturnValueOnce('mailto:info@britishtradeawards.com')
+      .mockReturnValueOnce('our inbox');
+    const row = faqRow('info', 5);
+    const linkBtn = row.querySelector('[data-action="websiteContentModule.insertFaqAnswerLink"]');
+
+    websiteContentModule.insertFaqAnswerLink({ target: linkBtn });
+
+    expect(faqRowValue('info', 5, 'answer')).toContain('[our inbox](mailto:info@britishtradeawards.com)');
+    global.prompt = originalPrompt;
   });
 
   test('is collapsed by default and shows a Default badge when unconfigured', async () => {
@@ -1603,13 +1959,15 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     expect(card.querySelector('.wc-status-badge').textContent).toBe('Default');
   });
 
-  test('saves only complete (question AND answer) slots per category, dropping incomplete ones', async () => {
+  test('saves every rendered row regardless of completeness -- an incomplete row is kept as-is, not dropped', async () => {
     document.getElementById('wcFaqs_intro').value = 'New intro.';
     document.getElementById('wcFaqsCat_about_heading').value = 'New About Heading';
-    document.getElementById('wcFaqsCat_about_q0').value = 'New Q1?';
-    document.getElementById('wcFaqsCat_about_a0').value = 'New A1.';
-    // Slot 1 has a question but no answer -- must be dropped, not saved half-blank.
-    document.getElementById('wcFaqsCat_about_q1').value = 'Incomplete question with no answer?';
+    const row0 = faqRow('about', 0);
+    row0.querySelector('[data-faq-field="question"]').value = 'New Q1?';
+    row0.querySelector('[data-faq-field="answer"]').value = 'New A1.';
+    // Row 1 has a question but no answer -- saved as-is; the public page
+    // (not this save step) is what filters an incomplete item out.
+    faqRow('about', 1).querySelector('[data-faq-field="question"]').value = 'Incomplete question with no answer?';
 
     await websiteContentModule.saveFaqsPage();
 
@@ -1621,12 +1979,295 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     expect(saved.categories).toHaveLength(6);
     const about = saved.categories.find((c) => c.id === 'about');
     expect(about.heading).toBe('New About Heading');
-    expect(about.items).toEqual([{ question: 'New Q1?', answer: 'New A1.' }]);
+    expect(about.items[0]).toEqual({ question: 'New Q1?', answer: 'New A1.' });
+    expect(about.items[1]).toEqual({ question: 'Incomplete question with no answer?', answer: '' });
+  });
+
+  test('a row added via "Add Question" beyond the default rows is saved too', async () => {
+    websiteContentModule.addFaqItemRow('consumers');
+    const rows = document.getElementById('wcFaqsCat_consumers_rows');
+    const newRow = rows.children[rows.children.length - 1];
+    newRow.querySelector('[data-faq-field="question"]').value = 'Extra question?';
+    newRow.querySelector('[data-faq-field="answer"]').value = 'Extra answer.';
+
+    await websiteContentModule.saveFaqsPage();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    const consumers = saved.categories.find((c) => c.id === 'consumers');
+    expect(consumers.items).toEqual(expect.arrayContaining([{ question: 'Extra question?', answer: 'Extra answer.' }]));
   });
 
   test('shows an error toast when the save fails', async () => {
     apiClient.upsert = jest.fn().mockRejectedValue(new Error('network down'));
     await websiteContentModule.saveFaqsPage();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to save FAQs Page'), 'error');
+  });
+
+  test('shows a per-category Customized badge only for categories with saved content', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'faqs_page',
+          value: JSON.stringify({
+            categories: [{ id: 'about', heading: '', items: [{ question: 'Q?', answer: 'A.' }] }],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderFaqsPageSettings();
+
+    const detailsEls = document.querySelectorAll('#wcFaqsPageContainer details');
+    expect(detailsEls.length).toBe(websiteContentModule.FAQS_PAGE_DEFAULTS.categories.length);
+    expect(detailsEls[0].querySelector('.badge').textContent).toBe('Customized');
+    expect(detailsEls[1].querySelector('.badge').textContent).toBe('Default');
+  });
+});
+
+describe('Website Content Module - unsaved changes tracking (BTA-122+)', () => {
+  beforeEach(() => {
+    STATE.unsavedChanges = {};
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('hasUnsavedChanges is false with no dirty cards', () => {
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('hasUnsavedChanges reflects utils.markFormDirty/clearFormDirty, tracked independently per card', () => {
+    utils.markFormDirty('termsAndConditions');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+
+    utils.markFormDirty('faqsPage');
+    utils.clearFormDirty('termsAndConditions');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true); // faqsPage is still dirty
+
+    utils.clearFormDirty('faqsPage');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('hasUnsavedChanges ignores an unrelated dirty key from elsewhere in the app', () => {
+    utils.markFormDirty('settings');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('typing into a Terms & Conditions field marks the card dirty (via utils.trackUnsavedChanges)', async () => {
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+
+    const heading = document.getElementById('wcTermsSection_s1_heading');
+    heading.value = 'Edited live';
+    heading.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('typing into a FAQs Page field marks the card dirty (via utils.trackUnsavedChanges)', async () => {
+    await websiteContentModule.renderFaqsPageSettings();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+
+    const intro = document.getElementById('wcFaqs_intro');
+    intro.value = 'Edited live';
+    intro.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('addFaqItemRow and removeFaqItemRow each mark the FAQs Page card dirty', async () => {
+    await websiteContentModule.renderFaqsPageSettings();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+
+    websiteContentModule.addFaqItemRow('about');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+
+    utils.clearFormDirty('faqsPage');
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    websiteContentModule.removeFaqItemRow({ target: rows.children[0].querySelector('button') });
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('saveTermsAndConditions clears the dirty flag on a successful save', async () => {
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    utils.markFormDirty('termsAndConditions');
+    await websiteContentModule.saveTermsAndConditions();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('a failed saveTermsAndConditions leaves the dirty flag set', async () => {
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    utils.markFormDirty('termsAndConditions');
+    apiClient.upsert = jest.fn().mockRejectedValue(new Error('network down'));
+    await websiteContentModule.saveTermsAndConditions();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('saveFaqsPage clears the dirty flag on a successful save', async () => {
+    await websiteContentModule.renderFaqsPageSettings();
+    utils.markFormDirty('faqsPage');
+    await websiteContentModule.saveFaqsPage();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+});
+
+describe('Website Content Module - flashSaveButton / autoGrowTextarea (BTA-122+)', () => {
+  afterEach(() => {
+    document.body.querySelectorAll('[data-wc-test-flash]').forEach((el) => el.remove());
+    jest.useRealTimers();
+  });
+
+  test('flashSaveButton swaps a button to a success state, then restores it after a delay', () => {
+    jest.useFakeTimers();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button data-wc-test-flash data-action="websiteContentModule.saveTermsAndConditions" class="btn btn-primary">Save</button>'
+    );
+    const btn = document.querySelector('[data-action="websiteContentModule.saveTermsAndConditions"]');
+    const original = btn.innerHTML;
+
+    websiteContentModule.flashSaveButton('websiteContentModule.saveTermsAndConditions');
+    expect(btn.textContent).toContain('Saved');
+    expect(btn.classList.contains('btn-success')).toBe(true);
+    expect(btn.classList.contains('btn-primary')).toBe(false);
+
+    jest.advanceTimersByTime(2000);
+    expect(btn.innerHTML).toBe(original);
+    expect(btn.classList.contains('btn-primary')).toBe(true);
+    expect(btn.classList.contains('btn-success')).toBe(false);
+  });
+
+  test('flashSaveButton is a no-op when no matching button exists', () => {
+    expect(() => websiteContentModule.flashSaveButton('websiteContentModule.nonExistentAction')).not.toThrow();
+  });
+
+  test('autoGrowTextarea sets the textarea height from its scrollHeight', () => {
+    const ta = document.createElement('textarea');
+    document.body.appendChild(ta);
+    Object.defineProperty(ta, 'scrollHeight', { value: 150, configurable: true });
+
+    websiteContentModule.autoGrowTextarea(ta);
+
+    expect(ta.style.height).toBe('150px');
+    ta.remove();
+  });
+
+  test('autoGrowTextarea is a no-op when passed a falsy element', () => {
+    expect(() => websiteContentModule.autoGrowTextarea(null)).not.toThrow();
+  });
+});
+
+describe('Website Content Module - insertMarkdownLinkAt (BTA-123+, shared by FAQ/T&Cs Insert Link buttons)', () => {
+  let ta;
+  let originalPrompt;
+
+  beforeEach(() => {
+    ta = document.createElement('textarea');
+    ta.value = 'See details here.';
+    document.body.appendChild(ta);
+    originalPrompt = global.prompt;
+  });
+  afterEach(() => {
+    ta.remove();
+    global.prompt = originalPrompt;
+  });
+
+  test('inserts a [label](url) snippet at the cursor position and fires an input event', () => {
+    global.prompt = jest.fn().mockReturnValueOnce('https://example.com/terms').mockReturnValueOnce('our Terms');
+    ta.setSelectionRange(4, 4); // right after "See "
+    const inputHandler = jest.fn();
+    ta.addEventListener('input', inputHandler);
+
+    websiteContentModule.insertMarkdownLinkAt(ta);
+
+    expect(ta.value).toBe('See [our Terms](https://example.com/terms)details here.');
+    expect(inputHandler).toHaveBeenCalled();
+  });
+
+  test('defaults the link text to the URL itself when left blank', () => {
+    global.prompt = jest.fn().mockReturnValueOnce('https://example.com').mockReturnValueOnce('');
+    ta.value = '';
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe('[https://example.com](https://example.com)');
+  });
+
+  test('rejects a javascript: URL and leaves the textarea untouched', () => {
+    global.prompt = jest.fn().mockReturnValue('javascript:alert(1)');
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+    const before = ta.value;
+
+    websiteContentModule.insertMarkdownLinkAt(ta);
+
+    expect(ta.value).toBe(before);
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('https://'), 'error');
+    utils.showToast.mockRestore();
+  });
+
+  test('rejects a protocol-relative //host URL and leaves the textarea untouched', () => {
+    global.prompt = jest.fn().mockReturnValue('//evil.example.com');
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+    const before = ta.value;
+
+    websiteContentModule.insertMarkdownLinkAt(ta);
+
+    expect(ta.value).toBe(before);
+    utils.showToast.mockRestore();
+  });
+
+  test('accepts a relative /path URL', () => {
+    global.prompt = jest.fn().mockReturnValueOnce('/submit-entry.html').mockReturnValueOnce('enter now');
+    ta.value = '';
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe('[enter now](/submit-entry.html)');
+  });
+
+  test('accepts a valid mailto: URL', () => {
+    global.prompt = jest.fn().mockReturnValueOnce('mailto:info@britishtradeawards.com').mockReturnValueOnce('email us');
+    ta.value = '';
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe('[email us](mailto:info@britishtradeawards.com)');
+  });
+
+  test('accepts a mailto: URL with a query string (e.g. a subject line)', () => {
+    global.prompt = jest
+      .fn()
+      .mockReturnValueOnce('mailto:info@britishtradeawards.com?subject=Hello')
+      .mockReturnValueOnce('email us');
+    ta.value = '';
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe('[email us](mailto:info@britishtradeawards.com?subject=Hello)');
+  });
+
+  test.each([
+    ['mailto:', 'empty address'],
+    ['mailto:@example.com', 'missing local part'],
+    ['mailto:info@', 'missing domain'],
+    ['mailto:info', 'missing @ entirely'],
+    ['mailto:info @example.com', 'contains a space'],
+    ['mailto:info@example.com"onclick="alert(1)', 'script injection attempt via quote-break'],
+    ['mailto:<script>alert(1)</script>@example.com', 'script injection attempt via tag'],
+  ])('rejects a malformed mailto: URL (%s - %s) and leaves the textarea untouched', (badUrl) => {
+    global.prompt = jest.fn().mockReturnValue(badUrl);
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+    const before = ta.value;
+
+    websiteContentModule.insertMarkdownLinkAt(ta);
+
+    expect(ta.value).toBe(before);
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('mailto:'), 'error');
+    utils.showToast.mockRestore();
+  });
+
+  test('is a no-op when the URL prompt is cancelled', () => {
+    global.prompt = jest.fn().mockReturnValue(null);
+    const before = ta.value;
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe(before);
+  });
+
+  test('is a no-op when passed a falsy element', () => {
+    expect(() => websiteContentModule.insertMarkdownLinkAt(null)).not.toThrow();
   });
 });

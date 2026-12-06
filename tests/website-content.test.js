@@ -1905,6 +1905,53 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     expect(document.getElementById('wcFaqsPageContainer').innerHTML).toContain('Could not load');
   });
 
+  test('"Your Information" default Q&As include the former hardcoded "Need more help?"/"Important Note" items, with proper mailto:/relative link syntax', () => {
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'info');
+    expect(def.items).toHaveLength(7);
+    const needMoreHelp = def.items[5];
+    const importantNote = def.items[6];
+    expect(needMoreHelp.question).toBe('Need more help?');
+    expect(needMoreHelp.answer).toContain('[info@britishtradeawards.com](mailto:info@britishtradeawards.com)');
+    expect(needMoreHelp.answer).toContain('[Terms & Conditions](/terms-and-conditions.html)');
+    expect(needMoreHelp.answer).toContain('[Privacy Policy](/privacy-policy.html)');
+    expect(needMoreHelp.answer).toContain('[Cookie Policy](/cookie-policy.html)');
+    expect(importantNote.question).toBe('Important Note');
+    expect(importantNote.answer).toContain('[Terms & Conditions](/terms-and-conditions.html)');
+  });
+
+  test('the "Your Information" category header now shows the correct, non-stale default Q&A count', async () => {
+    const detailsEls = document.querySelectorAll('#wcFaqsPageContainer details');
+    const infoDetails = Array.from(detailsEls).find((el) =>
+      el.querySelector('summary span').textContent.startsWith('Your Information')
+    );
+    expect(infoDetails.querySelector('summary span').textContent).toBe('Your Information (7 default Q&As)');
+  });
+
+  test('loadFaqCategoryDefaultText("info") loads all 7 rows, including the mailto:/relative-link items, ready to edit', async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('info');
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'info');
+    def.items.forEach((item, i) => {
+      expect(faqRowValue('info', i, 'question')).toBe(item.question);
+      expect(faqRowValue('info', i, 'answer')).toBe(item.answer);
+    });
+  });
+
+  test('insertFaqAnswerLink() inserts a working mailto: link into the "Need more help?" row of "Your Information"', async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('info');
+    const originalPrompt = global.prompt;
+    global.prompt = jest
+      .fn()
+      .mockReturnValueOnce('mailto:info@britishtradeawards.com')
+      .mockReturnValueOnce('our inbox');
+    const row = faqRow('info', 5);
+    const linkBtn = row.querySelector('[data-action="websiteContentModule.insertFaqAnswerLink"]');
+
+    websiteContentModule.insertFaqAnswerLink({ target: linkBtn });
+
+    expect(faqRowValue('info', 5, 'answer')).toContain('[our inbox](mailto:info@britishtradeawards.com)');
+    global.prompt = originalPrompt;
+  });
+
   test('is collapsed by default and shows a Default badge when unconfigured', async () => {
     const card = document.querySelector('[data-wc-card-id="faqsPage"]');
     expect(card).not.toBeNull();

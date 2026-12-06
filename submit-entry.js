@@ -67,14 +67,14 @@
     'OUTDOOR & LANDSCAPING': [
       'Decking Company',
       'Driveway & Paving Company',
-      'Fencing Installer',
+      'Fencing Company',
       'Gardening Services',
       'Garden Outbuilding Company',
       'Landscaping & Garden Design Company',
       'Outdoor Lighting & Electrical Company',
       'Tree Surgery Services',
     ],
-    'ENERGY, TECH & SUSTAINABILITY': [
+    'TECH & GREEN ENERGY': [
       'EV Charger Installer',
       'Insulation & Energy Efficiency Company',
       'PV Installer',
@@ -88,7 +88,7 @@
       'Pest Control Company',
       'Rendering Company',
       'Scaffolding Company',
-      'Shop Fitting Company',
+      'Shopfitting Company',
       'Swimming Pool & Hot Tub Company',
       'Window & Door Installer',
     ],
@@ -97,7 +97,7 @@
       'Lifetime Achievement Award',
       'Community Impact Award',
       'Tradeswoman of the Year',
-      'Tradesman of the Year',
+      'Tradesperson of the Year',
       'New Business of the Year',
     ],
   };
@@ -118,7 +118,7 @@
     'MECHANICAL, ELECTRICAL & PLUMBING': [
       'Air-Conditioning & Ventilation Company',
       'Electrical Company',
-      'Plumbing & Heating Company',
+      'Heating & Plumbing Company',
     ],
     'CARPENTRY & JOINERY': ['Carpentry & Joinery Company', 'Timber Window Installer'],
     'FIT-OUT & FINISHING': [
@@ -133,12 +133,12 @@
     ],
     'OUTDOOR & LANDSCAPING': [
       'Driveway & Paving Company',
-      'Fencing Installer',
+      'Fencing Company',
       'Gardening Services',
       'Landscaping & Garden Design Company',
       'Tree Surgery Services',
     ],
-    'ENERGY, TECH & SUSTAINABILITY': [
+    'TECH & GREEN ENERGY': [
       'EV Charger Installer',
       'Insulation & Energy Efficiency Company',
       'PV Installer',
@@ -157,7 +157,7 @@
       'Lifetime Achievement Award',
       'Community Impact Award',
       'Tradeswoman of the Year',
-      'Tradesman of the Year',
+      'Tradesperson of the Year',
       'New Business of the Year',
     ],
   };

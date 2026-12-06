@@ -55,7 +55,7 @@ const STANDARD_CATEGORIES = {
   'OUTDOOR & LANDSCAPING': [
     'Decking Company',
     'Driveway & Paving Company',
-    'Fencing Installer',
+    'Fencing Company',
     'Gardening Services',
     'Garden Outbuilding Company',
     'Landscaping & Garden Design Company',
@@ -68,11 +68,11 @@ const STANDARD_CATEGORIES = {
     'Pest Control Company',
     'Rendering Company',
     'Scaffolding Company',
-    'Shop Fitting Company',
+    'Shopfitting Company',
     'Swimming Pool & Hot Tub Company',
     'Window & Door Installer',
   ],
-  'ENERGY, TECH & SUSTAINABILITY': [
+  'TECH & GREEN ENERGY': [
     'EV Charger Installer',
     'Insulation & Energy Efficiency Company',
     'PV Installer',
@@ -85,7 +85,7 @@ const STANDARD_CATEGORIES = {
     'Lifetime Achievement Award',
     'Community Impact Award',
     'Tradeswoman of the Year',
-    'Tradesman of the Year',
+    'Tradesperson of the Year',
     'New Business of the Year',
   ],
 };

@@ -63,7 +63,7 @@ const STANDARD_CATEGORIES = {
   'OUTDOOR & LANDSCAPING': [
     'Decking Company',
     'Driveway & Paving Company',
-    'Fencing Installer',
+    'Fencing Company',
     'Gardening Services',
     'Garden Outbuilding Company',
     'Landscaping & Garden Design Company',
@@ -71,7 +71,7 @@ const STANDARD_CATEGORIES = {
     'Tree Surgery Services',
   ],
 
-  'ENERGY, TECH & SUSTAINABILITY': [
+  'TECH & GREEN ENERGY': [
     'EV Charger Installer',
     'Insulation & Energy Efficiency Company',
     'PV Installer',
@@ -86,7 +86,7 @@ const STANDARD_CATEGORIES = {
     'Pest Control Company',
     'Rendering Company',
     'Scaffolding Company',
-    'Shop Fitting Company',
+    'Shopfitting Company',
     'Swimming Pool & Hot Tub Company',
     'Window & Door Installer',
   ],
@@ -113,7 +113,7 @@ const SMALL_CATEGORIES = {
   'MECHANICAL, ELECTRICAL & PLUMBING': [
     'Air-Conditioning & Ventilation Company',
     'Electrical Company',
-    'Plumbing & Heating Company',
+    'Heating & Plumbing Company',
   ],
 
   'CARPENTRY & JOINERY': ['Carpentry & Joinery Company', 'Timber Window Installer'],
@@ -131,13 +131,13 @@ const SMALL_CATEGORIES = {
 
   'OUTDOOR & LANDSCAPING': [
     'Driveway & Paving Company',
-    'Fencing Installer',
+    'Fencing Company',
     'Gardening Services',
     'Landscaping & Garden Design Company',
     'Tree Surgery Services',
   ],
 
-  'ENERGY, TECH & SUSTAINABILITY': [
+  'TECH & GREEN ENERGY': [
     'EV Charger Installer',
     'Insulation & Energy Efficiency Company',
     'PV Installer',

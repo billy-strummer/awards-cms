@@ -67,14 +67,14 @@
     'OUTDOOR & LANDSCAPING': [
       'Decking Company',
       'Driveway & Paving Company',
-      'Fencing Installer',
+      'Fencing Company',
       'Gardening Services',
       'Garden Outbuilding Company',
       'Landscaping & Garden Design Company',
       'Outdoor Lighting & Electrical Company',
       'Tree Surgery Services',
     ],
-    'ENERGY, TECH & SUSTAINABILITY': [
+    'TECH & GREEN ENERGY': [
       'EV Charger Installer',
       'Insulation & Energy Efficiency Company',
       'PV Installer',
@@ -88,7 +88,7 @@
       'Pest Control Company',
       'Rendering Company',
       'Scaffolding Company',
-      'Shop Fitting Company',
+      'Shopfitting Company',
       'Swimming Pool & Hot Tub Company',
       'Window & Door Installer',
     ],
@@ -97,7 +97,7 @@
       'Lifetime Achievement Award',
       'Community Impact Award',
       'Tradeswoman of the Year',
-      'Tradesman of the Year',
+      'Tradesperson of the Year',
       'New Business of the Year',
     ],
   };
@@ -141,7 +141,7 @@
       description: 'Gardening, Driveways, Fencing, Decking, Tree Surgery & more',
       ariaLabel: 'Outdoors and Landscaping — Gardening, Driveways, Fencing, Decking, Tree Surgery & more',
     },
-    'ENERGY, TECH & SUSTAINABILITY': {
+    'TECH & GREEN ENERGY': {
       image: 'energy-tech-sustainability.jpg',
       displayName: 'Tech & Green Energy',
       description: 'EV Chargers, Renewable Energy, Security Systems, Smart Homes & more',
@@ -615,7 +615,7 @@
       'This category recognises excellence in the design, supply, and installation of timber, composite, and PVC decking, including balustrades, steps, pergolas, raised platforms, and maintenance treatments.',
     'Driveway & Paving Company':
       'This category recognises excellence in the installation of driveways and paving, including block paving, resin-bound surfaces, tarmac, gravel, natural stone, patios, pathways, and drainage solutions.',
-    'Fencing Installer':
+    'Fencing Company':
       'This category recognises excellence in the supply, installation, and repair of timber, metal, and composite fencing, including gates, trellises, acoustic barriers, and security fencing.',
     'Gardening Services':
       'This category recognises excellence in gardening and horticulture services, including lawn care, planting schemes, pruning, border cultivation, pest and disease management, hedge maintenance, and seasonal maintenance programmes.',
@@ -627,7 +627,7 @@
       'This category recognises excellence in exterior electrical services, including garden lighting design and installation, security lighting, architectural and feature lighting, weatherproof outdoor power supplies, and smart automation systems.',
     'Tree Surgery Services':
       'This category recognises excellence in arboriculture services, including tree felling, crown reduction, pruning, pollarding, stump grinding, site clearance, and emergency storm response, all delivered with environmental consideration.',
-    // ENERGY, TECH & SUSTAINABILITY
+    // TECH & GREEN ENERGY
     'EV Charger Installer':
       'This category recognises excellence in electric vehicle charging services, including the supply and installation of home and workplace chargers, load management, electrical upgrades, smart charging systems, and OZEV-approved installations.',
     'Insulation & Energy Efficiency Company':
@@ -651,14 +651,14 @@
       'This category recognises excellence in rendering services, including traditional sand and cement renders, monocouche, silicone and acrylic systems, coloured and textured finishes, and external wall insulation (EWI) systems.',
     'Scaffolding Company':
       'This category recognises excellence in scaffolding and access services, including the bespoke design, erection, and dismantling of scaffolding, tower scaffolds, temporary roofs, edge protection, and safe access solutions for construction and maintenance.',
-    'Shop Fitting Company':
+    'Shopfitting Company':
       'This category recognises excellence in shopfitting services, including the design, manufacture, and installation of retail and hospitality interiors, display systems, counters, shelving, lighting, and bespoke joinery for commercial premises.',
     'Swimming Pool & Hot Tub Company':
       'This category recognises excellence in pool and spa services, including the design, installation, maintenance, and repair of swimming pools, hot tubs, and swim spas, alongside covers, plant room systems, heating, filtration, and water treatment solutions.',
     'Window & Door Installer':
       'This category recognises excellence in window and door services, including the supply and installation of uPVC, aluminium, and timber windows, composite entrance doors, bifold and sliding doors, roof lanterns, and conservatory replacements, delivered to FENSA or CERTASS standards.',
     // COMBINED categories (small regions)
-    'Plumbing & Heating Company':
+    'Heating & Plumbing Company':
       'This category recognises excellence in plumbing and heating services, including system design, installation, servicing, and repair of boilers, unvented cylinders, central heating systems, radiators, pipework, and water systems, alongside bathroom and kitchen plumbing, diagnostics, and Gas Safe registered emergency response.',
     'Carpentry & Joinery Company':
       'This category recognises excellence in carpentry and joinery, encompassing first and second fix site carpentry alongside precision workshop manufacture, including staircases, doorsets, fitted furniture, flooring systems, wall partitions, architectural features, and bespoke joinery.',
@@ -671,8 +671,8 @@
       'This category recognises a tradesperson or business making a meaningful difference in their local community, encompassing the delivery of social value through apprenticeships and mentoring, dedicated support for local charities, genuine community leadership, and a proven commitment to improving local neighbourhoods.',
     'Tradeswoman of the Year':
       'This category recognises outstanding achievement by a woman in the British construction and building services sector, encompassing exceptional craftsmanship, exemplary safe working practices, continuous professional development, and a dedication to advancing female participation in the industry.',
-    'Tradesman of the Year':
-      'This category recognises outstanding achievement by a man in the British construction and building services sector, encompassing exceptional technical craftsmanship, a professional work ethic, continuous professional development, exemplary safe working practices, and outstanding customer satisfaction.',
+    'Tradesperson of the Year':
+      'This category recognises outstanding achievement by a tradesperson in the British construction and building services sector, encompassing exceptional technical craftsmanship, a professional work ethic, continuous professional development, exemplary safe working practices, and outstanding customer satisfaction.',
     'New Business of the Year':
       'This category recognises outstanding achievement by a newly established business (trading for three years or less) within the British construction and building services sector, encompassing strong commercial growth, effective financial management, innovative service delivery, and exemplary standards of safety and customer satisfaction.',
   };

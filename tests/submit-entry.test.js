@@ -716,7 +716,7 @@ describe('getCategoriesForRegion', () => {
     const cats = entryFormApp.getCategoriesForRegion('Isle of Wight');
     // Verify it is small categories by checking a distinguishing entry
     const mep = cats['MECHANICAL, ELECTRICAL & PLUMBING'];
-    expect(mep).toContain('Plumbing & Heating Company');
+    expect(mep).toContain('Heating & Plumbing Company');
     // Standard has separate Plumbing Company and Heating Company
     expect(mep).not.toContain('Plumbing Company');
   });

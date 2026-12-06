@@ -4704,3 +4704,22 @@ User asked "is the font correct according to the brief?" (brief: "Montserrat 700
 ### XLVI.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed.
+
+## XLVII. Vehicle Livery seal: category text set in ALL CAPS, matching the seal badge's own lettering (2026-12-06)
+
+### XLVII.1 — Instruction
+
+"What do you think chief graphic designer? What about if the letters wer all in CAPS instead? Can we try that?" Gave a recommendation first (the seal badge's own lettering -- "WINNER", "BRITISH TRADE AWARDS" -- is already set in caps, so matching the category text to caps would tighten cohesion rather than fight it; tradeoff is long names get visually wider/heavier) and implemented it as a trial per the explicit "can we try that."
+
+### XLVII.2 — Changes
+
+Both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` now upper-case `categoryName` (`categoryName.toUpperCase()`) *before* passing it into `fitTextToBox` for wrapping/measurement -- not just at render time -- so the wrap decision is made against the actual wider upper-case glyphs rather than the narrower mixed-case ones (consistent with this file's standing measurement-before-render discipline from earlier sections). `buildCategoryName` itself and the main (non-livery) lockup builders are untouched -- this is livery-only, same scoping precedent as the font/border changes in this PR.
+
+### XLVII.3 — Verification
+
+- `npm run lint`: clean. `npm test` (seal-generator suite): 80/80 pass -- one existing test ("wraps a long category name without dropping any word") updated to compare against `word.toUpperCase()` instead of the original mixed case, since the livery text is now upper-cased by design; no other test needed changing (the width/height-measurement tests read back whatever text is actually rendered, so they adapted automatically). Full suite: 97/97 suites, 7,553/7,553 tests pass. `npm run build`: clean.
+- Visual QA: real-browser Playwright harness, regenerated all 12 combinations. Confirmed: reads as more cohesive with the seal badge's own caps lettering, no overflow regression even on the longest category name (the XLIV border-widening fix and XLII's containment logic both still hold with the wider upper-case glyphs), clean wrap in both layouts. Samples sent via `SendUserFile`.
+
+### XLVII.4 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still a design-stage trial per the user's standing note -- PR #396 held unmerged pending sign-off on whether to keep this.

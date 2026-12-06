@@ -1039,7 +1039,13 @@ const awardSealGeneratorModule = (() => {
     // points instead of sprawling past them.
     const sealVisualWidth = LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_WIDTH_RATIO;
     const maxTextWidth = sealVisualWidth * TEXT_WRAP_SAFETY_MARGIN;
-    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, maxTextWidth, {
+    // Upper-cased to match the seal badge's own lettering ("WINNER", "BRITISH
+    // TRADE AWARDS"), which is already set in caps -- design experiment per
+    // direct request, 2026-12-06. Upper-cased before wrapping/measuring (not
+    // just at render time) so the wrap decision is made against the actual
+    // wider glyphs, not the narrower mixed-case ones.
+    const categoryNameUpper = categoryName.toUpperCase();
+    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryNameUpper, maxTextWidth, {
       fontFamily: awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY),
       fontWeight: font.weight,
       fontStyle: font.style,
@@ -1169,18 +1175,27 @@ const awardSealGeneratorModule = (() => {
     // the true ceiling for "as tall as the seal" before width/line-count
     // force it smaller.
     const maxFontSize = Math.floor(sealVisualHeight);
-    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth * TEXT_WRAP_SAFETY_MARGIN, {
-      fontFamily: awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY),
-      fontWeight: font.weight,
-      fontStyle: font.style,
-      fontFallback: font.fallback,
-      maxFontSize,
-      minFontSize: LIVERY_HORIZONTAL_TEXT.minFontSize,
-      maxLines: LIVERY_HORIZONTAL_TEXT.maxLines,
-      letterSpacingPx: LIVERY_LETTER_SPACING_PX,
-      maxTotalHeight: sealVisualHeight,
-      lineHeightRatio: LIVERY_HORIZONTAL_TEXT.lineHeightRatio,
-    });
+    // Upper-cased to match the seal badge's own lettering (see the Stacked
+    // builder's own comment for why) -- before wrapping/measuring, not just
+    // at render time, so the wrap decision matches the actual wider glyphs.
+    const categoryNameUpper = categoryName.toUpperCase();
+    const { lines, fontSize } = fitTextToBox(
+      _measureCtx(),
+      categoryNameUpper,
+      textBlockWidth * TEXT_WRAP_SAFETY_MARGIN,
+      {
+        fontFamily: awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY),
+        fontWeight: font.weight,
+        fontStyle: font.style,
+        fontFallback: font.fallback,
+        maxFontSize,
+        minFontSize: LIVERY_HORIZONTAL_TEXT.minFontSize,
+        maxLines: LIVERY_HORIZONTAL_TEXT.maxLines,
+        letterSpacingPx: LIVERY_LETTER_SPACING_PX,
+        maxTotalHeight: sealVisualHeight,
+        lineHeightRatio: LIVERY_HORIZONTAL_TEXT.lineHeightRatio,
+      }
+    );
 
     const lineHeight = fontSize * LIVERY_HORIZONTAL_TEXT.lineHeightRatio;
     const totalVisualTextHeight =

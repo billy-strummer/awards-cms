@@ -284,27 +284,27 @@ const awardSealGeneratorModule = (() => {
   // size that still sits between the seal's own top and bottom edges.
   const LIVERY_HORIZONTAL_TEXT = { minFontSize: 40, maxLines: 6, lineHeightRatio: 1.05 };
 
-  // A small, thin rounded-rect border framing the *whole* seal, in the
-  // tier's own ink colour (not an arbitrary new colour, and not a dark
-  // neutral) -- graphic-director request, 2026-12-06, after two
-  // per-pixel-outline attempts (tracing the artwork's own alpha channel)
-  // both failed: the real crest has a lot of fine internal negative space
-  // (crown spikes, laurel veins, lettering counters), so any alpha-based
-  // "outline" either traced every one of those tiny gaps (cluttered) or,
-  // when the gaps were closed first to avoid that, collapsed into a
-  // blotchy mess with rendering artefacts. A plain geometric frame drawn
-  // around the seal's own real visual bounds (not a per-pixel trace of
-  // the artwork) sidesteps that completely -- simple, predictable, and
-  // still reads as "this seal has a border" without touching the artwork.
-  const LIVERY_SEAL_BORDER_MARGIN_RATIO = 0.05; // fraction of shieldSize, outward from the seal's real visual edge
-  const LIVERY_SEAL_BORDER_RADIUS_RATIO = 0.08; // corner rounding, fraction of shieldSize
-  const LIVERY_SEAL_BORDER_STROKE_RATIO = 0.012; // stroke width, fraction of shieldSize
-  // How far the border's own outer edge sits beyond the seal artwork's
-  // real visual edge (margin, plus half the stroke straddling that
-  // margin line) -- the shield-to-text gap measurements add this so the
-  // category text clears the new border, not just the artwork underneath
-  // it.
-  const LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO = LIVERY_SEAL_BORDER_MARGIN_RATIO + LIVERY_SEAL_BORDER_STROKE_RATIO / 2;
+  // A small, thin rounded-rect border framing the *whole lockup* -- seal
+  // plus category text together, not just the seal -- in the tier's own
+  // ink colour (not an arbitrary new colour, and not a dark neutral).
+  // Started life (2026-12-06) as a seal-only frame; widened the same day
+  // to wrap the whole composition per direct follow-up feedback ("border
+  // around whole content, not just the seal"). Two earlier per-pixel-
+  // outline attempts (tracing the artwork's own alpha channel) were tried
+  // and rejected before this: the real crest has a lot of fine internal
+  // negative space (crown spikes, laurel veins, lettering counters), so
+  // any alpha-based "outline" either traced every one of those tiny gaps
+  // (cluttered) or, when the gaps were closed first to avoid that,
+  // collapsed into a blotchy mess with rendering artefacts. A plain
+  // geometric frame drawn around the real rendered content's own bounds
+  // (not a per-pixel trace of the artwork) sidesteps that completely --
+  // simple, predictable, and reads as a clean frame around the lockup
+  // without touching the artwork or reintroducing the "boxed card" look
+  // that an earlier redesign's backing-plate treatment was rejected for
+  // (this is a thin outline only, never a filled plate).
+  const LIVERY_CONTENT_BORDER_MARGIN_RATIO = 0.05; // fraction of shieldSize, outward from the content's real edges
+  const LIVERY_CONTENT_BORDER_RADIUS_RATIO = 0.08; // corner rounding, fraction of shieldSize
+  const LIVERY_CONTENT_BORDER_STROKE_RATIO = 0.012; // stroke width, fraction of shieldSize
 
   /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
@@ -826,25 +826,26 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * A small, thin rounded-rect border framing the *whole* Vehicle Livery
-   * seal -- in the tier's own ink colour -- sized to the seal artwork's
-   * own real visual bounds (SEAL_VISUAL_LEFT/TOP/RIGHT/BOTTOM_RATIO) plus
-   * a small outward margin, not its full square. A plain geometric frame,
-   * not a per-pixel trace of the artwork's own alpha channel (see
-   * LIVERY_SEAL_BORDER_MARGIN_RATIO's own comment for why).
-   * @param {number} shieldSize - the shield's own rendered width/height
+   * A small, thin rounded-rect border framing the *whole Vehicle Livery
+   * lockup* -- seal plus category text together -- in the tier's own ink
+   * colour, sized to the real rendered content's own bounds (explicit
+   * x/y/width/height in canvas coordinates, not shield-local ones, since
+   * the content spans both the shield's own `<g>` and the separately
+   * positioned `<text>`) plus a small outward margin already folded into
+   * the box the caller passes in. A plain geometric frame, not a
+   * per-pixel trace of the artwork's own alpha channel (see
+   * LIVERY_CONTENT_BORDER_MARGIN_RATIO's own comment for why).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} width
+   * @param {number} height
    * @param {string} colour - the tier's own ink colour
+   * @param {number} strokeWidth
+   * @param {number} radius - corner rounding
    * @returns {string} a `<rect>` fragment
    */
-  function _buildLiverySealBorderFragment(shieldSize, colour) {
-    const margin = shieldSize * LIVERY_SEAL_BORDER_MARGIN_RATIO;
-    const left = shieldSize * SEAL_VISUAL_LEFT_RATIO - margin;
-    const top = shieldSize * SEAL_VISUAL_TOP_RATIO - margin;
-    const right = shieldSize * SEAL_VISUAL_RIGHT_RATIO + margin;
-    const bottom = shieldSize * SEAL_VISUAL_BOTTOM_RATIO + margin;
-    const strokeWidth = shieldSize * LIVERY_SEAL_BORDER_STROKE_RATIO;
-    const radius = shieldSize * LIVERY_SEAL_BORDER_RADIUS_RATIO;
-    return `<rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" rx="${radius}" fill="none" stroke="${colour}" stroke-width="${strokeWidth}"/>`;
+  function _buildLiveryContentBorderFragment(x, y, width, height, colour, strokeWidth, radius) {
+    return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="none" stroke="${colour}" stroke-width="${strokeWidth}"/>`;
   }
 
   /**
@@ -1051,35 +1052,69 @@ const awardSealGeneratorModule = (() => {
     const lineHeight = fontSize * LIVERY_STACKED_TEXT.lineHeightRatio;
     const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
     // The seal artwork's own real visual bottom edge, not the full square
-    // it's rendered into (see SEAL_VISUAL_BOTTOM_RATIO's own comment) --
-    // plus the new border's own outward extent, so the text clears the
-    // border itself, not just the artwork underneath it.
-    const shieldVisualBottom =
-      LIVERY_STACKED_SHIELD_TOP +
-      LIVERY_STACKED_SHIELD_SIZE * (SEAL_VISUAL_BOTTOM_RATIO + LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO);
+    // it's rendered into (see SEAL_VISUAL_BOTTOM_RATIO's own comment).
+    const shieldVisualBottom = LIVERY_STACKED_SHIELD_TOP + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_BOTTOM_RATIO;
     const textVisualTop = shieldVisualBottom + LIVERY_GAP_SHIELD_TO_TEXT;
     const firstLineBaselineY = textVisualTop + fontSize * TEXT_ASCENT_RATIO;
     const totalVisualTextHeight =
       fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    const textVisualBottom = textVisualTop + totalVisualTextHeight;
     // Sized to the actual content (shield + gap + text + a small constant
     // margin), not a fixed worst-case height -- this is what removes any
     // excess dead space a short title would otherwise leave below it.
     const canvasHeight = Math.ceil(textVisualTop + totalVisualTextHeight + LIVERY_STACKED_BOTTOM_MARGIN);
-    const borderFragment = _buildLiverySealBorderFragment(LIVERY_STACKED_SHIELD_SIZE, textColour);
     const tspans = lines
       .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
     const fontFamilyAttr = font.fallback ? `${font.family}, ${font.fallback}` : font.family;
 
+    // The whole-lockup border frames the seal's own real visual bounds
+    // *and* the text block together, in one frame -- not the seal alone
+    // (see LIVERY_CONTENT_BORDER_MARGIN_RATIO's own comment). Horizontally
+    // that's normally the seal's own real left/right edges, since wrapped
+    // lines are capped to that same width -- *except* a single unbreakable
+    // word wider than that width is a documented, accepted overflow case
+    // (see wrapTextLines' own comment), which used to be invisible but
+    // would otherwise now visibly clip against a drawn border line. Measuring
+    // the actual widest rendered line and widening the frame to cover it
+    // (never narrower than the seal) avoids that regardless of which case
+    // applies, using the same registered measurement-font bytes fitTextToBox
+    // itself used (see _measurementFontFamily's own comment).
+    const measureCtx = _measureCtx();
+    const measureFamily = font.fallback
+      ? `${awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY)}, ${font.fallback}`
+      : awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY);
+    measureCtx.font = `${font.style === 'italic' ? 'italic ' : ''}${font.weight} ${fontSize}px ${measureFamily}`;
+    if (LIVERY_LETTER_SPACING_PX && 'letterSpacing' in measureCtx) {
+      measureCtx.letterSpacing = `${LIVERY_LETTER_SPACING_PX}px`;
+    }
+    const widestLineWidth = Math.max(...lines.map((line) => measureCtx.measureText(line).width));
+    const borderMargin = LIVERY_STACKED_SHIELD_SIZE * LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    const sealLeftAbs = shieldX + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_LEFT_RATIO;
+    const sealRightAbs = shieldX + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_RIGHT_RATIO;
+    const contentLeft = Math.min(sealLeftAbs, centerX - widestLineWidth / 2);
+    const contentRight = Math.max(sealRightAbs, centerX + widestLineWidth / 2);
+    const contentTop = LIVERY_STACKED_SHIELD_TOP + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_TOP_RATIO;
+    const borderFragment = _buildLiveryContentBorderFragment(
+      contentLeft - borderMargin,
+      contentTop - borderMargin,
+      contentRight - contentLeft + borderMargin * 2,
+      textVisualBottom - contentTop + borderMargin * 2,
+      textColour,
+      LIVERY_STACKED_SHIELD_SIZE * LIVERY_CONTENT_BORDER_STROKE_RATIO,
+      LIVERY_STACKED_SHIELD_SIZE * LIVERY_CONTENT_BORDER_RADIUS_RATIO
+    );
+
     const svg = `
       <svg width="${canvasWidth}" height="${canvasHeight}" xmlns="http://www.w3.org/2000/svg">
         <defs><style>${fontFaceCss}</style></defs>
         <rect width="${canvasWidth}" height="${canvasHeight}" fill="white"/>
-        <g transform="translate(${shieldX}, ${LIVERY_STACKED_SHIELD_TOP})">${sealFragment}${borderFragment}</g>
+        <g transform="translate(${shieldX}, ${LIVERY_STACKED_SHIELD_TOP})">${sealFragment}</g>
         <text x="${centerX}" y="${firstLineBaselineY}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           letter-spacing="${LIVERY_LETTER_SPACING_PX}"
           font-size="${fontSize}" fill="${textColour}">${tspans}</text>
+        ${borderFragment}
       </svg>`;
     return { svg, width: canvasWidth, height: canvasHeight };
   }
@@ -1118,12 +1153,8 @@ const awardSealGeneratorModule = (() => {
     );
 
     // The seal artwork's own real visual right edge, not the full square
-    // it's rendered into (see SEAL_VISUAL_RIGHT_RATIO's own comment) --
-    // plus the border's own outward extent, so the text clears the border
-    // itself, not just the artwork underneath it.
-    const shieldVisualRight =
-      HORIZONTAL_SHIELD_LEFT +
-      LIVERY_HORIZONTAL_SHIELD_SIZE * (SEAL_VISUAL_RIGHT_RATIO + LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO);
+    // it's rendered into (see SEAL_VISUAL_RIGHT_RATIO's own comment).
+    const shieldVisualRight = HORIZONTAL_SHIELD_LEFT + LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_RIGHT_RATIO;
     const textBlockLeft = shieldVisualRight + LIVERY_HORIZONTAL_TEXT_LEFT_PADDING;
     const textBlockWidth = LIVERY_HORIZONTAL_CANVAS.width - textBlockLeft - LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING;
     // The seal's own real visual top/bottom edges -- the text's own block
@@ -1169,17 +1200,50 @@ const awardSealGeneratorModule = (() => {
       )
       .join('');
     const fontFamilyAttr = font.fallback ? `${font.family}, ${font.fallback}` : font.family;
-    const borderFragment = _buildLiverySealBorderFragment(LIVERY_HORIZONTAL_SHIELD_SIZE, textColour);
+
+    // The whole-lockup border frames the seal's own real visual bounds
+    // *and* the text block together (see LIVERY_CONTENT_BORDER_MARGIN_RATIO's
+    // own comment). Vertically that's the seal's own real top/bottom edges
+    // (the text is already vertically centred within that same band, so it
+    // never exceeds this span); horizontally it's the seal's own real left
+    // edge through to the text's own actual widest rendered line -- not the
+    // full remaining canvas width, which would leave a short name's border
+    // trailing off into empty space. Measured with the same registered
+    // measurement-font bytes fitTextToBox itself used to choose this wrap,
+    // so it matches what's actually rendered (see _measurementFontFamily's
+    // own comment).
+    const measureCtx = _measureCtx();
+    const measureFamily = font.fallback
+      ? `${awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY)}, ${font.fallback}`
+      : awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY);
+    measureCtx.font = `${font.style === 'italic' ? 'italic ' : ''}${font.weight} ${fontSize}px ${measureFamily}`;
+    if (LIVERY_LETTER_SPACING_PX && 'letterSpacing' in measureCtx) {
+      measureCtx.letterSpacing = `${LIVERY_LETTER_SPACING_PX}px`;
+    }
+    const textContentWidth = Math.max(...lines.map((line) => measureCtx.measureText(line).width));
+    const borderMargin = LIVERY_HORIZONTAL_SHIELD_SIZE * LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    const contentLeft = HORIZONTAL_SHIELD_LEFT + LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_LEFT_RATIO;
+    const contentRight = textBlockLeft + textContentWidth;
+    const borderFragment = _buildLiveryContentBorderFragment(
+      contentLeft - borderMargin,
+      sealVisualTop - borderMargin,
+      contentRight - contentLeft + borderMargin * 2,
+      sealVisualHeight + borderMargin * 2,
+      textColour,
+      LIVERY_HORIZONTAL_SHIELD_SIZE * LIVERY_CONTENT_BORDER_STROKE_RATIO,
+      LIVERY_HORIZONTAL_SHIELD_SIZE * LIVERY_CONTENT_BORDER_RADIUS_RATIO
+    );
 
     return `
       <svg width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
         <defs><style>${fontFaceCss}</style></defs>
         <rect width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" fill="white"/>
-        <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}${borderFragment}</g>
+        <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
         <text x="${textBlockLeft}" y="${firstLineBaselineY}" text-anchor="start"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           letter-spacing="${LIVERY_LETTER_SPACING_PX}"
           font-size="${fontSize}" fill="${textColour}">${tspans}</text>
+        ${borderFragment}
       </svg>`;
   }
 
@@ -1285,10 +1349,9 @@ const awardSealGeneratorModule = (() => {
     SEAL_VISUAL_BOTTOM_RATIO,
     SEAL_VISUAL_WIDTH_RATIO,
     SEAL_VISUAL_HEIGHT_RATIO,
-    LIVERY_SEAL_BORDER_MARGIN_RATIO,
-    LIVERY_SEAL_BORDER_RADIUS_RATIO,
-    LIVERY_SEAL_BORDER_STROKE_RATIO,
-    LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO,
+    LIVERY_CONTENT_BORDER_MARGIN_RATIO,
+    LIVERY_CONTENT_BORDER_RADIUS_RATIO,
+    LIVERY_CONTENT_BORDER_STROKE_RATIO,
     resolveSealTier,
     resolveSealYear,
     buildCategoryName,

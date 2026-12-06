@@ -699,82 +699,106 @@ describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHori
   });
 
   test.each(['nominee', 'winner', 'top3', 'finalist'])(
-    "%s: has a thin rounded-rect border framing the whole seal, stroked in that tier's own ink colour (not a new/arbitrary colour) with no fill -- graphic-director request after the alpha-trace outline attempts looked bad",
+    "%s: has a thin rounded-rect border framing the whole lockup (seal and category text together), stroked in that tier's own ink colour (not a new/arbitrary colour) with no fill -- widened from a seal-only frame per direct follow-up feedback",
     async (tier) => {
       const ink = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
       const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg(tier, '2026', 'Best Plumber');
       const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(tier, '2026', 'Best Plumber');
       for (const svg of [stacked.svg, horizontal]) {
-        const borderMatch = svg.match(/<rect[^>]*stroke="([^"]+)"[^>]*\/>/);
-        expect(borderMatch).toBeTruthy();
+        // The border is the LAST <rect> in the document -- a top-level
+        // sibling after both the shield's <g> and the <text>, not nested
+        // inside the shield's own group (it has to span both).
+        const rectMatches = [...svg.matchAll(/<rect[^>]*stroke="([^"]+)"[^>]*\/>/g)];
+        expect(rectMatches.length).toBeGreaterThan(0);
+        const borderMatch = rectMatches[rectMatches.length - 1];
         expect(borderMatch[1]).toBe(ink);
         expect(borderMatch[0]).toContain('fill="none"');
+        // comes after the closing </text>, not before it
+        expect(svg.indexOf(borderMatch[0])).toBeGreaterThan(svg.indexOf('</text>'));
       }
     }
   );
 
-  test("the border sits outside the seal artwork's own real visual bounds (a small outward margin), not tracing the artwork itself", async () => {
+  test("the whole-lockup border's bounds encompass both the seal's own real visual bounds and the rendered text block, not just the seal -- Stacked", async () => {
     const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
     const shieldSize = awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE;
-    const borderMatch = stacked.svg.match(
-      /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="none" stroke="#8a6914" stroke-width="([\d.]+)"\/>/
-    );
-    expect(borderMatch).toBeTruthy();
-    const [, x, y, width, height, , strokeWidth] = borderMatch.map(Number);
-    const expectedLeft =
-      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_LEFT_RATIO -
-      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
-    const expectedTop =
-      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_TOP_RATIO -
-      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
-    const expectedRight =
-      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_RIGHT_RATIO +
-      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
-    const expectedBottom =
-      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_BOTTOM_RATIO +
-      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
-    expect(x).toBeCloseTo(expectedLeft, 3);
-    expect(y).toBeCloseTo(expectedTop, 3);
-    expect(width).toBeCloseTo(expectedRight - expectedLeft, 3);
-    expect(height).toBeCloseTo(expectedBottom - expectedTop, 3);
-    // thin, not bold -- a small fraction of the shield's own size
-    expect(strokeWidth).toBeCloseTo(shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_STROKE_RATIO, 3);
-    expect(strokeWidth / shieldSize).toBeLessThan(0.02);
-  });
-
-  test("Stacked/Horizontal gap-to-text math clears the border's own outer edge, not just the bare artwork edge underneath it", async () => {
-    // same containment tests above (lines-within-visual-width /
-    // text-within-visual-height) already pass with the border wired in,
-    // which confirms the border's outward extent was folded into the
-    // existing shieldVisualBottom/shieldVisualRight gap math rather than
-    // the text just happening to clear it by coincidence.
-    const outerExtentRatio = awardSealGeneratorModule.LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO;
-    expect(outerExtentRatio).toBeCloseTo(
-      awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO +
-        awardSealGeneratorModule.LIVERY_SEAL_BORDER_STROKE_RATIO / 2,
-      6
-    );
-    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
-    const shieldSize = awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE;
-    const borderBottom =
-      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_BOTTOM_RATIO +
-      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO +
-      (shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_STROKE_RATIO) / 2;
-    const shieldTopConst = (() => {
-      // LIVERY_STACKED_SHIELD_TOP isn't exported; derive the first <g>'s own translate-y instead.
-      const m = stacked.svg.match(/<g transform="translate\([\d.]+, ([\d.]+)\)">/);
-      return parseFloat(m[1]);
-    })();
-    // Scoped to the category-name <text> element specifically (identified
-    // by its Montserrat font-family) -- the fallback shield's own ribbon
-    // label is also a text-anchor="middle" element and would otherwise be
-    // matched instead.
+    const rectMatches = [
+      ...stacked.svg.matchAll(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="none" stroke="#8a6914" stroke-width="([\d.]+)"\/>/g
+      ),
+    ];
+    expect(rectMatches.length).toBe(1);
+    const [, x, y, width, height, , strokeWidth] = rectMatches[0].map(Number);
+    // Scoped to the category-name <text> element specifically.
     const textY = parseFloat(
       stacked.svg.match(/<text x="[\d.]+" y="([\d.]+)" text-anchor="middle"\s+font-family="Montserrat/)[1]
     );
     const fontSize = parseFloat(stacked.svg.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
-    const textTop = textY - fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO;
-    expect(textTop).toBeGreaterThanOrEqual(shieldTopConst + borderBottom);
+    const lineCount = [...stacked.svg.matchAll(/<tspan /g)].length;
+    const lineHeight = fontSize * awardSealGeneratorModule.LIVERY_STACKED_TEXT.lineHeightRatio;
+    const totalTextHeight =
+      fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO +
+      (lineCount - 1) * lineHeight +
+      fontSize * awardSealGeneratorModule.TEXT_DESCENT_RATIO;
+    const textBottom = textY - fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO + totalTextHeight;
+    const margin = shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    // Border's bottom edge must reach (at least) the text's own bottom edge
+    // plus the margin -- i.e. it really does wrap the text, not just the seal.
+    expect(y + height).toBeGreaterThanOrEqual(textBottom + margin - 0.5);
+    // thin, not bold -- a small fraction of the shield's own size
+    expect(strokeWidth).toBeCloseTo(shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_STROKE_RATIO, 3);
+    expect(strokeWidth / shieldSize).toBeLessThan(0.02);
+    expect(x).toBeGreaterThan(0);
+    expect(y).toBeGreaterThan(0);
+    expect(x + width).toBeLessThan(stacked.width);
+  });
+
+  test("the whole-lockup border's bounds encompass both the seal's own real visual bounds and the rendered text block, not just the seal -- Horizontal", async () => {
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', HAMMERSMITH_HVAC);
+    const shieldSize = awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE;
+    const rectMatches = [
+      ...horizontal.matchAll(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="none" stroke="#8a6914" stroke-width="([\d.]+)"\/>/g
+      ),
+    ];
+    expect(rectMatches.length).toBe(1);
+    const [, x, , width, , , strokeWidth] = rectMatches[0].map(Number);
+    const textX = parseFloat(horizontal.match(/<text x="([\d.]+)" y="[\d.]+" text-anchor="start"/)[1]);
+    const margin = shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    // Border's right edge must reach past the text's own left edge by more
+    // than just the margin alone -- i.e. it actually extends across the
+    // text block, not just the seal's own narrow column on the left.
+    expect(x + width).toBeGreaterThan(textX + margin);
+    expect(strokeWidth).toBeCloseTo(shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_STROKE_RATIO, 3);
+    expect(strokeWidth / shieldSize).toBeLessThan(0.02);
+  });
+
+  test('the whole-lockup border never reaches the literal canvas edge, for both a short and a long category name', async () => {
+    for (const name of [KENT_LOCKSMITH, HAMMERSMITH_HVAC]) {
+      // eslint-disable-next-line no-await-in-loop
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('top3', '2026', name);
+      // eslint-disable-next-line no-await-in-loop
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('top3', '2026', name);
+      const stackedRect = stacked.svg.match(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="[\d.]+" fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/
+      );
+      expect(stackedRect).toBeTruthy();
+      const [, sx, sy, sw, sh] = stackedRect.map(Number);
+      expect(sx).toBeGreaterThan(0);
+      expect(sy).toBeGreaterThan(0);
+      expect(sx + sw).toBeLessThan(stacked.width);
+      expect(sy + sh).toBeLessThan(stacked.height);
+
+      const horizontalRect = horizontal.match(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="[\d.]+" fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/
+      );
+      expect(horizontalRect).toBeTruthy();
+      const [, hx, hy, hw, hh] = horizontalRect.map(Number);
+      expect(hx).toBeGreaterThan(0);
+      expect(hy).toBeGreaterThan(0);
+      expect(hx + hw).toBeLessThan(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width);
+      expect(hy + hh).toBeLessThan(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height);
+    }
   });
 });
 

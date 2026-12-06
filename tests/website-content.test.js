@@ -2176,6 +2176,43 @@ describe('Website Content Module - insertMarkdownLinkAt (BTA-123+, shared by FAQ
     expect(ta.value).toBe('[enter now](/submit-entry.html)');
   });
 
+  test('accepts a valid mailto: URL', () => {
+    global.prompt = jest.fn().mockReturnValueOnce('mailto:info@britishtradeawards.com').mockReturnValueOnce('email us');
+    ta.value = '';
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe('[email us](mailto:info@britishtradeawards.com)');
+  });
+
+  test('accepts a mailto: URL with a query string (e.g. a subject line)', () => {
+    global.prompt = jest
+      .fn()
+      .mockReturnValueOnce('mailto:info@britishtradeawards.com?subject=Hello')
+      .mockReturnValueOnce('email us');
+    ta.value = '';
+    websiteContentModule.insertMarkdownLinkAt(ta);
+    expect(ta.value).toBe('[email us](mailto:info@britishtradeawards.com?subject=Hello)');
+  });
+
+  test.each([
+    ['mailto:', 'empty address'],
+    ['mailto:@example.com', 'missing local part'],
+    ['mailto:info@', 'missing domain'],
+    ['mailto:info', 'missing @ entirely'],
+    ['mailto:info @example.com', 'contains a space'],
+    ['mailto:info@example.com"onclick="alert(1)', 'script injection attempt via quote-break'],
+    ['mailto:<script>alert(1)</script>@example.com', 'script injection attempt via tag'],
+  ])('rejects a malformed mailto: URL (%s - %s) and leaves the textarea untouched', (badUrl) => {
+    global.prompt = jest.fn().mockReturnValue(badUrl);
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+    const before = ta.value;
+
+    websiteContentModule.insertMarkdownLinkAt(ta);
+
+    expect(ta.value).toBe(before);
+    expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('mailto:'), 'error');
+    utils.showToast.mockRestore();
+  });
+
   test('is a no-op when the URL prompt is cancelled', () => {
     global.prompt = jest.fn().mockReturnValue(null);
     const before = ta.value;

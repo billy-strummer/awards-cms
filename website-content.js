@@ -67,6 +67,29 @@ const websiteContentModule = {
   SAFE_LINK_URL_RE: /^(https?:\/\/|\/(?!\/))/,
 
   /**
+   * A `mailto:` link with a plausible, fully-formed email address --
+   * local-part@domain.tld, optionally followed by a `?subject=...`-style
+   * query string. Deliberately stricter than the prefix-only check above:
+   * `mailto:` alone, a missing `@`/domain, any whitespace, or anything
+   * that isn't a bare address (e.g. an attempted `"><script>` break-out)
+   * all fail this and are rejected outright, never reaching the point
+   * where a prefix match alone would have let them through. Shared with
+   * the public-page link renderers, same reasoning as SAFE_LINK_URL_RE.
+   * @type {RegExp}
+   */
+  MAILTO_RE: /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\?\S*)?$/i,
+
+  /**
+   * Whether a URL is safe to turn into a real link: http(s)://, a single
+   * leading "/", or a valid `mailto:` address.
+   * @param {string} url
+   * @returns {boolean}
+   */
+  isSafeLinkUrl(url) {
+    return this.SAFE_LINK_URL_RE.test(url) || this.MAILTO_RE.test(url);
+  },
+
+  /**
    * Inserts a markdown-style [label](url) link at the cursor position of
    * a textarea -- backs the "Insert a link" button on FAQ answers and
    * Terms & Conditions section bodies. Prompts for the URL first so an
@@ -79,11 +102,11 @@ const websiteContentModule = {
    */
   insertMarkdownLinkAt(textareaEl) {
     if (!textareaEl) return;
-    const rawUrl = prompt('Link URL (must start with https://, http://, or /):', 'https://');
+    const rawUrl = prompt('Link URL (must start with https://, http://, /, or mailto:):', 'https://');
     if (!rawUrl) return;
     const url = rawUrl.trim();
-    if (!this.SAFE_LINK_URL_RE.test(url)) {
-      utils.showToast('Link URL must start with https://, http://, or a single /', 'error');
+    if (!this.isSafeLinkUrl(url)) {
+      utils.showToast('Link URL must start with https://, http://, a single /, or be a valid mailto: address', 'error');
       return;
     }
     const rawLabel = prompt('Link text to display:', url);
@@ -2593,7 +2616,7 @@ const websiteContentModule = {
       const customized = !!row;
 
       const bodyHtml = `
-        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Each category's heading and questions start blank -- showing the real current wording only as grey placeholder text, which can't be edited directly -- so saving without touching a category leaves it exactly as it is on the live page. Click <strong>Load Current Text to Edit</strong> to bring a category's actual current heading and Q&amp;As into the fields below so you can edit them in place. Use <strong>Add Question</strong> to add extra Q&amp;A rows beyond the current ones, or the trash icon to remove a row. Leave a question or answer blank to drop it -- blank rows are never shown on the live page. Use <strong>Insert Link</strong> on the Intro or any answer to add a <code>[link text](https://...)</code> hyperlink, rendered safely on the live page.</p>
+        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Each category's heading and questions start blank -- showing the real current wording only as grey placeholder text, which can't be edited directly -- so saving without touching a category leaves it exactly as it is on the live page. Click <strong>Load Current Text to Edit</strong> to bring a category's actual current heading and Q&amp;As into the fields below so you can edit them in place. Use <strong>Add Question</strong> to add extra Q&amp;A rows beyond the current ones, or the trash icon to remove a row. Leave a question or answer blank to drop it -- blank rows are never shown on the live page. Use <strong>Insert Link</strong> on the Intro or any answer to add a <code>[link text](https://...)</code> hyperlink (or <code>mailto:</code> for an email address), rendered safely on the live page.</p>
         <div class="mb-3">
           <div class="d-flex align-items-center justify-content-between mb-1">
             <label for="wcFaqs_intro" class="form-label small mb-0">Page Intro</label>

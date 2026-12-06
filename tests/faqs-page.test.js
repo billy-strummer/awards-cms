@@ -274,6 +274,62 @@ describe('faqs-page.js', () => {
     expect(document.querySelector('#faq-about .accordion-body a')).toBeNull();
   });
 
+  test('renders a safe mailto: link in the Page Intro without target/rel', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: { intro: 'Questions? [Email us](mailto:info@britishtradeawards.com) any time.' },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.getElementById('faq-intro').querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+    expect(link.textContent).toBe('Email us');
+  });
+
+  test('renders a safe mailto: link in an answer without target/rel', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            items: [
+              {
+                question: 'How do I contact you?',
+                answer: 'Reach us at [our inbox](mailto:info@britishtradeawards.com).',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.querySelector('#faq-about .accordion-body a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('mailto:info@britishtradeawards.com');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+  });
+
+  test('leaves a malformed mailto: link as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: { intro: 'Email [us](mailto:not-an-email) for help.' },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const intro = document.getElementById('faq-intro');
+    expect(intro.querySelector('a')).toBeNull();
+    expect(intro.textContent).toContain('[us](mailto:not-an-email)');
+  });
+
   test('does not throw when the fetch fails', async () => {
     buildDom();
     global.fetch = jest.fn().mockRejectedValue(new Error('network down'));

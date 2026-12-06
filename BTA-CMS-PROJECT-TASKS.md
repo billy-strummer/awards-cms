@@ -4602,3 +4602,38 @@ The user asked for exact dimensional rules on the redesigned (XLI) light-ground 
 ### XLII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.
+
+## XLIII. Vehicle Livery seal: a thin tier-coloured border framing the whole seal (2026-12-06)
+
+### XLIII.1 — Instruction
+
+The user asked whether the Vehicle Livery seal artwork itself could be made "more bold" and, after an exploratory recommendation, authorised ("Lets promote you to graphic director on this") an attempt at reinforcing it at export time rather than hand-redrawing the asset. Two alpha-channel-based attempts were tried and rejected on sight before landing on the approach actually shipped here; the user's own follow-up instruction after rejecting those -- "What about a small thin boarder around the whole thing. Keep colour same as seal colour." -- is what this section implements.
+
+### XLIII.2 — Rejected attempts (not shipped; reverted to the clean XLII baseline before any commit)
+
+- **`feMorphology` dilate + `feFlood`/`feComposite` outline, plus a `feColorMatrix` saturation boost.** Implemented correctly (code worked, lint clean, 74/74 tests passed) but visually traced *every* internal transparent gap in the real seal artwork -- crown spikes, laurel-leaf veins, lettering counters, the double-ring border gaps -- producing a cluttered black tracery rather than a clean bold outline. A genuine design finding from real rendering, not a code bug.
+- **Morphological "closing"** (dilate then erode at the same radius, to bridge those small internal gaps before outlining), tried at two radii via direct debug scripts: both produced blotchy, moire/checkerboard-artifact-ridden results, visually worse than the plain outline.
+- **Saturation boost alone**: technically clean, no artifacts, but barely perceptible on the gold-gradient artwork -- not meaningfully "bolder" on its own.
+- All three were visually tested via the Playwright QA harness before being rejected, and all source/test changes were discarded (`git checkout -- award-seal-generator.js tests/award-seal-generator.test.js`, after confirming via `git status --short` that nothing had been committed) rather than shipped. The user rejected the result and proposed the simpler border approach directly.
+
+### XLIII.3 — What shipped: a plain geometric rounded-rect border
+
+Rather than any per-pixel trace of the artwork's own alpha channel (the common failure mode of all three rejected attempts above), the border is a single `<rect>` sized to the seal's own real visual bounds (`SEAL_VISUAL_LEFT/TOP/RIGHT/BOTTOM_RATIO`, from XLII) plus a small fixed outward margin -- a plain geometric frame around the seal, not a trace of its detail.
+
+- Four new constants: `LIVERY_SEAL_BORDER_MARGIN_RATIO` (0.05, outward margin as a fraction of the shield's own render size), `LIVERY_SEAL_BORDER_RADIUS_RATIO` (0.08, corner rounding), `LIVERY_SEAL_BORDER_STROKE_RATIO` (0.012, stroke width -- genuinely thin, well under 2% of the shield size), and a derived `LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO` (margin + half the stroke width, i.e. how far the border's own *outer* edge sits beyond the seal's bare visual edge).
+- New helper `_buildLiverySealBorderFragment(shieldSize, colour)` returns the `<rect>` fragment; both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` append it as a sibling to `sealFragment` inside the same shield-wrapping `<g transform="translate(...)">` group, passing `textColour` -- the same `SEAL_TEXT_COLOURS[tier]` value already used for the category text -- so the border is always the tier's own ink colour, never a new/arbitrary one, per the user's explicit "keep colour same as seal colour" instruction.
+- The existing gap-to-text spacing math (`shieldVisualBottom` in Stacked, `shieldVisualRight` in Horizontal) now folds in `LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO` so the category text clears the new border's own outer edge, not just the bare artwork edge underneath it -- the border never crowds or overlaps the text.
+- A rectangle (not an ellipse/circle) was used deliberately: the seal's real silhouette is a medallion plus a ribbon banner that protrudes further at the bottom (width ratio ~0.877 vs height ratio ~0.910 -- taller than wide), so a rectangle is guaranteed not to clip the ribbon's tails the way a tighter curved frame could.
+
+### XLIII.4 — Verification
+
+- `npm run lint`: clean.
+- `npm test` (`tests/award-seal-generator.test.js`): **79/79 pass** (net +6 over XLII's 73 -- new tests: the border exists per-tier with `fill="none"` and `stroke` equal to that tier's own ink colour, not an arbitrary new one; the border's exact geometry matches the seal's real visual bounds plus the documented margin/stroke/radius ratios; the Stacked category text's top edge clears the border's own outer edge, not just the bare artwork edge, confirming the gap math was actually updated rather than the text clearing it by coincidence).
+- `npm test` (full suite): **97/97 suites, 7,552/7,552 tests pass**.
+- `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
+- Visual QA: real-browser Playwright harness (`qa-seal-harness.html`, recreated for this check, deleted before finishing; local `python3 -m http.server 8934` stopped afterward). Rendered all 12 combinations (4 tiers × 2 layouts × short/long category name) via the real builder functions -- zero console/page errors. Confirmed by direct inspection across all four tiers: the border reads as genuinely thin and clean, correctly colour-matched to each tier's own ink (gold/winner, silver/top3, bronze/finalist, pewter/nominee), frames the whole seal including the ribbon's protruding tails without clipping them, and does not interfere with or crowd the category text in either layout. A clear, unambiguous improvement over all three rejected filter-based attempts. 12 samples (zipped) plus 2 full-size previews sent to the user via `SendUserFile`.
+- A real bug in the test written for this feature was caught and fixed before it was committed: the first version of the "gap-to-text clears the border" test matched the *first* `text-anchor="middle"` element in the SVG, which is actually the fallback shield's own ribbon label ("WINNER" etc.), not the category-name `<text>` element -- giving a false failure. Fixed by scoping the regex to the Montserrat-font-family text element specifically, matching the pattern the other tests in this file already use for the same reason.
+
+### XLIII.5 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off.

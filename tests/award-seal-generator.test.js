@@ -697,6 +697,85 @@ describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHori
       expect(blockBottom).toBeLessThanOrEqual(sealVisualBottom + 0.01);
     }
   });
+
+  test.each(['nominee', 'winner', 'top3', 'finalist'])(
+    "%s: has a thin rounded-rect border framing the whole seal, stroked in that tier's own ink colour (not a new/arbitrary colour) with no fill -- graphic-director request after the alpha-trace outline attempts looked bad",
+    async (tier) => {
+      const ink = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg(tier, '2026', 'Best Plumber');
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(tier, '2026', 'Best Plumber');
+      for (const svg of [stacked.svg, horizontal]) {
+        const borderMatch = svg.match(/<rect[^>]*stroke="([^"]+)"[^>]*\/>/);
+        expect(borderMatch).toBeTruthy();
+        expect(borderMatch[1]).toBe(ink);
+        expect(borderMatch[0]).toContain('fill="none"');
+      }
+    }
+  );
+
+  test("the border sits outside the seal artwork's own real visual bounds (a small outward margin), not tracing the artwork itself", async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const shieldSize = awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE;
+    const borderMatch = stacked.svg.match(
+      /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="none" stroke="#8a6914" stroke-width="([\d.]+)"\/>/
+    );
+    expect(borderMatch).toBeTruthy();
+    const [, x, y, width, height, , strokeWidth] = borderMatch.map(Number);
+    const expectedLeft =
+      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_LEFT_RATIO -
+      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
+    const expectedTop =
+      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_TOP_RATIO -
+      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
+    const expectedRight =
+      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_RIGHT_RATIO +
+      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
+    const expectedBottom =
+      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_BOTTOM_RATIO +
+      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO;
+    expect(x).toBeCloseTo(expectedLeft, 3);
+    expect(y).toBeCloseTo(expectedTop, 3);
+    expect(width).toBeCloseTo(expectedRight - expectedLeft, 3);
+    expect(height).toBeCloseTo(expectedBottom - expectedTop, 3);
+    // thin, not bold -- a small fraction of the shield's own size
+    expect(strokeWidth).toBeCloseTo(shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_STROKE_RATIO, 3);
+    expect(strokeWidth / shieldSize).toBeLessThan(0.02);
+  });
+
+  test("Stacked/Horizontal gap-to-text math clears the border's own outer edge, not just the bare artwork edge underneath it", async () => {
+    // same containment tests above (lines-within-visual-width /
+    // text-within-visual-height) already pass with the border wired in,
+    // which confirms the border's outward extent was folded into the
+    // existing shieldVisualBottom/shieldVisualRight gap math rather than
+    // the text just happening to clear it by coincidence.
+    const outerExtentRatio = awardSealGeneratorModule.LIVERY_SEAL_BORDER_OUTER_EXTENT_RATIO;
+    expect(outerExtentRatio).toBeCloseTo(
+      awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO +
+        awardSealGeneratorModule.LIVERY_SEAL_BORDER_STROKE_RATIO / 2,
+      6
+    );
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const shieldSize = awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE;
+    const borderBottom =
+      shieldSize * awardSealGeneratorModule.SEAL_VISUAL_BOTTOM_RATIO +
+      shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_MARGIN_RATIO +
+      (shieldSize * awardSealGeneratorModule.LIVERY_SEAL_BORDER_STROKE_RATIO) / 2;
+    const shieldTopConst = (() => {
+      // LIVERY_STACKED_SHIELD_TOP isn't exported; derive the first <g>'s own translate-y instead.
+      const m = stacked.svg.match(/<g transform="translate\([\d.]+, ([\d.]+)\)">/);
+      return parseFloat(m[1]);
+    })();
+    // Scoped to the category-name <text> element specifically (identified
+    // by its Montserrat font-family) -- the fallback shield's own ribbon
+    // label is also a text-anchor="middle" element and would otherwise be
+    // matched instead.
+    const textY = parseFloat(
+      stacked.svg.match(/<text x="[\d.]+" y="([\d.]+)" text-anchor="middle"\s+font-family="Montserrat/)[1]
+    );
+    const fontSize = parseFloat(stacked.svg.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+    const textTop = textY - fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO;
+    expect(textTop).toBeGreaterThanOrEqual(shieldTopConst + borderBottom);
+  });
 });
 
 describe('awardSealGeneratorModule.generateSealAssets() — asset generation triggers', () => {

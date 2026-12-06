@@ -4470,3 +4470,35 @@ New `SEAL_TEXT_HIGHLIGHT_COLOURS` map (a lighter complementary tone per tier -- 
 ### XXXVII.6 — Git/worktree state
 
 Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's sign-off on the 12 sample PNGs sent for review.
+
+## XXXVIII. Fix: Full FAQs Page editor had the same "can't edit, can't add" bug as Terms & Conditions, before its own fix (2026-12-06)
+
+User reported two problems with the Website Content → FAQs Page sub-tab: "the boxes in the FAQs won't allow me to edit," and no way to add an extra Q&A box when there's extra content to add. Investigated before changing anything, then fixed both, and gave the Terms & Conditions and FAQs Page editing areas a consistency pass per the user's "UI/UX design director" framing.
+
+### XXXVIII.1 — Investigation findings
+
+- **Root cause — identical to Section XXX's Terms & Conditions bug, never ported over to FAQs Page:** every category's heading and every Q&A row started completely blank, showing the real current text only as a `placeholder` attribute — never selectable, never editable, vanishing the instant you type. Section XXX fixed exactly this for Terms & Conditions (the "Load Current Text to Edit" button) but the fix was never applied to the FAQs Page sub-tab, which shipped in the same original PR (#390) and has carried the same bug ever since.
+- **"No way of adding an extra box" — confirmed, separate root cause:** each of the 6 categories (`about`, `entering`, `voting`, `winners`, `consumers`, `info`) rendered exactly `catDef.slotCount` input rows — a fixed ceiling baked into `FAQS_PAGE_DEFAULTS` (real item count + 2 "headroom" slots) — with no add/remove control of any kind. Once those slots were full there was genuinely no way to add another question without a code change.
+- **Public page already supports arbitrary item counts, no change needed there:** `faqs-page.js` renders `override.items.map(...)` with no fixed length and swaps in a category's whole accordion once it has at least one complete item — confirmed by reading the file in full. The admin-side fixed-slot ceiling was a pure admin-UI limitation, not a public-page constraint.
+- **Terms & Conditions itself:** already fixed in Section XXX (per-section "Load Current Text to Edit" button, full verbatim default text). Not a numbered-section-count problem the way FAQs was — its 10 sections are a fixed legal-document structure (per `CLAUDE.md`'s Design System Rules) that shouldn't grow dynamically — so no "Add Section" control was added there; it didn't need one.
+
+### XXXVIII.2 — Fix
+
+- Added a **`renderFaqItemRow()`** helper producing one Q&A row with `data-faq-field="question"/"answer"` attributes instead of reconstructed index-based ids (`wcFaqsCat_x_q0` etc.) — this is what makes rows addable/removable with no index bookkeeping.
+- Added a **"Load Current Text to Edit"** button per category (`loadFaqCategoryDefaultText(catId)`), mirroring `loadSectionDefaultText()` from Section XXX: copies that category's real current heading and every default Q&A into its own fields (adding rows first if there are more defaults than currently-rendered rows), without touching any other category or saving anything by itself.
+- Added an **"Add Question"** button per category (`addFaqItemRow(catId)`) that appends one blank, fully editable row — the fix for "no way of adding an extra box."
+- Added a **trash-icon remove button** on every row (`removeFaqItemRow(event)`) so any row, default or added, can be deleted outright (blank rows are already dropped on save, but an explicit remove reads clearer and matches the Add control).
+- Rewrote `saveFaqsPage()` to read whatever rows are actually present under each category's `#wcFaqsCat_<id>_rows` container (`querySelectorAll('.wc-faq-item-row')`) instead of looping a fixed `slotCount` — so saves correctly pick up any number of added or removed rows.
+- Reworded the card's help text to explain the new workflow (same plain-language style as the Terms & Conditions card), and updated the `FAQS_PAGE_DEFAULTS` comment to reflect that `slotCount` now only sets the *initial* row count, not a ceiling.
+- Deliberately left the Homepage FAQ teaser (Website Content → Homepage tab, `FAQ_DEFAULTS`/`FAQ_SLOT_COUNT`) untouched: it has the same latent placeholder-only quirk, but it's a different page/section the user didn't ask about, intentionally capped at a small fixed teaser size (same pattern as Testimonials) where an "Add Question" control wouldn't make sense. Flagged here for awareness, not actioned.
+
+### XXXVIII.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npx jest tests/website-content.test.js`: **109/109 tests pass** (rewrote the FAQs Page describe block for the new row-based DOM — no more fixed per-slot ids — and added coverage for Add Question, row removal, `loadFaqCategoryDefaultText()`, a load-then-save round-trip, and saving a row added beyond the original defaults).
+- `npm test` (full suite): **97/97 suites, 7,534/7,534 tests pass**.
+- `npm run build`: succeeds cleanly.
+
+### XXXVIII.4 — Git/worktree state
+
+Branch `claude/faqs-tcs-cms-usability`, created fresh off `origin/main` (deliberately not continued on the unrelated, still-unmerged `claude/vehicle-livery-seal` PR branch this session had been using for prior seal-border and Master Categories audit work). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.

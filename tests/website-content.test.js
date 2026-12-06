@@ -1550,6 +1550,16 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
 });
 
 describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-121+)', () => {
+  function faqRow(catId, i) {
+    const container = document.getElementById(`wcFaqsCat_${catId}_rows`);
+    return container ? container.children[i] : null;
+  }
+  function faqRowValue(catId, i, field) {
+    const row = faqRow(catId, i);
+    const el = row && row.querySelector(`[data-faq-field="${field}"]`);
+    return el ? el.value : undefined;
+  }
+
   beforeEach(async () => {
     apiClient.select = jest.fn().mockResolvedValue({ data: [] });
     await websiteContentModule.renderFaqsPageSettings();
@@ -1576,18 +1586,60 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
 
     expect(document.getElementById('wcFaqs_intro').value).toBe('Custom intro text.');
     expect(document.getElementById('wcFaqsCat_about_heading').value).toBe('Custom About Heading');
-    expect(document.getElementById('wcFaqsCat_about_q0').value).toBe('Q1?');
-    expect(document.getElementById('wcFaqsCat_about_a0').value).toBe('A1.');
+    expect(faqRowValue('about', 0, 'question')).toBe('Q1?');
+    expect(faqRowValue('about', 0, 'answer')).toBe('A1.');
     // All 6 categories are rendered even when only one has saved data.
     expect(document.getElementById('wcFaqsCat_entering_heading')).not.toBeNull();
     expect(document.getElementById('wcFaqsCat_info_heading')).not.toBeNull();
   });
 
-  test('renders every category with headroom slots beyond its current default item count', async () => {
-    // "entering" has 10 real defaults -- slotCount is 12 (2 headroom slots).
-    expect(document.getElementById('wcFaqsCat_entering_q11')).not.toBeNull();
-    // "consumers" has 1 real default -- slotCount is 3 (2 headroom slots).
-    expect(document.getElementById('wcFaqsCat_consumers_q2')).not.toBeNull();
+  test('renders every category with headroom rows beyond its current default item count', async () => {
+    // "entering" has 10 real defaults -- slotCount is 12 (2 headroom rows).
+    expect(faqRow('entering', 11)).not.toBeNull();
+    // "consumers" has 1 real default -- slotCount is 3 (2 headroom rows).
+    expect(faqRow('consumers', 2)).not.toBeNull();
+  });
+
+  test('"Add Question" appends an extra blank, editable row to a category', async () => {
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    const before = rows.children.length;
+    websiteContentModule.addFaqItemRow('about');
+    expect(rows.children.length).toBe(before + 1);
+    const newRow = rows.children[before];
+    expect(newRow.querySelector('[data-faq-field="question"]').value).toBe('');
+    expect(newRow.querySelector('[data-faq-field="answer"]').value).toBe('');
+  });
+
+  test("a row's trash button removes only that row", async () => {
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    const countBefore = rows.children.length;
+    const secondRowTrashBtn = rows.children[1].querySelector('button');
+    websiteContentModule.removeFaqItemRow({ target: secondRowTrashBtn });
+    expect(rows.children.length).toBe(countBefore - 1);
+  });
+
+  test("loadFaqCategoryDefaultText() copies a category's real current heading and Q&As into its fields", async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('about');
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'about');
+    expect(document.getElementById('wcFaqsCat_about_heading').value).toBe(def.heading);
+    def.items.forEach((item, i) => {
+      expect(faqRowValue('about', i, 'question')).toBe(item.question);
+      expect(faqRowValue('about', i, 'answer')).toBe(item.answer);
+    });
+  });
+
+  test('a category loaded via loadFaqCategoryDefaultText(), then saved unchanged, round-trips the exact current text', async () => {
+    websiteContentModule.loadFaqCategoryDefaultText('consumers');
+    await websiteContentModule.saveFaqsPage();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    const def = websiteContentModule.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === 'consumers');
+    const consumers = saved.categories.find((c) => c.id === 'consumers');
+    expect(consumers.heading).toBe(def.heading);
+    expect(consumers.items).toEqual(def.items);
+    // Every other category is still blank -- untouched on the live page.
+    const about = saved.categories.find((c) => c.id === 'about');
+    expect(about).toEqual({ id: 'about', heading: '', items: [] });
   });
 
   test('shows a warning when loading fails', async () => {
@@ -1603,13 +1655,14 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     expect(card.querySelector('.wc-status-badge').textContent).toBe('Default');
   });
 
-  test('saves only complete (question AND answer) slots per category, dropping incomplete ones', async () => {
+  test('saves only complete (question AND answer) rows per category, dropping incomplete ones', async () => {
     document.getElementById('wcFaqs_intro').value = 'New intro.';
     document.getElementById('wcFaqsCat_about_heading').value = 'New About Heading';
-    document.getElementById('wcFaqsCat_about_q0').value = 'New Q1?';
-    document.getElementById('wcFaqsCat_about_a0').value = 'New A1.';
-    // Slot 1 has a question but no answer -- must be dropped, not saved half-blank.
-    document.getElementById('wcFaqsCat_about_q1').value = 'Incomplete question with no answer?';
+    const row0 = faqRow('about', 0);
+    row0.querySelector('[data-faq-field="question"]').value = 'New Q1?';
+    row0.querySelector('[data-faq-field="answer"]').value = 'New A1.';
+    // Row 1 has a question but no answer -- must be dropped, not saved half-blank.
+    faqRow('about', 1).querySelector('[data-faq-field="question"]').value = 'Incomplete question with no answer?';
 
     await websiteContentModule.saveFaqsPage();
 
@@ -1622,6 +1675,20 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     const about = saved.categories.find((c) => c.id === 'about');
     expect(about.heading).toBe('New About Heading');
     expect(about.items).toEqual([{ question: 'New Q1?', answer: 'New A1.' }]);
+  });
+
+  test('a row added via "Add Question" beyond the default rows is saved too', async () => {
+    websiteContentModule.addFaqItemRow('consumers');
+    const rows = document.getElementById('wcFaqsCat_consumers_rows');
+    const newRow = rows.children[rows.children.length - 1];
+    newRow.querySelector('[data-faq-field="question"]').value = 'Extra question?';
+    newRow.querySelector('[data-faq-field="answer"]').value = 'Extra answer.';
+
+    await websiteContentModule.saveFaqsPage();
+
+    const saved = JSON.parse(apiClient.upsert.mock.calls[0][1].value);
+    const consumers = saved.categories.find((c) => c.id === 'consumers');
+    expect(consumers.items).toEqual(expect.arrayContaining([{ question: 'Extra question?', answer: 'Extra answer.' }]));
   });
 
   test('shows an error toast when the save fails', async () => {

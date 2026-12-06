@@ -730,10 +730,12 @@ const websiteContentModule = {
   TERMS_AND_CONDITIONS_SECTION_COUNT: 10,
 
   // BTA-120+: faqs.html's intro and its 6 accordion categories, mirrored
-  // here only as admin-UI placeholder text/data. Slot counts below are the
-  // real current item count per category plus 2 headroom slots, so staff
-  // can add a couple of new Q&As to any category without a code change;
-  // blank slots are dropped on save exactly like Testimonials/Homepage FAQ.
+  // here only as admin-UI placeholder text/data. slotCount below only sets
+  // how many rows render on first load (the real current item count plus a
+  // little headroom) -- it is no longer a hard ceiling: the "Add Question"
+  // button (BTA-122+) appends further rows with no code change needed, and
+  // the trash icon removes any row. Blank rows are dropped on save exactly
+  // like Testimonials/Homepage FAQ.
   FAQS_PAGE_DEFAULTS: {
     intro:
       'Whether you are entering your business, nominating a trade professional, or voting for a favourite local business, here is what you need to know about British Trade Awards.',
@@ -2233,6 +2235,34 @@ const websiteContentModule = {
     }
   },
 
+  /**
+   * Builds one Question/Answer row for the Full FAQs Page editor. Rows carry
+   * no id -- unlike the old fixed-slot design, rows can be added or removed
+   * freely (see addFaqItemRow/removeFaqItemRow below), so save/load both
+   * work off the rendered row elements themselves (`.wc-faq-item-row` +
+   * `[data-faq-field]`) rather than reconstructed index-based ids.
+   * @param {{question?:string, answer?:string}} itemEntry
+   * @param {{question?:string, answer?:string}} [itemDef]
+   * @returns {string}
+   */
+  renderFaqItemRow(itemEntry, itemDef) {
+    const esc = (v) => utils.escapeHtml(v || '');
+    return `
+            <div class="row g-2 align-items-start mb-2 wc-faq-item-row">
+              <div class="col-md-5">
+                <input type="text" class="form-control form-control-sm" data-faq-field="question" value="${esc(itemEntry && itemEntry.question)}" placeholder="${utils.escapeHtml((itemDef && itemDef.question) || 'Question (optional)')}">
+              </div>
+              <div class="col-md-6">
+                <input type="text" class="form-control form-control-sm" data-faq-field="answer" value="${esc(itemEntry && itemEntry.answer)}" placeholder="${utils.escapeHtml((itemDef && itemDef.answer) || 'Answer (optional)')}">
+              </div>
+              <div class="col-md-1 pt-1 text-end">
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="websiteContentModule.removeFaqItemRow" aria-label="Remove this question" title="Remove this question">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>`;
+  },
+
   async renderFaqsPageSettings() {
     const container = document.getElementById('wcFaqsPageContainer');
     if (!container) return;
@@ -2258,7 +2288,7 @@ const websiteContentModule = {
       const customized = !!row;
 
       const bodyHtml = `
-        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Leave a category's Heading blank to keep its existing default heading. Leave a question/answer slot blank to drop it -- blank slots are never shown on the live page.</p>
+        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Each category's heading and questions start blank -- showing the real current wording only as grey placeholder text, which can't be edited directly -- so saving without touching a category leaves it exactly as it is on the live page. Click <strong>Load Current Text to Edit</strong> to bring a category's actual current heading and Q&amp;As into the fields below so you can edit them in place. Use <strong>Add Question</strong> to add extra Q&amp;A rows beyond the current ones, or the trash icon to remove a row. Leave a question or answer blank to drop it -- blank rows are never shown on the live page.</p>
         <div class="mb-3">
           <label for="wcFaqs_intro" class="form-label small">Page Intro</label>
           <textarea class="form-control form-control-sm" id="wcFaqs_intro" rows="2" placeholder="${utils.escapeHtml(d.intro)}">${esc(faqsPage.intro)}</textarea>
@@ -2267,28 +2297,25 @@ const websiteContentModule = {
           .map((catDef, ci) => {
             const catEntry = categories[ci] || {};
             const items = Array.isArray(catEntry.items) ? catEntry.items : [];
+            const rowCount = Math.max(catDef.slotCount, items.length);
+            const rowsHtml = Array.from({ length: rowCount })
+              .map((_, i) => this.renderFaqItemRow(items[i] || {}, catDef.items[i]))
+              .join('');
             return `
         <details class="mb-3">
           <summary class="fw-semibold small">${utils.escapeHtml(catDef.heading)} (${catDef.items.length} default Q&amp;As)</summary>
           <div class="ps-3 pt-2">
-            <label for="wcFaqsCat_${catDef.id}_heading" class="form-label small">Category Heading</label>
-            <input type="text" class="form-control form-control-sm mb-2" id="wcFaqsCat_${catDef.id}_heading" value="${esc(catEntry.heading)}" placeholder="${utils.escapeHtml(catDef.heading)}">
-            ${Array.from({ length: catDef.slotCount })
-              .map((_, i) => {
-                const itemDef = catDef.items[i] || { question: '', answer: '' };
-                const itemEntry = items[i] || {};
-                return `
-            <div class="row g-2 align-items-start mb-2">
-              <div class="col-md-1 pt-2"><span class="small text-muted">${i + 1}</span></div>
-              <div class="col-md-5">
-                <input type="text" class="form-control form-control-sm" id="wcFaqsCat_${catDef.id}_q${i}" value="${esc(itemEntry.question)}" placeholder="${utils.escapeHtml(itemDef.question || 'Question (optional)')}">
-              </div>
-              <div class="col-md-6">
-                <input type="text" class="form-control form-control-sm" id="wcFaqsCat_${catDef.id}_a${i}" value="${esc(itemEntry.answer)}" placeholder="${utils.escapeHtml(itemDef.answer || 'Answer (optional)')}">
-              </div>
-            </div>`;
-              })
-              .join('')}
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <label for="wcFaqsCat_${catDef.id}_heading" class="form-label small fw-semibold mb-0">Category Heading</label>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadFaqCategoryDefaultText" data-id="${catDef.id}">
+                <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
+              </button>
+            </div>
+            <input type="text" class="form-control form-control-sm mb-3" id="wcFaqsCat_${catDef.id}_heading" value="${esc(catEntry.heading)}" placeholder="${utils.escapeHtml(catDef.heading)}">
+            <div id="wcFaqsCat_${catDef.id}_rows">${rowsHtml}</div>
+            <button type="button" class="btn btn-outline-primary btn-sm mt-1" data-action="websiteContentModule.addFaqItemRow" data-id="${catDef.id}">
+              <i class="bi bi-plus-circle me-1"></i>Add Question
+            </button>
           </div>
         </details>`;
           })
@@ -2314,15 +2341,71 @@ const websiteContentModule = {
     }
   },
 
+  /**
+   * Copies one category's real current heading and Q&As into its own
+   * editable fields, as a starting point for editing it in place -- every
+   * other category is left exactly as it was. Mirrors
+   * loadSectionDefaultText() for Terms & Conditions above. Adds extra rows
+   * first if the category currently has fewer rendered rows than it has
+   * default items, so every default Q&A has somewhere to land. Doesn't
+   * save anything by itself.
+   * @param {string} catId
+   */
+  loadFaqCategoryDefaultText(catId) {
+    const catDef = this.FAQS_PAGE_DEFAULTS.categories.find((c) => c.id === catId);
+    if (!catDef) return;
+    const headingEl = document.getElementById(`wcFaqsCat_${catId}_heading`);
+    if (headingEl) headingEl.value = catDef.heading;
+    const rowsContainer = document.getElementById(`wcFaqsCat_${catId}_rows`);
+    if (!rowsContainer) return;
+    while (rowsContainer.children.length < catDef.items.length) {
+      rowsContainer.insertAdjacentHTML('beforeend', this.renderFaqItemRow({}, {}));
+    }
+    const rows = Array.from(rowsContainer.children);
+    catDef.items.forEach((item, i) => {
+      const row = rows[i];
+      if (!row) return;
+      const qEl = row.querySelector('[data-faq-field="question"]');
+      const aEl = row.querySelector('[data-faq-field="answer"]');
+      if (qEl) qEl.value = item.question;
+      if (aEl) aEl.value = item.answer;
+    });
+  },
+
+  /**
+   * Appends one blank, editable Q&A row to a category -- the "no way of
+   * adding an extra box" gap in the old fixed-slotCount design. The new
+   * row is picked up by saveFaqsPage() like any other, with no index or id
+   * bookkeeping needed.
+   * @param {string} catId
+   */
+  addFaqItemRow(catId) {
+    const rowsContainer = document.getElementById(`wcFaqsCat_${catId}_rows`);
+    if (!rowsContainer) return;
+    rowsContainer.insertAdjacentHTML('beforeend', this.renderFaqItemRow({}, {}));
+  },
+
+  /**
+   * Removes the Q&A row containing the clicked trash button.
+   * @param {Event} event
+   */
+  removeFaqItemRow(event) {
+    const row = /** @type {Element} */ (event?.target)?.closest?.('.wc-faq-item-row');
+    if (row) row.remove();
+  },
+
   async saveFaqsPage() {
     const d = this.FAQS_PAGE_DEFAULTS;
     const categories = d.categories.map((catDef) => {
       const heading = document.getElementById(`wcFaqsCat_${catDef.id}_heading`).value.trim();
       const items = [];
-      for (let i = 0; i < catDef.slotCount; i++) {
-        const question = document.getElementById(`wcFaqsCat_${catDef.id}_q${i}`).value.trim();
-        const answer = document.getElementById(`wcFaqsCat_${catDef.id}_a${i}`).value.trim();
-        if (question && answer) items.push({ question, answer });
+      const rowsContainer = document.getElementById(`wcFaqsCat_${catDef.id}_rows`);
+      if (rowsContainer) {
+        rowsContainer.querySelectorAll('.wc-faq-item-row').forEach((row) => {
+          const question = row.querySelector('[data-faq-field="question"]').value.trim();
+          const answer = row.querySelector('[data-faq-field="answer"]').value.trim();
+          if (question && answer) items.push({ question, answer });
+        });
       }
       return { id: catDef.id, heading, items };
     });

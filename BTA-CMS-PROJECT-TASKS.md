@@ -4470,3 +4470,102 @@ New `SEAL_TEXT_HIGHLIGHT_COLOURS` map (a lighter complementary tone per tier -- 
 ### XXXVII.6 — Git/worktree state
 
 Committed to the same branch as PR #395, `claude/seal-assets-year-folders`, and pushed. PR #395 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's sign-off on the 12 sample PNGs sent for review.
+
+## XXXVIII. Fix: Full FAQs Page editor had the same "can't edit, can't add" bug as Terms & Conditions, before its own fix (2026-12-06)
+
+User reported two problems with the Website Content → FAQs Page sub-tab: "the boxes in the FAQs won't allow me to edit," and no way to add an extra Q&A box when there's extra content to add. Investigated before changing anything, then fixed both, and gave the Terms & Conditions and FAQs Page editing areas a consistency pass per the user's "UI/UX design director" framing.
+
+### XXXVIII.1 — Investigation findings
+
+- **Root cause — identical to Section XXX's Terms & Conditions bug, never ported over to FAQs Page:** every category's heading and every Q&A row started completely blank, showing the real current text only as a `placeholder` attribute — never selectable, never editable, vanishing the instant you type. Section XXX fixed exactly this for Terms & Conditions (the "Load Current Text to Edit" button) but the fix was never applied to the FAQs Page sub-tab, which shipped in the same original PR (#390) and has carried the same bug ever since.
+- **"No way of adding an extra box" — confirmed, separate root cause:** each of the 6 categories (`about`, `entering`, `voting`, `winners`, `consumers`, `info`) rendered exactly `catDef.slotCount` input rows — a fixed ceiling baked into `FAQS_PAGE_DEFAULTS` (real item count + 2 "headroom" slots) — with no add/remove control of any kind. Once those slots were full there was genuinely no way to add another question without a code change.
+- **Public page already supports arbitrary item counts, no change needed there:** `faqs-page.js` renders `override.items.map(...)` with no fixed length and swaps in a category's whole accordion once it has at least one complete item — confirmed by reading the file in full. The admin-side fixed-slot ceiling was a pure admin-UI limitation, not a public-page constraint.
+- **Terms & Conditions itself:** already fixed in Section XXX (per-section "Load Current Text to Edit" button, full verbatim default text). Not a numbered-section-count problem the way FAQs was — its 10 sections are a fixed legal-document structure (per `CLAUDE.md`'s Design System Rules) that shouldn't grow dynamically — so no "Add Section" control was added there; it didn't need one.
+
+### XXXVIII.2 — Fix
+
+- Added a **`renderFaqItemRow()`** helper producing one Q&A row with `data-faq-field="question"/"answer"` attributes instead of reconstructed index-based ids (`wcFaqsCat_x_q0` etc.) — this is what makes rows addable/removable with no index bookkeeping.
+- Added a **"Load Current Text to Edit"** button per category (`loadFaqCategoryDefaultText(catId)`), mirroring `loadSectionDefaultText()` from Section XXX: copies that category's real current heading and every default Q&A into its own fields (adding rows first if there are more defaults than currently-rendered rows), without touching any other category or saving anything by itself.
+- Added an **"Add Question"** button per category (`addFaqItemRow(catId)`) that appends one blank, fully editable row — the fix for "no way of adding an extra box."
+- Added a **trash-icon remove button** on every row (`removeFaqItemRow(event)`) so any row, default or added, can be deleted outright (blank rows are already dropped on save, but an explicit remove reads clearer and matches the Add control).
+- Rewrote `saveFaqsPage()` to read whatever rows are actually present under each category's `#wcFaqsCat_<id>_rows` container (`querySelectorAll('.wc-faq-item-row')`) instead of looping a fixed `slotCount` — so saves correctly pick up any number of added or removed rows.
+- Reworded the card's help text to explain the new workflow (same plain-language style as the Terms & Conditions card), and updated the `FAQS_PAGE_DEFAULTS` comment to reflect that `slotCount` now only sets the *initial* row count, not a ceiling.
+- Deliberately left the Homepage FAQ teaser (Website Content → Homepage tab, `FAQ_DEFAULTS`/`FAQ_SLOT_COUNT`) untouched: it has the same latent placeholder-only quirk, but it's a different page/section the user didn't ask about, intentionally capped at a small fixed teaser size (same pattern as Testimonials) where an "Add Question" control wouldn't make sense. Flagged here for awareness, not actioned.
+
+### XXXVIII.3 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npx jest tests/website-content.test.js`: **109/109 tests pass** (rewrote the FAQs Page describe block for the new row-based DOM — no more fixed per-slot ids — and added coverage for Add Question, row removal, `loadFaqCategoryDefaultText()`, a load-then-save round-trip, and saving a row added beyond the original defaults).
+- `npm test` (full suite): **97/97 suites, 7,534/7,534 tests pass**.
+- `npm run build`: succeeds cleanly.
+
+### XXXVIII.4 — Git/worktree state
+
+Branch `claude/faqs-tcs-cms-usability`, created fresh off `origin/main` (deliberately not continued on the unrelated, still-unmerged `claude/vehicle-livery-seal` PR branch this session had been using for prior seal-border and Master Categories audit work). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XXXIX. T&Cs and FAQs Page editing areas — "UI/UX design director" usability pass (2026-12-06)
+
+User asked, separately from the Section XXXVIII bug fix, for a full usability review of the Terms & Conditions and FAQs Page CMS editing areas ("give these pages on the cms a once over form a usability point of view... use your UI/UX design director role"). Proposed 5 concrete improvements and the user approved all 5.
+
+### XXXIX.1 — Changes implemented (`website-content.js`, `app.js`, `styles.css`)
+
+1. **Per-section/per-category "Customized" badge.** Previously only the whole Terms & Conditions card and the whole FAQs Page card had a single Customized/Default badge. Now each of the 10 T&Cs sections and each of the 6 FAQ categories carries its own badge, computed from whether that section/category actually has saved content (`entry.heading || entry.body` / `catEntry.heading || items.length`) — so a staff member can see at a glance which specific sections they've actually edited.
+2. **Better scanability.** The 10 Terms & Conditions sections were a long, always-expanded wall of text boxes. They're now each wrapped in their own collapsible `<details>` (matching the pattern FAQ categories already used), collapsed by default, with the badge in the summary line. The page intro text was reworded accordingly ("Click a section to open it, then...").
+3. **Unsaved-changes warning.** Reused the existing app-wide dirty-tracking system (`utils.trackUnsavedChanges`/`markFormDirty`/`clearFormDirty`/`hasUnsavedFormChanges`, BTA-116/M1 — already wired into app.js's global `beforeunload` handler) instead of inventing a parallel mechanism: both cards are now tracked under the keys `'termsAndConditions'` and `'faqsPage'`. Added `websiteContentModule.hasUnsavedChanges()` (reads `STATE.unsavedChanges` for just these two keys) and used it to guard the Website Content sidebar tab's click handler in `app.js` — re-clicking the tab fully re-renders every sub-tab from the database, which would silently discard an unsaved edit, so it now asks for confirmation first if either card is dirty, and does nothing (leaving the existing DOM/edit intact) if the user cancels. `addFaqItemRow`/`removeFaqItemRow` explicitly call `utils.markFormDirty('faqsPage')` since those are structural DOM changes with no corresponding input/change event for the delegated tracker to catch.
+4. **Bigger, auto-growing text areas.** Added a `.wc-autogrow` CSS class (`overflow-y:hidden; resize:none`) plus `autoGrowTextarea()`/`bindAutoGrowOnInput()` helpers: Terms & Conditions section bodies and FAQ answers (the latter changed from a single-line `<input>` to a `<textarea rows="2">`) now grow to fit their real content as it's loaded or typed, instead of leaving long legal clauses or answers scrolling inside a cramped fixed-height box. Deliberately only auto-grows a textarea that already has real content on initial render (`if (t.value) ...`) — auto-growing a still-blank placeholder-only field would instead *shrink* its default `rows` sizing down to one line, which was caught as a regression during visual QA (see XXXIX.2) before it shipped.
+5. **Clearer save feedback.** Added `flashSaveButton()`: on a successful save, the Save button itself briefly swaps to a green "✓ Saved" state for 2 seconds before reverting — immediate, localized confirmation alongside the existing top-of-screen toast, which is easy to miss on a long page with 10 sections or 6 categories.
+
+Deliberately NOT touched: the Homepage FAQ teaser (`FAQ_DEFAULTS`/`FAQ_SLOT_COUNT`, a different section under the Homepage tab) has the same underlying placeholder-only-field quirk Section XXXVIII fixed for the main FAQs Page, but it's a different area the user didn't ask about, and intentionally capped at a small fixed teaser size (same pattern as Testimonials) where an "Add Question" control wouldn't fit its design intent -- flagged to the user, not actioned.
+
+### XXXIX.2 — Verification
+
+- Visual QA via a scratch Playwright harness (served locally, loading the real `website-content.js`/`utils.js`/`styles.css`, with `actionRegistry.init()` wired up so `data-action` clicks behave exactly as in the real app) — not committed to the repo. This caught and fixed one real regression before it shipped: the initial auto-grow pass was shrinking blank/untouched textareas down from their intended default size; fixed by only auto-growing fields that already have content. Confirmed all 5 changes render and behave correctly end-to-end: collapsible sections open/show badges correctly, "Load Current Text to Edit" populates and grows both the T&Cs body and FAQ answer fields with the real current text, "Add Question" appends a working blank row, and the Save button flashes green "Saved" after a successful save.
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,552/7,552 tests pass** (+15 net new covering badges, dirty-tracking via the shared `utils` mechanism, `flashSaveButton`, `autoGrowTextarea`, and the Website Content tab's unsaved-changes confirmation guard in `app.js`).
+- `npm run build`: succeeds from a clean `dist/`.
+
+### XXXIX.3 — Git/worktree state
+
+Same branch as Section XXXVIII, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XL. FAQs & T&Cs: row/section removal, dynamic addition, and safe hyperlinks (2026-12-06, BTA-123+)
+
+User asked for the same editing/formatting capabilities applied consistently across both the FAQs and Terms & Conditions CMS editing areas **and** their public-facing renderers: (1) remove an entry/section with automatic renumbering, (2) add new entries dynamically beyond the original default count, (3) support safe `[label](url)` markdown-style hyperlinks in FAQ answers and T&Cs section bodies, rendered safely on the public pages, (4) tests covering all of it.
+
+### XL.1 — What FAQs already had vs. what was new
+
+Per-row remove (trash icon) and "Add Question" already existed for the FAQs Page editor from the Section XXXVIII fix. New in this pass: a visible, auto-updating row number, an "Insert Link" button per row, and (see XL.3) a change to what gets persisted on save so a deleted row never resurrects as a blank one. Terms & Conditions had **none** of this — its 10 sections were a hardcoded, fixed-count list with no add/remove capability at all; this was the larger half of the work.
+
+### XL.2 — Terms & Conditions: a `sectionKey`-based model, not raw array position
+
+The 10 standard sections can't simply be "removed and renumbered" like an arbitrary list -- they're numbered legal clauses CLAUDE.md explicitly protects, and the live public page (`terms-and-conditions.html`) is a **fixed, hardcoded** document with exactly 10 `tc-s1..tc-s10` heading/body element pairs and a hardcoded Table of Contents. Naive position-based matching (section *N* in the saved array → the *N*th hardcoded slot) breaks the moment a section is removed or a new one is added, silently misapplying one section's override onto a different section's hardcoded slot.
+
+Fixed by giving each of the 10 canonical sections a stable `sectionKey` (`'s1'`..`'s10'`, added to `TERMS_AND_CONDITIONS_DEFAULTS` and carried through every saved section object) that both the admin editor and the public script match by **key**, not array position:
+- **Admin** (`website-content.js`): the 10 standard sections are *always* rendered (each tagged `data-section-key="sN"`), regardless of save history — a legal clause is never hidden from the editor. "Remove" on one of these 10 clears its override (reverts the live page to its original wording) rather than deleting it outright, and it reappears blank next time the editor loads — a standard section can never be permanently erased through this UI. A custom section added via **"+ Add Section"** (no `sectionKey`) behaves differently: removing it is final — it won't reappear after saving, since there's no canonical default to fall back to.
+- **Public** (`terms-and-conditions.js`): matches each saved section to its hardcoded slot by `sectionKey` first; a saved entry without one (a custom section) is dynamically appended at the end of the content card with its own `<h2>`/body and a matching Table-of-Contents entry — the only way to make "+ Add Section" actually show up on the live page. **Backward compatible**: data saved before this change has no `sectionKey` on any entry at all; that's detected (`hasAnySectionKey`) and the original position-based matching is used unchanged, so existing saved overrides keep applying correctly without needing to be re-saved.
+- "Load Current Text to Edit" is keyed by `sectionKey` too, so it still finds the right section's real default text regardless of how many other sections have been added/removed around it in the same editing session.
+
+### XL.3 — FAQs: no more filtering on save, so a deleted row never comes back
+
+Previously `saveFaqsPage()` dropped any row missing a question or answer before saving, and `renderFaqsPageSettings()` always padded each category back up to its default `slotCount` with headroom rows. Combined, these meant a genuinely deleted row could reappear as a blank "headroom" row on next load — exactly what the user asked to avoid. Fixed by: save now pushes *every* rendered row verbatim (blank or not) — `items.length` on reload is then always an exact record of what was last shown, never re-padded — and reliance moves to the **public** `faqs-page.js`'s existing filter (`item.question && item.answer`), which already silently drops incomplete items before rendering, so a blank row was never shown live either way. Row count on reload: `customized ? items.length : Math.max(slotCount, items.length)` — headroom padding only applies before the page has ever been saved at all.
+
+### XL.4 — Renumbering (both areas) and "Add" focus behaviour
+
+Each FAQ row gained a visible `N.` number (`.wc-faq-row-number`) and each T&Cs section a `Section N` label (`.wc-terms-section-number`), both recomputed by position (`renumberFaqRows()` / `renumberTermsSections()`) after every add/remove — purely a display concern, never tied to a row/section's own identity (`data-faq-field`-less rows for FAQ, `data-section-key` for T&Cs), so there's no index bookkeeping to get wrong. `addFaqItemRow()`/`addTermsSection()` both focus the new row/section's first text field immediately, ready to type.
+
+### XL.5 — Safe markdown-style links
+
+A shared `insertMarkdownLinkAt(textareaEl)` (website-content.js) backs an "Insert Link" button on every FAQ answer and T&Cs section body: prompts for a URL first (rejecting anything that isn't `https://`, `http://`, or a single leading `/`, before asking for display text), inserts `[label](url)` at the cursor, and fires a real `input` event so existing dirty-tracking/auto-grow pick it up like normal typing.
+
+Rendering: both public scripts gained an identical `renderInlineLinks(escapedText)` helper that runs *after* the surrounding text has already been fully HTML-escaped — it only ever substitutes a well-formed, safely-prefixed `[label](url)` match for a real `<a>`; anything else (a different prefix, unmatched brackets) is left as inert escaped text. Because the label/url substrings are matched from already-escaped text, they can never themselves contain a raw `<`, `>`, `&` or `"`, so there's no way to break out of the tag or its `href` attribute via the match. External (`http(s)://`) links get `target="_blank" rel="noopener noreferrer"`; relative (`/path`) links don't. A bare `//host` (protocol-relative) URL is correctly treated as unsafe/external-host, same as `javascript:`/`data:`.
+
+### XL.6 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,580/7,580 tests pass** — extensive new/updated coverage across `tests/website-content.test.js` (sectionKey matching/reordering/removal/custom-section persistence for T&Cs; unfiltered-save/renumbering/focus/insert-link for FAQs; a dedicated `insertMarkdownLinkAt` validation suite), `tests/faqs-page.test.js` and `tests/terms-and-conditions.test.js` (safe-link rendering, sectionKey reordering/removal, dynamic custom-section append with its own ToC entry — all legacy tests re-verified to still pass unchanged for backward compatibility).
+- `npm run build`: succeeds from a clean `dist/`.
+- Manual visual verification in a real browser (Playwright, against the actual `website-content.js`/`utils.js` with the app's real click-delegation wired up): confirmed Add Question/Add Section, trash-icon removal with correct renumbering, Insert Link producing a working markdown snippet, and (via the public-script unit tests) safe link rendering and custom-section append with a matching Table of Contents entry.
+
+### XL.7 — Git/worktree state
+
+Same branch as Sections XXXVIII–XXXIX, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.

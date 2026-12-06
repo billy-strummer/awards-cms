@@ -353,6 +353,14 @@ td[data-action], tr[data-action], .stat-card, .u-pointer {
   letter-spacing: 0.02em;
 }
 
+/* Website Content module: textareas that grow to fit their content
+   instead of scrolling internally (Terms & Conditions section bodies,
+   FAQ answers) -- height is set inline by autoGrowTextarea(). */
+.wc-autogrow {
+  overflow-y: hidden;
+  resize: none;
+}
+
 /* ==================================================== */
 /* TABLES */
 /* ==================================================== */

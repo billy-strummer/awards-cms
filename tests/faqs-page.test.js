@@ -153,6 +153,84 @@ describe('faqs-page.js', () => {
     expect(document.getElementById('q2-1')).not.toBeNull();
   });
 
+  test('renders a safe [label](https://...) markdown link in an answer as a real, safely-attributed link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            items: [
+              {
+                question: 'Where can I read more?',
+                answer: 'See our [Privacy Policy](https://example.com/privacy) for details.',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const body = document.querySelector('#faq-about .accordion-body');
+    const link = body.querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('https://example.com/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('Privacy Policy');
+  });
+
+  test('renders a relative [label](/path) link without target/rel (internal link)', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [
+          {
+            id: 'about',
+            items: [{ question: 'Where do I enter?', answer: 'Go to [the entry form](/submit-entry.html).' }],
+          },
+        ],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.querySelector('#faq-about .accordion-body a');
+    expect(link.getAttribute('href')).toBe('/submit-entry.html');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+  });
+
+  test('leaves an unsafe link scheme as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [{ id: 'about', items: [{ question: 'Q?', answer: 'Click [here](javascript:alert(1)) now.' }] }],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const body = document.querySelector('#faq-about .accordion-body');
+    expect(body.querySelector('a')).toBeNull();
+    expect(body.textContent).toContain('[here](javascript:alert(1))');
+  });
+
+  test('leaves a protocol-relative //host link as plain escaped text, not a clickable link', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: {
+        categories: [{ id: 'about', items: [{ question: 'Q?', answer: 'See [this](//evil.example.com).' }] }],
+      },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    expect(document.querySelector('#faq-about .accordion-body a')).toBeNull();
+  });
+
   test('does not throw when the fetch fails', async () => {
     buildDom();
     global.fetch = jest.fn().mockRejectedValue(new Error('network down'));

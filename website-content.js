@@ -1057,6 +1057,16 @@ const websiteContentModule = {
             answer:
               'We use essential cookies to make the website and forms work securely. Other cookies are used only where appropriate consent has been given.',
           },
+          {
+            question: 'Need more help?',
+            answer:
+              'If your question is not answered here, please contact us at [info@britishtradeawards.com](mailto:info@britishtradeawards.com). You can also read our [Terms & Conditions](/terms-and-conditions.html), [Privacy Policy](/privacy-policy.html) and [Cookie Policy](/cookie-policy.html) for further information.',
+          },
+          {
+            question: 'Important Note',
+            answer:
+              'These FAQs, along with any details on the British Trade Awards website, are provided for general information only. If there is any conflict or inconsistency between these FAQs and our official [Terms & Conditions](/terms-and-conditions.html), the latter will always prevail.',
+          },
         ],
       },
     ],

@@ -346,6 +346,17 @@ describe('home.js — countdowns wired to the active season (BTA-120+)', () => {
     expect(document.getElementById('countdown-block').style.display).toBe('none');
     expect(document.getElementById('countdown-block-open').style.display).toBe('none');
   });
+
+  test('does not throw and shows the closed message when entry_close_date is already in the past at Stage 1', async () => {
+    buildDom();
+    mockPublicData({ entry_close_date: '2000-01-01T00:00:00Z' });
+
+    expect(() => require('../home.js')).not.toThrow();
+    await flush();
+
+    expect(document.getElementById('countdown-block').style.display).toBe('none');
+    expect(document.getElementById('countdown-open-msg').style.display).toBe('block');
+  });
 });
 
 describe('home.js — Featured showcase: Nominees vs Winners (BTA-120+)', () => {

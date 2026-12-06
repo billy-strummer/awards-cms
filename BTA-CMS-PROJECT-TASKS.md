@@ -4747,3 +4747,22 @@ This is a fix to the **shared** helper, not livery-only -- it benefits the main 
 ### XLVIII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still design-stage -- PR #396 held unmerged.
+
+## XLIX. ALL CAPS trial (XLVII) reverted back to mixed case
+
+### XLIX.1 — Instruction
+
+User sent 3 screenshots (Winner/Finalist/Top3, long-name, Stacked) in mixed case asking to fix the "&" wrap issue in them, "keep all configurations the same." Since the branch's current default had switched to ALL CAPS (XLVII) in between, there was a real discrepancy to flag before guessing: asked via `AskUserQuestion` whether to keep caps (fixed) or revert to the mixed case shown in the screenshots. User chose: **revert to mixed case**.
+
+### XLIX.2 — Changes
+
+Removed `categoryName.toUpperCase()` from both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` -- back to passing `categoryName` straight into `fitTextToBox`, matching the pre-XLVII behaviour. The orphaned-"&" fix (XLVIII) lives in the shared `wrapTextLines` helper and is case-agnostic, so it's unaffected and still applies. One test (`wraps a long category name without dropping any word`) reverted to compare against the original mixed-case word instead of `word.toUpperCase()`.
+
+### XLIX.3 — Verification
+
+- `npm run lint`: clean. `npm test` (seal-generator suite): 80/80 pass. Full suite: 97/97 suites, 7,553/7,553 tests pass. `npm run build`: clean.
+- Visual QA: real-browser Playwright harness, regenerated the exact 3 flagged configs (Winner/Finalist/Top3, long-name, Stacked). Confirmed they now match the user's reference screenshots exactly -- same mixed case, same border/colour/layout -- with the ampersand fix applied (5 lines instead of 7, "& Fulham's"/"& Ventilation" intact, no orphaned "&"). Samples sent via `SendUserFile`.
+
+### XLIX.4 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still design-stage -- PR #396 held unmerged.

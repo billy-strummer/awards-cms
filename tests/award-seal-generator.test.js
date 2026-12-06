@@ -572,10 +572,7 @@ describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHori
     const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('top3', '2026', HAMMERSMITH_HVAC);
     for (const svg of [stacked.svg, horizontal]) {
       for (const word of HAMMERSMITH_HVAC.split(' ')) {
-        // Livery text is upper-cased to match the seal badge's own
-        // lettering (see the builders' own comments) -- compare against
-        // the upper-cased word, not the original mixed case.
-        expect(svg).toContain(utils.escapeHtml(word.toUpperCase()));
+        expect(svg).toContain(utils.escapeHtml(word));
       }
     }
   });

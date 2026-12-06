@@ -4723,3 +4723,27 @@ Both `buildLiveryStackedSealSvg` and `buildLiveryHorizontalSealSvg` now upper-ca
 ### XLVII.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still a design-stage trial per the user's standing note -- PR #396 held unmerged pending sign-off on whether to keep this.
+
+## XLVIII. Real bug found and fixed: a standalone "&" could wrap onto its own line (2026-12-06)
+
+### XLVIII.1 — Instruction
+
+User sent a screenshot of the finalist/long-name Stacked export and said "This stacked version looks awkard. Can we improve the lay out?" The image showed 7 wrapped lines, including a bare "&" alone on its own line between "BEST" and "VENTILATION" -- a classic bad-wrap "orphaned connector" defect, not a cosmetic nitpick.
+
+### XLVIII.2 — Root cause and fix
+
+The shared `wrapTextLines` helper (used by the main lockup's own builders as well as both livery builders) tokenizes on whitespace and greedily packs words onto the current line, with no concept of keeping a short connector word glued to its neighbour. When "Best" plus "Air-Conditioning" didn't both fit on the same line as the preceding "&", the lone "&" got pushed onto the end of a line by itself, or -- as shown in the screenshot -- started a new line entirely on its own. Fixed by pre-processing the split word list: a standalone `"&"` token is now merged with the word immediately following it into one indivisible unit (`"& Fulham's"`, `"& Ventilation"`) before the greedy-wrap loop runs, so it can never be separated from its neighbour or placed alone. This mirrors the existing, already-accepted "a single unbreakable word may overflow maxWidth rather than being split" exception (from BTA-125/XLII) -- the merged unit gets the same treatment, since gluing "&" is strictly better than leaving it orphaned even in the rare case the merged pair is itself wider than the box.
+
+This is a fix to the **shared** helper, not livery-only -- it benefits the main (non-livery) lockup's own Stacked/Horizontal builders too, for any category name containing "&", though the all-caps livery variant (XLVII) made the defect far more visible (wider glyphs forced more lines).
+
+### XLVIII.3 — Verification
+
+- `npm run lint`: clean.
+- `npm test` (seal-generator suite): 80/80 pass. Two pre-existing tests needed updating to reflect the new accepted exception: `wrapTextLines`'s own "no returned line ever measures wider than maxWidth" test, and the livery Stacked "every wrapped line stays within the seal's own real visual width" integration test -- both now also exempt a merged `"& word"` unit from the "must fit" assertion, the same way they already exempted a single unbreakable word.
+- `npm test` (full suite): 97/97 suites, 7,553/7,553 tests pass.
+- `npm run build`: clean.
+- Visual QA: real-browser Playwright harness, regenerated all 12 combinations. The exact flagged example (finalist/long-name Stacked) now wraps to 5 lines instead of 7, with "& Fulham's" and "& Ventilation" each staying together on one line and no orphaned "&" anywhere. Horizontal layout was already merging correctly in practice (wider canvas, fewer forced breaks) and shows no regression. Short names (no "&") are unaffected. Samples sent via `SendUserFile`.
+
+### XLVIII.4 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still design-stage -- PR #396 held unmerged.

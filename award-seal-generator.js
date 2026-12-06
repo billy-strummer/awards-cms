@@ -379,9 +379,23 @@ const awardSealGeneratorModule = (() => {
    * @returns {string[]}
    */
   function wrapTextLines(ctx, text, maxWidth) {
-    const words = String(text || '')
+    const rawWords = String(text || '')
       .split(/\s+/)
       .filter(Boolean);
+    // A standalone "&" landing alone on its own line is a common bad-wrap
+    // artefact (an orphaned connector) -- glue it to the word that follows
+    // it into one indivisible unit before wrapping, so it can never be
+    // split onto its own line. Reassembles with a single space either way,
+    // so this never changes the final joined text.
+    const words = [];
+    for (let i = 0; i < rawWords.length; i++) {
+      if (rawWords[i] === '&' && i + 1 < rawWords.length) {
+        words.push(`${rawWords[i]} ${rawWords[i + 1]}`);
+        i++;
+      } else {
+        words.push(rawWords[i]);
+      }
+    }
     const lines = [];
     let current = '';
     for (const word of words) {

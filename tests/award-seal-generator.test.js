@@ -220,9 +220,13 @@ describe('awardSealGeneratorModule.wrapTextLines()', () => {
     const lines = awardSealGeneratorModule.wrapTextLines(ctx, HAMMERSMITH_HVAC, maxWidth);
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) {
-      // A line can exceed maxWidth only if it is a single word that alone is
-      // wider than maxWidth (never looped/dropped) -- otherwise it must fit.
-      if (line.trim().includes(' ')) {
+      // A line can exceed maxWidth only if it's an indivisible unit that
+      // alone is wider than maxWidth (never looped/dropped) -- either a
+      // single word, or a standalone "&" glued to the word that follows it
+      // (an orphaned connector on its own line is a worse bad-wrap outcome
+      // than a merged unit occasionally overflowing). Otherwise it must fit.
+      const isIndivisibleUnit = !line.trim().includes(' ') || /^&\s/.test(line.trim());
+      if (!isIndivisibleUnit) {
         expect(ctx.measureText(line).width).toBeLessThanOrEqual(maxWidth);
       }
     }
@@ -656,14 +660,15 @@ describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHori
       const c = document.createElement('canvas').getContext('2d');
       c.font = `800 ${fontSize}px test`; // the mock only reads the px number
       for (const text of tspanTexts) {
-        // A single unbreakable word (no space) that's wider than the seal's
-        // own visual width even at minFontSize is the one documented,
-        // accepted exception (see fitTextToBox's own "never exceeds
-        // maxWidth for any multi-word line" test above) -- words are never
-        // split mid-word, so an unavoidably-long compound word like
-        // "Air-Conditioning" can still overflow as a last resort rather
-        // than being dropped or hyphenated.
-        if (!text.trim().includes(' ')) continue;
+        // A single unbreakable word (no space), or a standalone "&" glued
+        // to the word that follows it, that's wider than the seal's own
+        // visual width even at minFontSize is the documented, accepted
+        // exception (see wrapTextLines' own test above) -- neither is ever
+        // split further, so an unavoidably-long compound word like
+        // "Air-Conditioning", or a merged connector like "& Fulham's", can
+        // still overflow as a last resort rather than being dropped, or
+        // worse, leaving a bare "&" orphaned on its own line.
+        if (!text.trim().includes(' ') || /^&\s/.test(text.trim())) continue;
         expect(c.measureText(text).width).toBeLessThanOrEqual(sealVisualWidth);
       }
     }

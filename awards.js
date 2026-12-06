@@ -4078,7 +4078,7 @@ const AWARD_CATEGORIES = [
         items: [
           'Decking Company',
           'Driveway & Paving Company',
-          'Fencing Installer',
+          'Fencing Company',
           'Gardening Services',
           'Garden Outbuilding Company',
           'Landscaping & Garden Design Company',
@@ -4111,7 +4111,7 @@ const AWARD_CATEGORIES = [
           'Pest Control Company',
           'Rendering Company',
           'Scaffolding Company',
-          'Shop Fitting Company',
+          'Shopfitting Company',
           'Swimming Pool & Hot Tub Company',
           'Window & Door Installer',
         ],
@@ -4146,7 +4146,7 @@ const AWARD_CATEGORIES = [
         name: 'MECHANICAL, ELECTRICAL & PLUMBING',
         icon: 'lightning-charge',
         color: 'danger',
-        items: ['Air-Conditioning & Ventilation Company', 'Electrical Company', 'Plumbing & Heating Company'],
+        items: ['Air-Conditioning & Ventilation Company', 'Electrical Company', 'Heating & Plumbing Company'],
       },
       {
         id: 'catT3',
@@ -4178,7 +4178,7 @@ const AWARD_CATEGORIES = [
         color: 'success',
         items: [
           'Driveway & Paving Company',
-          'Fencing Installer',
+          'Fencing Company',
           'Gardening Services',
           'Landscaping & Garden Design Company',
           'Tree Surgery Services',

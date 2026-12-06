@@ -256,11 +256,11 @@ describe('nominate.js — category selector (BTA-095)', () => {
     const values = Array.from(select.options).map((o) => o.value);
     [
       'Above & Beyond',
-      'Apprentice of The Year',
-      'Lifetime Achievement',
+      'Apprentice of the Year',
+      'Lifetime Achievement Award',
       'Community Impact Award',
       'Tradeswoman of the Year',
-      'Tradesman of the Year',
+      'Tradesperson of the Year',
       'Young Tradesperson of the Year',
       'New Business of the Year',
     ].forEach((name) => {

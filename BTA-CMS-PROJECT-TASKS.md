@@ -4660,3 +4660,44 @@ This affected any field whose saved text was long enough to wrap: FAQ answers, T
 ### XLIV.4 — Git/worktree state
 
 New branch `claude/autogrow-collapsed-accordion-fix` (off `main`, post-PR#400-merge). Committed and pushed. PR to follow in the same session.
+
+## XLV. Master Category list finalisation (2026-12-06, BTA-128)
+
+User asked to finalise the Master Category list across the codebase, CMS and public pages: lock in `Tradesperson of the Year` (an intentional rename from `Tradesman of the Year`, alongside the unchanged `Tradeswoman of the Year`), audit the complete category/sector structure for mismatches, and show exact diffs/migration before touching anything live.
+
+### XLV.1 — Investigation (read-only, no edits until explicitly approved)
+
+A full repo + production-Supabase audit found:
+- **6 confirmed naming mismatches** between code and the user's canonical list: `Fencing Installer`→`Fencing Company`, `Shop Fitting Company`→`Shopfitting Company`, sector `ENERGY, TECH & SUSTAINABILITY`→`TECH & GREEN ENERGY`, small-area-list-only `Plumbing & Heating Company`→`Heating & Plumbing Company`, plus the Tradesman/Tradeswoman question.
+- **A pre-existing data typo**: 1 live `entries` row has `Security System Installer` (singular; code already uses the correct plural).
+- **An orphaned sector typo**: 4 `entries` + 4 `organisations` rows use `INTERIOR FIT-OUT & FINISHING` (stray "INTERIOR " prefix) -- their category names themselves are all correct. Traced the likely source to `create-bedfordshire-2026-awards.sql` and ruled it out on closer inspection: that script inserts into the `awards` table, confirmed empty (0 rows) in production -- it has never actually run. The orphaned sector rows' true origin is unknown (manual test data, most likely), not this script.
+- **Nomination-form wording drift**: `nominate.js`/`industry-leader.js`'s separate 8-category list had `Apprentice of The Year` (capitalization) and `Lifetime Achievement` (missing "Award"), inconsistent with the main category list's `Apprentice of the Year`/`Lifetime Achievement Award`.
+- **A much bigger, previously-undiscovered bug while reconciling `areas.is_small` against `REGION_DATA`** (done as a prerequisite before any `is_small`-based fix, per the user's own request): `REGION_DATA` (home-data.js) lists 33 London boroughs; the live `areas` table has only 14, with one (`"Kingston & Richmond"`) a merged name matching neither `REGION_DATA`'s `"Kingston upon Thames"` nor `"Richmond upon Thames"`. Wales has 2 more name-format mismatches (`Glamorgan`/`Gwent` short names vs. the DB's long parenthetical versions). A duplicate, unreachable `"Middlesex"` area (both `county` and `borough` rows) was also found. **Explicitly scoped out of this task, deferred to a separate follow-up** at the user's direction -- not fixed here.
+- Two files (`submit-entry-payment.js`, `awards.js`) were found to have **already independently drifted** to `TECH & GREEN ENERGY` and a *different* `FIT-OUT & FINISHES` sector spelling (missing "-ING") -- the latter is a new, previously-undocumented mismatch, flagged to the user but **not corrected in this task** (out of the approved scope, not silently expanded).
+
+### XLV.2 — Changes approved and implemented
+
+- **Title rename**: `Tradesman of the Year` → `Tradesperson of the Year` everywhere it appears (`api/_lib/award-categories.js`, `config.js`, `home-data.js` list + its gendered description text rewritten to be neutral, `submit-entry.js` x2, `industry-leader.js` name + its gendered description text rewritten, `nominate.js`, plus `tests/industry-leader.test.js`/`tests/nominate.test.js`). `Tradeswoman of the Year` and the separate, age-gated `Young Tradesperson of the Year` category are both left untouched, per explicit confirmation.
+- **A/B/C/D**: `Fencing Installer`→`Fencing Company`, `Shop Fitting Company`→`Shopfitting Company`, sector `ENERGY, TECH & SUSTAINABILITY`→`TECH & GREEN ENERGY`, and (small-area list only) `Plumbing & Heating Company`→`Heating & Plumbing Company`, applied across every mirror: `api/_lib/award-categories.js`, `config.js`, `home-data.js` (category lists, sector-image map, and per-category description-text keys), `submit-entry.js`, `submit-entry-payment.js` (A/B/D only -- it already used the new sector name), `scripts/award-categories-config.js`, `awards.js` (A/B/D only, same reason), `website-content.js` (sector-marketing-copy key only; its `displayName` already correctly said "Tech & Green Energy").
+- **I**: `Apprentice of The Year`→`Apprentice of the Year`, `Lifetime Achievement`→`Lifetime Achievement Award` in `nominate.js` and `industry-leader.js` (plus the latter's own under-18-consent comparison string).
+- **F**: no code change needed (already correct); data-only fix via migration.
+- **Deleted** `create-bedfordshire-2026-awards.sql` (confirmed dead -- the `awards` table it targets has 0 rows in production).
+- **New migration**: `migrations/101-fix-category-sector-naming-data.sql` -- covers all 5 category-level renames (including the Tradesman rename and the Security System Installer typo, as future-proofing no-ops matching migration 068's established convention, since 0 live rows currently use the old Tradesman spelling) and both sector-level renames, applied to `awards`/`entries`/`organisations`, column-existence-checked and safe to re-run. **Not applied to production** -- file only, pending explicit separate authorisation per the user's own instruction.
+- Updated every test expectation touching a renamed string: `tests/award-categories.test.js`, `tests/entry-proxy.test.js`, `tests/industry-leader.test.js`, `tests/nominate.test.js`, `tests/submit-entry.test.js`.
+
+### XLV.3 — Verification
+
+- `npm run lint`: clean. `npm test` (full suite): **97/97 suites, 7,609/7,609 tests pass**. `npm run build`: succeeds.
+- Confirmed via direct Supabase reads (not assumed) the exact row counts the migration targets: 4 `entries` (Fencing), 9 `entries` + 2 `organisations` (sector C), 4 `entries` + 4 `organisations` (sector E/INTERIOR typo), 1 `entries` (Security Systems typo) -- 0 rows currently use the old Tradesman/Shop Fitting/Plumbing & Heating spellings.
+
+### XLV.4 — Not yet done / explicitly deferred
+
+- The `areas.is_small` live-fetch fix for `submit-entry.js`/`submit-entry-payment.js`/`scripts/award-categories-config.js` (replacing the hardcoded 4-county `SMALL_COUNTIES` list) -- scoped for a near-term follow-up, narrow exact-name-match version per the user's explicit choice, accepting that `Kingston & Richmond`/Glamorgan/Gwent naming variants won't be flagged small until the broader area-data reconciliation (missing 19 London boroughs, name-format mismatches, duplicate Middlesex) is separately resourced.
+- The newly-found `FIT-OUT & FINISHES` vs. `FIT-OUT & FINISHING` drift in `submit-entry-payment.js`/`awards.js` -- flagged, not actioned (outside this task's approved scope).
+- **Production migration 101 has not been applied** -- awaiting the user's explicit go-ahead after reviewing the diff and migration file.
+
+### XLV.5 — Git/worktree state
+
+New branch `claude/master-category-naming` (off `main`, post-PR#401-merge). Committed and pushed; PR to follow once the user confirms the diff/migration are ready to ship, and separately authorises applying migration 101 to production.
+
+**UPDATE (2026-12-06, later same session):** user reviewed the diff and migration, confirmed `Tradesman of the Year` → `Tradesperson of the Year` is an intentional rename (not a typo), approved all items A-F/I plus the Bedfordshire script deletion, and separately authorised applying migration 101 to production. Applied directly via `apply_migration` against `qdzyknercdqwhwijbcxf` and independently re-verified with fresh read-only queries afterward: **9** `entries` + **2** `organisations` rows renamed sector `ENERGY, TECH & SUSTAINABILITY`→`TECH & GREEN ENERGY`; **4** `entries` + **4** `organisations` rows renamed sector `INTERIOR FIT-OUT & FINISHING`→`FIT-OUT & FINISHING`; **4** `entries` rows renamed `Fencing Installer`→`Fencing Company`; **1** `entries` row fixed `Security System Installer`→`Security Systems Installer`. Confirmed zero rows anywhere (`awards`/`entries`/`organisations`) still reference any old name. PR #402 opened.

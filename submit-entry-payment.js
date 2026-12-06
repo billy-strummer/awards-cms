@@ -70,7 +70,7 @@
     'OUTDOOR & LANDSCAPING': [
       'Decking Company',
       'Driveway & Paving Company',
-      'Fencing Installer',
+      'Fencing Company',
       'Gardening Services',
       'Garden Outbuilding Company',
       'Landscaping & Garden Design Company',
@@ -91,7 +91,7 @@
       'Pest Control Company',
       'Rendering Company',
       'Scaffolding Company',
-      'Shop Fitting Company',
+      'Shopfitting Company',
       'Swimming Pool & Hot Tub Company',
       'Window & Door Installer',
     ],
@@ -113,7 +113,7 @@
     'MECHANICAL, ELECTRICAL & PLUMBING': [
       'Air-Conditioning & Ventilation Company',
       'Electrical Company',
-      'Plumbing & Heating Company',
+      'Heating & Plumbing Company',
     ],
     'CARPENTRY & JOINERY': ['Carpentry & Joinery Company', 'Timber Window Installer'],
     'FIT-OUT & FINISHES': [
@@ -128,7 +128,7 @@
     ],
     'OUTDOOR & LANDSCAPING': [
       'Driveway & Paving Company',
-      'Fencing Installer',
+      'Fencing Company',
       'Gardening Services',
       'Landscaping & Garden Design Company',
       'Tree Surgery Services',

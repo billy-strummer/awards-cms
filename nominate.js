@@ -12,11 +12,11 @@
   // instead of nomineeName/nomineeCompany) -- see handleCategoryChange().
   const NOMINATION_CATEGORIES = [
     'Above & Beyond',
-    'Apprentice of The Year',
-    'Lifetime Achievement',
+    'Apprentice of the Year',
+    'Lifetime Achievement Award',
     'Community Impact Award',
     'Tradeswoman of the Year',
-    'Tradesman of the Year',
+    'Tradesperson of the Year',
     'Young Tradesperson of the Year',
     'New Business of the Year',
   ];

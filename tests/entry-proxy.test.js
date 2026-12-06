@@ -1433,7 +1433,7 @@ describe('Entry Proxy API', () => {
       const req = createReq({
         body: {
           action: 'submit_nomination',
-          awardCategory: 'Lifetime Achievement',
+          awardCategory: 'Lifetime Achievement Award',
           county_city: 'Kent',
           london_borough: '',
           nominationReason: 'A career of dedication and excellence in the trade.',

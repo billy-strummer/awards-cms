@@ -1135,7 +1135,7 @@ const websiteContentModule = {
       displayName: 'Outdoors & Landscaping',
       description: 'Gardening, Driveways, Fencing, Decking, Tree Surgery & more',
     },
-    'ENERGY, TECH & SUSTAINABILITY': {
+    'TECH & GREEN ENERGY': {
       displayName: 'Tech & Green Energy',
       description: 'EV Chargers, Renewable Energy, Security Systems, Smart Homes & more',
     },

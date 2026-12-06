@@ -33,12 +33,12 @@
       icon: 'bi-star-fill',
     },
     {
-      name: 'Apprentice of The Year',
+      name: 'Apprentice of the Year',
       description: 'Celebrating exceptional apprentices making their mark',
       icon: 'bi-mortarboard-fill',
     },
     {
-      name: 'Lifetime Achievement',
+      name: 'Lifetime Achievement Award',
       description: 'Honouring a career of dedication and excellence in the trades',
       icon: 'bi-award-fill',
     },
@@ -53,8 +53,8 @@
       icon: 'bi-person-fill',
     },
     {
-      name: 'Tradesman of the Year',
-      description: 'Celebrating outstanding men in the trade industry',
+      name: 'Tradesperson of the Year',
+      description: 'Celebrating outstanding achievement in the trade industry',
       icon: 'bi-person-fill',
     },
     {
@@ -293,7 +293,7 @@
       const ageNotice = document.getElementById('apprenticeAgeNotice');
       if (ageNotice) {
         const requiresAgeNotice =
-          categoryName === 'Apprentice of The Year' || categoryName === 'Young Tradesperson of the Year';
+          categoryName === 'Apprentice of the Year' || categoryName === 'Young Tradesperson of the Year';
         ageNotice.style.display = requiresAgeNotice ? 'block' : 'none';
       }
     },

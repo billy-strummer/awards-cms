@@ -141,7 +141,7 @@ describe('suggestCategory() — "did you mean?" fuzzy matching', () => {
   test('suggests the real, correctly-pluralised "Security Systems Installer" (regression: this list previously had it as the singular "Security System Installer", a typo that caused the suggestion to never pre-select in the client dropdown)', () => {
     expect(suggestCategory('Security System Installer')).toEqual({
       category: 'Security Systems Installer',
-      sector: 'ENERGY, TECH & SUSTAINABILITY',
+      sector: 'TECH & GREEN ENERGY',
     });
   });
 

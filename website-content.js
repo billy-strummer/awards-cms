@@ -8,6 +8,53 @@
  * Sponsor sections are added in a follow-up PR. */
 
 const websiteContentModule = {
+  /**
+   * Whether either of the two individually-tracked Website Content cards
+   * (Terms & Conditions, FAQs Page) has unsaved edits -- backed by the
+   * same generic STATE.unsavedChanges flag utils.markFormDirty()/
+   * clearFormDirty() already use for Settings etc. (BTA-116, M1), so it's
+   * also already covered by app.js's existing beforeunload warning
+   * (utils.hasUnsavedFormChanges()). Used here only by the Website Content
+   * sidebar tab's own re-render-on-click guard in app.js, so re-clicking
+   * the tab doesn't silently wipe an in-progress edit.
+   * @returns {boolean}
+   */
+  hasUnsavedChanges() {
+    return !!(STATE.unsavedChanges && (STATE.unsavedChanges.termsAndConditions || STATE.unsavedChanges.faqsPage));
+  },
+
+  /**
+   * Grows a <textarea> to fit its content instead of leaving long text
+   * scrolling inside a fixed-height box -- used for Terms & Conditions
+   * section bodies and FAQ answers, both of which can run well beyond a
+   * couple of lines once their real current text is loaded in.
+   * @param {HTMLTextAreaElement} el
+   */
+  autoGrowTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  },
+
+  /**
+   * Keeps any `.wc-autogrow` textarea inside a container growing as the
+   * user types into it, via one delegated 'input' listener -- added once
+   * per container (guarded by a data attribute) so it also covers rows
+   * added later (e.g. addFaqItemRow), not just what was in the initial
+   * render. Dirty-tracking itself is handled separately by
+   * utils.trackUnsavedChanges().
+   * @param {HTMLElement} container
+   */
+  bindAutoGrowOnInput(container) {
+    if (!container || container.dataset.wcAutoGrowBound) return;
+    container.dataset.wcAutoGrowBound = '1';
+    container.addEventListener('input', (e) => {
+      if (e.target && e.target.tagName === 'TEXTAREA' && e.target.classList.contains('wc-autogrow')) {
+        this.autoGrowTextarea(e.target);
+      }
+    });
+  },
+
   async init() {
     await Promise.all([
       this.renderPublicSiteSettings(),
@@ -2135,7 +2182,7 @@ const websiteContentModule = {
       const customized = !!row;
 
       const bodyHtml = `
-        <p class="text-muted small mb-3">Each section starts blank, which keeps its exact current clauses live on the page -- including any lists or sub-headings a plain-text override can't reproduce. To edit a section's wording, click "Load Current Text to Edit" to bring its exact current text into the fields below, make your changes, then save. Only the sections you've loaded and changed will be affected on the live page; every other section keeps its current formatting untouched.</p>
+        <p class="text-muted small mb-3">Each section starts blank, which keeps its exact current clauses live on the page -- including any lists or sub-headings a plain-text override can't reproduce. Click a section to open it, then "Load Current Text to Edit" to bring its exact current text into the fields, make your changes, then save. Only the sections you've loaded and changed will be affected on the live page; every other section keeps its current formatting untouched.</p>
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label for="wcTerms_pageTitle" class="form-label small">Page Title</label>
@@ -2150,18 +2197,28 @@ const websiteContentModule = {
           .map((_, i) => {
             const entry = sections[i] || {};
             const def = d.sections[i];
+            const sectionCustomized = !!(entry.heading || entry.body);
+            const sectionBadge = sectionCustomized
+              ? '<span class="badge bg-warning text-dark">Customized</span>'
+              : '<span class="badge bg-secondary">Default</span>';
             return `
-        <div class="mb-3 pb-3 border-bottom">
-          <div class="d-flex align-items-center justify-content-between mb-2">
-            <label for="wcTerms_s${i}_heading" class="form-label small fw-semibold mb-0">Section ${i + 1} Heading</label>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadSectionDefaultText" data-id="${i}">
-              <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
-            </button>
+        <details class="mb-3 pb-2 border-bottom">
+          <summary class="fw-semibold small d-flex align-items-center justify-content-between">
+            <span>Section ${i + 1}: ${utils.escapeHtml(def.heading)}</span>
+            ${sectionBadge}
+          </summary>
+          <div class="ps-3 pt-2">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <label for="wcTerms_s${i}_heading" class="form-label small fw-semibold mb-0">Section ${i + 1} Heading</label>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.loadSectionDefaultText" data-id="${i}">
+                <i class="bi bi-arrow-down-square me-1"></i>Load Current Text to Edit
+              </button>
+            </div>
+            <input type="text" class="form-control form-control-sm mb-2" id="wcTerms_s${i}_heading" value="${esc(entry.heading)}" placeholder="${utils.escapeHtml(def.heading)}">
+            <label for="wcTerms_s${i}_body" class="form-label small">Section ${i + 1} Body</label>
+            <textarea class="form-control form-control-sm wc-autogrow" id="wcTerms_s${i}_body" rows="6" placeholder="${utils.escapeHtml(def.body)}">${esc(entry.body)}</textarea>
           </div>
-          <input type="text" class="form-control form-control-sm mb-2" id="wcTerms_s${i}_heading" value="${esc(entry.heading)}" placeholder="${utils.escapeHtml(def.heading)}">
-          <label for="wcTerms_s${i}_body" class="form-label small">Section ${i + 1} Body</label>
-          <textarea class="form-control form-control-sm" id="wcTerms_s${i}_body" rows="6" placeholder="${utils.escapeHtml(def.body)}">${esc(entry.body)}</textarea>
-        </div>`;
+        </details>`;
           })
           .join('')}
         <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveTermsAndConditions">
@@ -2180,6 +2237,11 @@ const websiteContentModule = {
           customized,
           bodyHtml,
         });
+      utils.trackUnsavedChanges('wcTermsContainer', 'termsAndConditions');
+      this.bindAutoGrowOnInput(container);
+      container.querySelectorAll('textarea.wc-autogrow').forEach((t) => {
+        if (t.value) this.autoGrowTextarea(t);
+      });
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load Terms & Conditions settings.</div>';
     }
@@ -2203,7 +2265,32 @@ const websiteContentModule = {
     const headingEl = document.getElementById(`wcTerms_s${i}_heading`);
     const bodyEl = document.getElementById(`wcTerms_s${i}_body`);
     if (headingEl) headingEl.value = def.heading;
-    if (bodyEl) bodyEl.value = def.body;
+    if (bodyEl) {
+      bodyEl.value = def.body;
+      this.autoGrowTextarea(bodyEl);
+    }
+  },
+
+  /**
+   * Briefly swaps a Save button's label/colour to a success state as
+   * immediate, localized confirmation that a save succeeded -- the
+   * existing top-of-screen toast says the same thing, but on a long page
+   * with 10 sections or 6 categories it's easy to miss while looking at
+   * the button you just clicked.
+   * @param {string} dataAction - the button's data-action value
+   */
+  flashSaveButton(dataAction) {
+    const btn = document.querySelector(`[data-action="${dataAction}"]`);
+    if (!btn) return;
+    const original = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Saved';
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-success');
+    setTimeout(() => {
+      btn.innerHTML = original;
+      btn.classList.remove('btn-success');
+      btn.classList.add('btn-primary');
+    }, 2000);
   },
 
   async saveTermsAndConditions() {
@@ -2227,6 +2314,8 @@ const websiteContentModule = {
         { key: 'terms_and_conditions', value: JSON.stringify(tc), updated_at: new Date().toISOString() },
         { onConflict: 'key' }
       );
+      utils.clearFormDirty('termsAndConditions');
+      this.flashSaveButton('websiteContentModule.saveTermsAndConditions');
       utils.showToast('Terms & Conditions saved', 'success');
     } catch (e) {
       utils.showToast('Failed to save Terms & Conditions: ' + e.message, 'error');
@@ -2253,7 +2342,7 @@ const websiteContentModule = {
                 <input type="text" class="form-control form-control-sm" data-faq-field="question" value="${esc(itemEntry && itemEntry.question)}" placeholder="${utils.escapeHtml((itemDef && itemDef.question) || 'Question (optional)')}">
               </div>
               <div class="col-md-6">
-                <input type="text" class="form-control form-control-sm" data-faq-field="answer" value="${esc(itemEntry && itemEntry.answer)}" placeholder="${utils.escapeHtml((itemDef && itemDef.answer) || 'Answer (optional)')}">
+                <textarea class="form-control form-control-sm wc-autogrow" rows="2" data-faq-field="answer" placeholder="${utils.escapeHtml((itemDef && itemDef.answer) || 'Answer (optional)')}">${esc(itemEntry && itemEntry.answer)}</textarea>
               </div>
               <div class="col-md-1 pt-1 text-end">
                 <button type="button" class="btn btn-sm btn-outline-danger" data-action="websiteContentModule.removeFaqItemRow" aria-label="Remove this question" title="Remove this question">
@@ -2301,9 +2390,16 @@ const websiteContentModule = {
             const rowsHtml = Array.from({ length: rowCount })
               .map((_, i) => this.renderFaqItemRow(items[i] || {}, catDef.items[i]))
               .join('');
+            const catCustomized = !!(catEntry.heading || items.length);
+            const catBadge = catCustomized
+              ? '<span class="badge bg-warning text-dark">Customized</span>'
+              : '<span class="badge bg-secondary">Default</span>';
             return `
         <details class="mb-3">
-          <summary class="fw-semibold small">${utils.escapeHtml(catDef.heading)} (${catDef.items.length} default Q&amp;As)</summary>
+          <summary class="fw-semibold small d-flex align-items-center justify-content-between">
+            <span>${utils.escapeHtml(catDef.heading)} (${catDef.items.length} default Q&amp;As)</span>
+            ${catBadge}
+          </summary>
           <div class="ps-3 pt-2">
             <div class="d-flex align-items-center justify-content-between mb-2">
               <label for="wcFaqsCat_${catDef.id}_heading" class="form-label small fw-semibold mb-0">Category Heading</label>
@@ -2336,6 +2432,11 @@ const websiteContentModule = {
           customized,
           bodyHtml,
         });
+      utils.trackUnsavedChanges('wcFaqsPageContainer', 'faqsPage');
+      this.bindAutoGrowOnInput(container);
+      container.querySelectorAll('textarea.wc-autogrow').forEach((t) => {
+        if (t.value) this.autoGrowTextarea(t);
+      });
     } catch (e) {
       container.innerHTML = '<div class="alert alert-warning py-2">Could not load FAQs Page settings.</div>';
     }
@@ -2368,7 +2469,10 @@ const websiteContentModule = {
       const qEl = row.querySelector('[data-faq-field="question"]');
       const aEl = row.querySelector('[data-faq-field="answer"]');
       if (qEl) qEl.value = item.question;
-      if (aEl) aEl.value = item.answer;
+      if (aEl) {
+        aEl.value = item.answer;
+        this.autoGrowTextarea(aEl);
+      }
     });
   },
 
@@ -2376,22 +2480,27 @@ const websiteContentModule = {
    * Appends one blank, editable Q&A row to a category -- the "no way of
    * adding an extra box" gap in the old fixed-slotCount design. The new
    * row is picked up by saveFaqsPage() like any other, with no index or id
-   * bookkeeping needed.
+   * bookkeeping needed. Counts as an unsaved change itself (no 'input'
+   * event fires for a row that's just been inserted, so it's marked dirty
+   * explicitly here).
    * @param {string} catId
    */
   addFaqItemRow(catId) {
     const rowsContainer = document.getElementById(`wcFaqsCat_${catId}_rows`);
     if (!rowsContainer) return;
     rowsContainer.insertAdjacentHTML('beforeend', this.renderFaqItemRow({}, {}));
+    utils.markFormDirty('faqsPage');
   },
 
   /**
-   * Removes the Q&A row containing the clicked trash button.
+   * Removes the Q&A row containing the clicked trash button. Counts as an
+   * unsaved change (removing a filled-in row loses it if not saved).
    * @param {Event} event
    */
   removeFaqItemRow(event) {
     const row = /** @type {Element} */ (event?.target)?.closest?.('.wc-faq-item-row');
     if (row) row.remove();
+    utils.markFormDirty('faqsPage');
   },
 
   async saveFaqsPage() {
@@ -2421,6 +2530,8 @@ const websiteContentModule = {
         { key: 'faqs_page', value: JSON.stringify(faqsPage), updated_at: new Date().toISOString() },
         { onConflict: 'key' }
       );
+      utils.clearFormDirty('faqsPage');
+      this.flashSaveButton('websiteContentModule.saveFaqsPage');
       utils.showToast('FAQs Page saved', 'success');
     } catch (e) {
       utils.showToast('Failed to save FAQs Page: ' + e.message, 'error');

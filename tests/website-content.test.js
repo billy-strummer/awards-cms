@@ -1547,6 +1547,23 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     // Every other section is still blank -- untouched on the live page.
     expect(saved.sections[0]).toEqual({ heading: '', body: '' });
   });
+
+  test('each section is its own collapsible <details>, with a Customized badge only for sections with saved content', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'terms_and_conditions',
+          value: JSON.stringify({ sections: [{ heading: 'Edited heading', body: 'Edited body' }] }),
+        },
+      ],
+    });
+    await websiteContentModule.renderTermsAndConditionsSettings();
+
+    const detailsEls = document.querySelectorAll('#wcTermsContainer details');
+    expect(detailsEls.length).toBe(websiteContentModule.TERMS_AND_CONDITIONS_SECTION_COUNT);
+    expect(detailsEls[0].querySelector('.badge').textContent).toBe('Customized');
+    expect(detailsEls[1].querySelector('.badge').textContent).toBe('Default');
+  });
 });
 
 describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-121+)', () => {
@@ -1695,5 +1712,160 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     apiClient.upsert = jest.fn().mockRejectedValue(new Error('network down'));
     await websiteContentModule.saveFaqsPage();
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to save FAQs Page'), 'error');
+  });
+
+  test('shows a per-category Customized badge only for categories with saved content', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'faqs_page',
+          value: JSON.stringify({
+            categories: [{ id: 'about', heading: '', items: [{ question: 'Q?', answer: 'A.' }] }],
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderFaqsPageSettings();
+
+    const detailsEls = document.querySelectorAll('#wcFaqsPageContainer details');
+    expect(detailsEls.length).toBe(websiteContentModule.FAQS_PAGE_DEFAULTS.categories.length);
+    expect(detailsEls[0].querySelector('.badge').textContent).toBe('Customized');
+    expect(detailsEls[1].querySelector('.badge').textContent).toBe('Default');
+  });
+});
+
+describe('Website Content Module - unsaved changes tracking (BTA-122+)', () => {
+  beforeEach(() => {
+    STATE.unsavedChanges = {};
+    apiClient.select = jest.fn().mockResolvedValue({ data: [] });
+    apiClient.upsert = jest.fn().mockResolvedValue({});
+    jest.spyOn(utils, 'showToast').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    utils.showToast.mockRestore?.();
+  });
+
+  test('hasUnsavedChanges is false with no dirty cards', () => {
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('hasUnsavedChanges reflects utils.markFormDirty/clearFormDirty, tracked independently per card', () => {
+    utils.markFormDirty('termsAndConditions');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+
+    utils.markFormDirty('faqsPage');
+    utils.clearFormDirty('termsAndConditions');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true); // faqsPage is still dirty
+
+    utils.clearFormDirty('faqsPage');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('hasUnsavedChanges ignores an unrelated dirty key from elsewhere in the app', () => {
+    utils.markFormDirty('settings');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('typing into a Terms & Conditions field marks the card dirty (via utils.trackUnsavedChanges)', async () => {
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+
+    const heading = document.getElementById('wcTerms_s0_heading');
+    heading.value = 'Edited live';
+    heading.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('typing into a FAQs Page field marks the card dirty (via utils.trackUnsavedChanges)', async () => {
+    await websiteContentModule.renderFaqsPageSettings();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+
+    const intro = document.getElementById('wcFaqs_intro');
+    intro.value = 'Edited live';
+    intro.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('addFaqItemRow and removeFaqItemRow each mark the FAQs Page card dirty', async () => {
+    await websiteContentModule.renderFaqsPageSettings();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+
+    websiteContentModule.addFaqItemRow('about');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+
+    utils.clearFormDirty('faqsPage');
+    const rows = document.getElementById('wcFaqsCat_about_rows');
+    websiteContentModule.removeFaqItemRow({ target: rows.children[0].querySelector('button') });
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('saveTermsAndConditions clears the dirty flag on a successful save', async () => {
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    utils.markFormDirty('termsAndConditions');
+    await websiteContentModule.saveTermsAndConditions();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+
+  test('a failed saveTermsAndConditions leaves the dirty flag set', async () => {
+    await websiteContentModule.renderTermsAndConditionsSettings();
+    utils.markFormDirty('termsAndConditions');
+    apiClient.upsert = jest.fn().mockRejectedValue(new Error('network down'));
+    await websiteContentModule.saveTermsAndConditions();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+  });
+
+  test('saveFaqsPage clears the dirty flag on a successful save', async () => {
+    await websiteContentModule.renderFaqsPageSettings();
+    utils.markFormDirty('faqsPage');
+    await websiteContentModule.saveFaqsPage();
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(false);
+  });
+});
+
+describe('Website Content Module - flashSaveButton / autoGrowTextarea (BTA-122+)', () => {
+  afterEach(() => {
+    document.body.querySelectorAll('[data-wc-test-flash]').forEach((el) => el.remove());
+    jest.useRealTimers();
+  });
+
+  test('flashSaveButton swaps a button to a success state, then restores it after a delay', () => {
+    jest.useFakeTimers();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button data-wc-test-flash data-action="websiteContentModule.saveTermsAndConditions" class="btn btn-primary">Save</button>'
+    );
+    const btn = document.querySelector('[data-action="websiteContentModule.saveTermsAndConditions"]');
+    const original = btn.innerHTML;
+
+    websiteContentModule.flashSaveButton('websiteContentModule.saveTermsAndConditions');
+    expect(btn.textContent).toContain('Saved');
+    expect(btn.classList.contains('btn-success')).toBe(true);
+    expect(btn.classList.contains('btn-primary')).toBe(false);
+
+    jest.advanceTimersByTime(2000);
+    expect(btn.innerHTML).toBe(original);
+    expect(btn.classList.contains('btn-primary')).toBe(true);
+    expect(btn.classList.contains('btn-success')).toBe(false);
+  });
+
+  test('flashSaveButton is a no-op when no matching button exists', () => {
+    expect(() => websiteContentModule.flashSaveButton('websiteContentModule.nonExistentAction')).not.toThrow();
+  });
+
+  test('autoGrowTextarea sets the textarea height from its scrollHeight', () => {
+    const ta = document.createElement('textarea');
+    document.body.appendChild(ta);
+    Object.defineProperty(ta, 'scrollHeight', { value: 150, configurable: true });
+
+    websiteContentModule.autoGrowTextarea(ta);
+
+    expect(ta.style.height).toBe('150px');
+    ta.remove();
+  });
+
+  test('autoGrowTextarea is a no-op when passed a falsy element', () => {
+    expect(() => websiteContentModule.autoGrowTextarea(null)).not.toThrow();
   });
 });

@@ -1412,10 +1412,20 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
-  // Initialize Website Content when its tab is clicked
+  // Initialize Website Content when its tab is clicked. Re-clicking it
+  // fully re-renders every sub-tab from the database, which would
+  // silently discard any unsaved edit sitting in a field (e.g. Terms &
+  // Conditions or FAQs Page) -- so confirm first if anything's dirty.
+  // Declining the re-render leaves the existing DOM, edits intact.
   const websiteContentTab = document.getElementById('website-content-tab');
   if (websiteContentTab)
     websiteContentTab.addEventListener('click', () => {
+      if (
+        websiteContentModule.hasUnsavedChanges?.() &&
+        !confirm('You have unsaved changes in Website Content. Reloading this tab will discard them. Continue?')
+      ) {
+        return;
+      }
       websiteContentModule.init();
     });
 

@@ -4527,3 +4527,45 @@ Deliberately NOT touched: the Homepage FAQ teaser (`FAQ_DEFAULTS`/`FAQ_SLOT_COUN
 ### XXXIX.3 — Git/worktree state
 
 Same branch as Section XXXVIII, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XL. FAQs & T&Cs: row/section removal, dynamic addition, and safe hyperlinks (2026-12-06, BTA-123+)
+
+User asked for the same editing/formatting capabilities applied consistently across both the FAQs and Terms & Conditions CMS editing areas **and** their public-facing renderers: (1) remove an entry/section with automatic renumbering, (2) add new entries dynamically beyond the original default count, (3) support safe `[label](url)` markdown-style hyperlinks in FAQ answers and T&Cs section bodies, rendered safely on the public pages, (4) tests covering all of it.
+
+### XL.1 — What FAQs already had vs. what was new
+
+Per-row remove (trash icon) and "Add Question" already existed for the FAQs Page editor from the Section XXXVIII fix. New in this pass: a visible, auto-updating row number, an "Insert Link" button per row, and (see XL.3) a change to what gets persisted on save so a deleted row never resurrects as a blank one. Terms & Conditions had **none** of this — its 10 sections were a hardcoded, fixed-count list with no add/remove capability at all; this was the larger half of the work.
+
+### XL.2 — Terms & Conditions: a `sectionKey`-based model, not raw array position
+
+The 10 standard sections can't simply be "removed and renumbered" like an arbitrary list -- they're numbered legal clauses CLAUDE.md explicitly protects, and the live public page (`terms-and-conditions.html`) is a **fixed, hardcoded** document with exactly 10 `tc-s1..tc-s10` heading/body element pairs and a hardcoded Table of Contents. Naive position-based matching (section *N* in the saved array → the *N*th hardcoded slot) breaks the moment a section is removed or a new one is added, silently misapplying one section's override onto a different section's hardcoded slot.
+
+Fixed by giving each of the 10 canonical sections a stable `sectionKey` (`'s1'`..`'s10'`, added to `TERMS_AND_CONDITIONS_DEFAULTS` and carried through every saved section object) that both the admin editor and the public script match by **key**, not array position:
+- **Admin** (`website-content.js`): the 10 standard sections are *always* rendered (each tagged `data-section-key="sN"`), regardless of save history — a legal clause is never hidden from the editor. "Remove" on one of these 10 clears its override (reverts the live page to its original wording) rather than deleting it outright, and it reappears blank next time the editor loads — a standard section can never be permanently erased through this UI. A custom section added via **"+ Add Section"** (no `sectionKey`) behaves differently: removing it is final — it won't reappear after saving, since there's no canonical default to fall back to.
+- **Public** (`terms-and-conditions.js`): matches each saved section to its hardcoded slot by `sectionKey` first; a saved entry without one (a custom section) is dynamically appended at the end of the content card with its own `<h2>`/body and a matching Table-of-Contents entry — the only way to make "+ Add Section" actually show up on the live page. **Backward compatible**: data saved before this change has no `sectionKey` on any entry at all; that's detected (`hasAnySectionKey`) and the original position-based matching is used unchanged, so existing saved overrides keep applying correctly without needing to be re-saved.
+- "Load Current Text to Edit" is keyed by `sectionKey` too, so it still finds the right section's real default text regardless of how many other sections have been added/removed around it in the same editing session.
+
+### XL.3 — FAQs: no more filtering on save, so a deleted row never comes back
+
+Previously `saveFaqsPage()` dropped any row missing a question or answer before saving, and `renderFaqsPageSettings()` always padded each category back up to its default `slotCount` with headroom rows. Combined, these meant a genuinely deleted row could reappear as a blank "headroom" row on next load — exactly what the user asked to avoid. Fixed by: save now pushes *every* rendered row verbatim (blank or not) — `items.length` on reload is then always an exact record of what was last shown, never re-padded — and reliance moves to the **public** `faqs-page.js`'s existing filter (`item.question && item.answer`), which already silently drops incomplete items before rendering, so a blank row was never shown live either way. Row count on reload: `customized ? items.length : Math.max(slotCount, items.length)` — headroom padding only applies before the page has ever been saved at all.
+
+### XL.4 — Renumbering (both areas) and "Add" focus behaviour
+
+Each FAQ row gained a visible `N.` number (`.wc-faq-row-number`) and each T&Cs section a `Section N` label (`.wc-terms-section-number`), both recomputed by position (`renumberFaqRows()` / `renumberTermsSections()`) after every add/remove — purely a display concern, never tied to a row/section's own identity (`data-faq-field`-less rows for FAQ, `data-section-key` for T&Cs), so there's no index bookkeeping to get wrong. `addFaqItemRow()`/`addTermsSection()` both focus the new row/section's first text field immediately, ready to type.
+
+### XL.5 — Safe markdown-style links
+
+A shared `insertMarkdownLinkAt(textareaEl)` (website-content.js) backs an "Insert Link" button on every FAQ answer and T&Cs section body: prompts for a URL first (rejecting anything that isn't `https://`, `http://`, or a single leading `/`, before asking for display text), inserts `[label](url)` at the cursor, and fires a real `input` event so existing dirty-tracking/auto-grow pick it up like normal typing.
+
+Rendering: both public scripts gained an identical `renderInlineLinks(escapedText)` helper that runs *after* the surrounding text has already been fully HTML-escaped — it only ever substitutes a well-formed, safely-prefixed `[label](url)` match for a real `<a>`; anything else (a different prefix, unmatched brackets) is left as inert escaped text. Because the label/url substrings are matched from already-escaped text, they can never themselves contain a raw `<`, `>`, `&` or `"`, so there's no way to break out of the tag or its `href` attribute via the match. External (`http(s)://`) links get `target="_blank" rel="noopener noreferrer"`; relative (`/path`) links don't. A bare `//host` (protocol-relative) URL is correctly treated as unsafe/external-host, same as `javascript:`/`data:`.
+
+### XL.6 — Verification
+
+- `npm run lint`: clean (0 errors).
+- `npm test` (full suite): **97/97 suites, 7,580/7,580 tests pass** — extensive new/updated coverage across `tests/website-content.test.js` (sectionKey matching/reordering/removal/custom-section persistence for T&Cs; unfiltered-save/renumbering/focus/insert-link for FAQs; a dedicated `insertMarkdownLinkAt` validation suite), `tests/faqs-page.test.js` and `tests/terms-and-conditions.test.js` (safe-link rendering, sectionKey reordering/removal, dynamic custom-section append with its own ToC entry — all legacy tests re-verified to still pass unchanged for backward compatibility).
+- `npm run build`: succeeds from a clean `dist/`.
+- Manual visual verification in a real browser (Playwright, against the actual `website-content.js`/`utils.js` with the app's real click-delegation wired up): confirmed Add Question/Add Section, trash-icon removal with correct renumbering, Insert Link producing a working markdown snippet, and (via the public-script unit tests) safe link rendering and custom-section append with a matching Table of Contents entry.
+
+### XL.7 — Git/worktree state
+
+Same branch as Sections XXXVIII–XXXIX, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.

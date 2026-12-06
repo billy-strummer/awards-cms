@@ -37,6 +37,33 @@
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // Matches a safe URL for a markdown-style [label](url) link: http(s)://
+  // or a single leading slash (a site-relative path) -- never a bare "//"
+  // (protocol-relative, effectively any external host), "javascript:",
+  // "data:", or anything else.
+  const SAFE_LINK_URL_RE = /^(https?:\/\/|\/(?!\/))/;
+
+  /**
+   * Converts markdown-style [label](url) links in an ALREADY-escaped string
+   * into real <a> tags, leaving everything else (including any bracket
+   * text that isn't a well-formed, safely-prefixed link) as plain escaped
+   * text. Operating on pre-escaped input means the label/url substrings
+   * can never themselves contain a raw "<", ">", "&" or '"' -- so there is
+   * no way to break out of the <a> tag or its href attribute via the
+   * matched content, and a rejected/malformed pattern is simply left as
+   * harmless literal text.
+   * @param {string} escapedText
+   * @returns {string}
+   */
+  function renderInlineLinks(escapedText) {
+    return String(escapedText).replace(/\[([^[\]]+)\]\(([^()\s]+)\)/g, function (whole, label, url) {
+      if (!SAFE_LINK_URL_RE.test(url)) return whole;
+      const isExternal = /^https?:\/\//.test(url);
+      const relAttr = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return '<a href="' + url + '"' + relAttr + '>' + label + '</a>';
+    });
+  }
+
   function setText(id, text) {
     if (!text) return;
     const el = document.getElementById(id);
@@ -60,7 +87,7 @@
           cat.containerId +
           '">' +
           '<div class="accordion-body"><p>' +
-          escapeHtml(item.answer) +
+          renderInlineLinks(escapeHtml(item.answer)) +
           '</p></div>' +
           '</div>' +
           '</div>'

@@ -413,6 +413,80 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   });
 });
 
+describe('awardSealGeneratorModule._registerMeasurementFont() / _measurementFontFamily() — measurement-font/embedded-font byte parity', () => {
+  // Real bug found in QA: Google Fonts can serve a *different underlying
+  // font file* (different glyph metrics, confirmed empirically ~10%
+  // width difference on the same string/size) for "the same" family and
+  // weight depending on the exact shape of the request. Measuring with
+  // one file (e.g. via a document-wide <link>) and rendering the final
+  // export with another (the embedded data: URI) meant a wrap decision
+  // that looked correct at measurement time could still overflow once
+  // rendered. The fix: register the *exact bytes* embedded in the SVG
+  // into document.fonts under a private family name, and measure against
+  // that -- eliminating the whole class of mismatch by construction.
+
+  test('_measurementFontFamily falls back to the real preset family name when nothing has been registered yet (jsdom has no FontFace API, matching a real browser before the font bytes are fetched)', () => {
+    expect(awardSealGeneratorModule._measurementFontFamily('livery_montserrat_bold')).toBe('Montserrat');
+    expect(awardSealGeneratorModule._measurementFontFamily('cormorant_garamond_bold')).toBe('Cormorant Garamond');
+    // an unknown fontKey resolves via the same DEFAULT_FONT_KEY fallback _getEmbeddedFontFaceCss itself uses
+    expect(awardSealGeneratorModule._measurementFontFamily('not-a-real-font')).toBe(
+      awardSealGeneratorModule.FONT_PRESETS[awardSealGeneratorModule.DEFAULT_FONT_KEY].family
+    );
+  });
+
+  test('_registerMeasurementFont is a no-op (does not throw, leaves the family-name fallback in place) when the FontFace API is unavailable', async () => {
+    expect(typeof FontFace).toBe('undefined');
+    await expect(
+      awardSealGeneratorModule._registerMeasurementFont(
+        'livery_montserrat_bold',
+        '@font-face{src:url(https://fonts.gstatic.com/s/x.woff2)}',
+        {
+          family: 'Montserrat',
+          weight: '800',
+        }
+      )
+    ).resolves.toBeUndefined();
+    expect(awardSealGeneratorModule._measurementFontFamily('livery_montserrat_bold')).toBe('Montserrat');
+  });
+
+  test('_registerMeasurementFont registers the fetched bytes under a private family name, and _measurementFontFamily then switches to it', async () => {
+    const buffer = new Uint8Array([1, 2, 3]).buffer;
+    global.fetch = jest.fn().mockResolvedValue({ arrayBuffer: () => Promise.resolve(buffer) });
+    const added = [];
+    class FakeFontFace {
+      constructor(family, source, descriptors) {
+        this.family = family;
+        this.source = source;
+        this.descriptors = descriptors;
+      }
+      load() {
+        return Promise.resolve(this);
+      }
+    }
+    global.FontFace = FakeFontFace;
+    global.document.fonts = { add: (face) => added.push(face) };
+
+    // A real, valid preset key -- _measurementFontFamily resolves fontKey
+    // through FONT_PRESETS the same way _getEmbeddedFontFaceCss does, so
+    // the cache key written here and the one read back must agree.
+    await awardSealGeneratorModule._registerMeasurementFont(
+      'cormorant_garamond_semibold',
+      '@font-face{src:url(https://fonts.gstatic.com/s/test.woff2) format("woff2")}',
+      { family: 'Cormorant Garamond', weight: '600', style: 'normal' }
+    );
+
+    expect(added.length).toBe(1);
+    expect(added[0].family).toBe('__sealEmbed_cormorant_garamond_semibold');
+    expect(added[0].descriptors).toEqual({ weight: '600', style: 'normal' });
+    expect(awardSealGeneratorModule._measurementFontFamily('cormorant_garamond_semibold')).toBe(
+      '__sealEmbed_cormorant_garamond_semibold'
+    );
+
+    delete global.FontFace;
+    delete global.document.fonts;
+  });
+});
+
 describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHorizontalSealSvg() — Vehicle Livery variant', () => {
   beforeEach(() => {
     awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
@@ -556,6 +630,72 @@ describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHori
     expect(horizontalRatio).toBeLessThan(0.4);
     const horizontalFontSize = parseFloat(horizontal.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
     expect(horizontalFontSize).toBeGreaterThanOrEqual(40);
+  });
+
+  // Reverses utils.escapeHtml's standard HTML-entity escaping (the
+  // roundtrip trick: assign as innerHTML, read back textContent) so a
+  // tspan's escaped text can be measured as the true rendered string.
+  function unescapeHtml(escaped) {
+    const div = document.createElement('div');
+    div.innerHTML = escaped;
+    return div.textContent;
+  }
+
+  test("Stacked: every wrapped line stays within the seal's own real left-to-right visual width (not the seal's full square, not the canvas), for both a short and a long category name", async () => {
+    const sealVisualWidth =
+      awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE * awardSealGeneratorModule.SEAL_VISUAL_WIDTH_RATIO;
+    for (const name of [KENT_LOCKSMITH, HAMMERSMITH_HVAC]) {
+      // eslint-disable-next-line no-await-in-loop
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', name);
+      const fontSize = parseFloat(stacked.svg.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+      const tspanTexts = [...stacked.svg.matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((m) => unescapeHtml(m[1]));
+      expect(tspanTexts.length).toBeGreaterThan(0);
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = `800 ${fontSize}px test`; // the mock only reads the px number
+      for (const text of tspanTexts) {
+        // A single unbreakable word (no space) that's wider than the seal's
+        // own visual width even at minFontSize is the one documented,
+        // accepted exception (see fitTextToBox's own "never exceeds
+        // maxWidth for any multi-word line" test above) -- words are never
+        // split mid-word, so an unavoidably-long compound word like
+        // "Air-Conditioning" can still overflow as a last resort rather
+        // than being dropped or hyphenated.
+        if (!text.trim().includes(' ')) continue;
+        expect(c.measureText(text).width).toBeLessThanOrEqual(sealVisualWidth);
+      }
+    }
+  });
+
+  test("Horizontal: the category text block's total height never exceeds the seal's own real top-to-bottom visual height, and sits entirely within that same vertical band (not above its top or below its bottom), for both a short and a long category name", async () => {
+    const shieldTop =
+      (awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height -
+        awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE) /
+      2;
+    const sealVisualTop =
+      shieldTop +
+      awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE * awardSealGeneratorModule.SEAL_VISUAL_TOP_RATIO;
+    const sealVisualHeight =
+      awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE * awardSealGeneratorModule.SEAL_VISUAL_HEIGHT_RATIO;
+    const sealVisualBottom = sealVisualTop + sealVisualHeight;
+
+    for (const name of [KENT_LOCKSMITH, HAMMERSMITH_HVAC]) {
+      // eslint-disable-next-line no-await-in-loop
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', name);
+      const fontSize = parseFloat(horizontal.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+      const y = parseFloat(horizontal.match(/<text x="[\d.]+" y="([\d.]+)" text-anchor="start"/)[1]);
+      const lineCount = [...horizontal.matchAll(/<tspan /g)].length;
+      const lineHeight = fontSize * awardSealGeneratorModule.LIVERY_HORIZONTAL_TEXT.lineHeightRatio;
+      const totalTextHeight =
+        fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO +
+        (lineCount - 1) * lineHeight +
+        fontSize * awardSealGeneratorModule.TEXT_DESCENT_RATIO;
+      const blockTop = y - fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO;
+      const blockBottom = blockTop + totalTextHeight;
+
+      expect(totalTextHeight).toBeLessThanOrEqual(sealVisualHeight + 0.01);
+      expect(blockTop).toBeGreaterThanOrEqual(sealVisualTop - 0.01);
+      expect(blockBottom).toBeLessThanOrEqual(sealVisualBottom + 0.01);
+    }
   });
 });
 

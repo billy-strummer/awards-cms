@@ -4634,3 +4634,29 @@ User reported trying to add an email address "in other boxes" and couldn't get a
 ### XLIII.4 — Git/worktree state
 
 Same branch as Section XLII, `claude/mailto-link-support`. Changes made directly to the working tree; commit/push/PR to follow in the same session, alongside a direct flag to the user about the still-open "Winners & Recognition" data-loss finding (Section XLIII.1), which is intentionally out of scope for this fix.
+
+## XLIV. Real bug found and fixed: a collapsed accordion card/`<details>` bakes in a stale, truncating textarea height (2026-12-06, BTA-127)
+
+User reported the FAQs Page's **Page Intro** field only showing `[contact us]` in the admin editor, with the rest of its saved text (the `(mailto:...)` URL and trailing `!`) apparently missing. Investigated rather than assuming -- the underlying `cms_config` value was confirmed correct and complete via direct Supabase read, and the *public* page (`faqs.html`) was already rendering the full text correctly. The bug was admin-UI-only, and real.
+
+### XLIV.1 — Root cause
+
+`autoGrowTextarea(el)` sets `el.style.height` from `el.scrollHeight`. Every `.wc-autogrow` textarea gets one such pass at initial render time (`if (t.value) this.autoGrowTextarea(t)`), immediately after `container.innerHTML` is set -- but by then, the textarea's container is very often still **hidden**: FAQ categories and Terms & Conditions sections are closed-by-default native `<details>`, and the whole "Full FAQs Page"/"Terms & Conditions" card itself is a closed-by-default `.wc-accordion-card` (Bootstrap `.collapse`, no `.show`). A hidden element's `scrollHeight` is meaningless (effectively 0), so this render-time pass bakes in a near-zero inline `height` that `.wc-autogrow`'s `overflow-y:hidden` then keeps clipping to -- even once the user opens the card/section and the field's real content would otherwise wrap to several lines. Nothing previously re-ran the auto-grow calculation at the point the content actually became visible, so the stale height persisted indefinitely (only a subsequent `input` event, e.g. typing a character, would ever correct it).
+
+This affected any field whose saved text was long enough to wrap: FAQ answers, Terms & Conditions section bodies, and -- as in this report -- the FAQs Page Intro (the field lives directly in the outer "Full FAQs Page" card body, one layer of collapse rather than two).
+
+### XLIV.2 — Fix
+
+- `bindAutoGrowOnInput(container)`: added a second delegated listener, for the native `<details>` `'toggle'` event, that re-runs `autoGrowTextarea` on every `.wc-autogrow` textarea inside the `<details>` that just opened. `'toggle'` doesn't bubble (unlike `'input'`), so this listener is registered in the **capture** phase to still work as one delegated binding per container, covering every category/section including ones added later (`addFaqItemRow`/`addTermsSection`).
+- `toggleAccordionCard(bodyId, event)`: now re-runs `autoGrowTextarea` on every `.wc-autogrow` textarea inside the card's body the moment it expands -- the same fix, one layer up, for the outer Bootstrap-collapse-based cards (fixes the Page Intro case directly, since that field has no per-category `<details>` of its own).
+- Both reuse the existing `if (t.value)` guard (same one used at initial render) so a still-blank placeholder field is never shrunk, matching the regression already fixed and documented in Section XXXIX.
+
+### XLIV.3 — Verification
+
+- `npm run lint`: clean. `npm test` (full suite): **97/97 suites, 7,609/7,609 tests pass**. New coverage in `tests/website-content.test.js`: opening a FAQ category's `<details>` re-grows its answer textarea from a stale baked-in height; the same for a Terms & Conditions section; `toggleAccordionCard()` re-growing the Page Intro textarea when the "Full FAQs Page" card expands -- each test plants a stale `style.height` first (mirroring the real bug) and a mocked `scrollHeight`, then confirms the height is corrected once the relevant `<details>`/card opens.
+- `npm run build`: succeeds.
+- Confirmed via direct Supabase read that the saved `faqs_page.intro` value was never affected or corrupted -- this was purely a display bug in the admin UI, not a data problem.
+
+### XLIV.4 — Git/worktree state
+
+New branch `claude/autogrow-collapsed-accordion-fix` (off `main`, post-PR#400-merge). Committed and pushed. PR to follow in the same session.

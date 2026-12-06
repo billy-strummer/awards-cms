@@ -4766,3 +4766,49 @@ Removed `categoryName.toUpperCase()` from both `buildLiveryStackedSealSvg` and `
 ### XLIX.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. Still design-stage -- PR #396 held unmerged.
+
+## L. Master Categories project-wide audit against a new canonical list — PARKED pending user confirmation (2026-12-06)
+
+### L.1 — Instruction
+
+User provided a new canonical Large Areas / Small Areas / Sectors category table and asked for a project-wide search (CMS code, HTML, Supabase, GitHub, Vercel) to check every category/sector name against it, reporting discrepancies **before updating anything**. After the report, user asked to park this here (no changes made), update this task sheet, wait for explicit confirmation before executing any fix, and work on something else in the meantime.
+
+**No code or data was changed in this investigation. Read-only audit only.**
+
+### L.2 — Where the master list lives (read-only findings)
+
+The category/sector lists are hardcoded in parallel in ~10 places, all currently in agreement with each other: `config.js` (`STANDARD_CATEGORIES` + `SECTORS`), `api/_lib/award-categories.js` (explicitly commented as a manually-kept-in-sync server-side mirror of config.js), `scripts/award-categories-config.js` (the only file with both `STANDARD_CATEGORIES` *and* a separate `SMALL_CATEGORIES` + `SMALL_COUNTIES` list), `submit-entry.js` (its own `STANDARD_CATEGORIES`/`SMALL_CATEGORIES`), plus `submit-entry-payment.js`, `awards.js`, `home-data.js`, `home.js`, `industry-leader.js`, `nominate.js`, `website-content.js`.
+
+### L.3 — Six confirmed mismatches against the user's new canonical list (present in all ~10 files)
+
+| Current code value | User's new canonical value | Location |
+|---|---|---|
+| `Fencing Installer` | `Fencing Company` | OUTDOOR & LANDSCAPING, Large + Small |
+| `Shop Fitting Company` | `Shopfitting Company` | SPECIALIST TRADES, Large |
+| `ENERGY, TECH & SUSTAINABILITY` (sector name) | `TECH & GREEN ENERGY` | Sector key everywhere -- category contents under it already match |
+| `Plumbing & Heating Company` | `Heating & Plumbing Company` | MECHANICAL/ELECTRICAL/PLUMBING, Small only (word order) |
+| `Tradeswoman of the Year` | `Female Tradesperson of the Year` | INDUSTRY LEADERSHIP -- **see L.4, this reverses a deliberate past migration** |
+| `Tradesman of the Year` | `Male Tradesperson of the Year` | INDUSTRY LEADERSHIP -- **see L.4** |
+
+Everything else (all other category names, both Large/Small lists, all sectors) matches the user's new table exactly. The "Suggested year 2" categories (Removals & Storage, Japanese Knotweed, etc.) are correctly absent from all live code, consistent with being future/not-yet-active.
+
+### L.4 — Critical flag requiring explicit confirmation before any fix
+
+`migrations/068-rename-six-categories.sql` shows "Tradeswoman of the Year"/"Tradesman of the Year" were **deliberately renamed from** "Female/Male Tradesperson of the Year" as a past intentional decision, and that migration already updated live `awards`/`entries` rows accordingly at the time. The user's new canonical list asks to reverse this exact rename. **Do not act on this pair until the user explicitly confirms the reversal is intended, not an oversight in the new list.**
+
+### L.5 — Production database findings (Supabase `qdzyknercdqwhwijbcxf`)
+
+- `awards` table: 0 rows -- no live drift risk.
+- `entries` table: 28 real rows. Of these: 4 use `Fencing Installer` and 8 use sector `ENERGY, TECH & SUSTAINABILITY` (consistent with *current* code -- any rename needs an accompanying data-fix migration, same pattern as 068). Separately, **5 rows are legacy/orphaned data that don't match any current code at all**: 1 row has `Security System Installer` (singular -- a typo already fixed in code per a regression test in `tests/award-categories.test.js`, but this already-submitted entry was never backfilled) and 4 rows have sector `INTERIOR FIT-OUT & FINISHING` (no current code uses "INTERIOR" -- traced to the standalone script below).
+
+### L.6 — A standalone SQL script never in sync with the master list
+
+`create-bedfordshire-2026-awards.sql` (repo root) independently uses names that match neither the old nor new canonical list: `Plastering Services`, `Tiling Services`, `Carpet Fitting Services`, `Curtins & Blinds Installer` (typo), `Drylining & Ceiling Specialist`, `Screeding Specialist`, `Rendering Services` (also wrong sector -- Rendering is SPECIALIST TRADES, not FIT-OUT), and sector `INTERIOR FIT-OUT & FINISHING`. Needs a decision on whether this script is still needed or safe to delete.
+
+### L.7 — GitHub Actions / Vercel / DB schema
+
+No category or sector names appear in `.github/workflows`, `vercel.json`, or any database `CHECK` constraint -- categories are free-text columns, so any rename is an application + data-correction concern only, not a schema migration.
+
+### L.8 — Status: PARKED
+
+**Full report already sent to the user in-chat.** Waiting on explicit confirmation (especially on L.4's gendered-award reversal) before touching any code, data, or the Bedfordshire script. **Resume this exact task the moment the user gives the go-ahead** -- do not start it unprompted. No commit/push for this entry (read-only investigation, no branch work done).

@@ -220,9 +220,13 @@ describe('awardSealGeneratorModule.wrapTextLines()', () => {
     const lines = awardSealGeneratorModule.wrapTextLines(ctx, HAMMERSMITH_HVAC, maxWidth);
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) {
-      // A line can exceed maxWidth only if it is a single word that alone is
-      // wider than maxWidth (never looped/dropped) -- otherwise it must fit.
-      if (line.trim().includes(' ')) {
+      // A line can exceed maxWidth only if it's an indivisible unit that
+      // alone is wider than maxWidth (never looped/dropped) -- either a
+      // single word, or a standalone "&" glued to the word that follows it
+      // (an orphaned connector on its own line is a worse bad-wrap outcome
+      // than a merged unit occasionally overflowing). Otherwise it must fit.
+      const isIndivisibleUnit = !line.trim().includes(' ') || /^&\s/.test(line.trim());
+      if (!isIndivisibleUnit) {
         expect(ctx.measureText(line).width).toBeLessThanOrEqual(maxWidth);
       }
     }
@@ -413,6 +417,396 @@ describe('awardSealGeneratorModule._getEmbeddedFontFaceCss() / _embedFontFaceUrl
   });
 });
 
+describe('awardSealGeneratorModule._registerMeasurementFont() / _measurementFontFamily() — measurement-font/embedded-font byte parity', () => {
+  // Real bug found in QA: Google Fonts can serve a *different underlying
+  // font file* (different glyph metrics, confirmed empirically ~10%
+  // width difference on the same string/size) for "the same" family and
+  // weight depending on the exact shape of the request. Measuring with
+  // one file (e.g. via a document-wide <link>) and rendering the final
+  // export with another (the embedded data: URI) meant a wrap decision
+  // that looked correct at measurement time could still overflow once
+  // rendered. The fix: register the *exact bytes* embedded in the SVG
+  // into document.fonts under a private family name, and measure against
+  // that -- eliminating the whole class of mismatch by construction.
+
+  test('_measurementFontFamily falls back to the real preset family name when nothing has been registered yet (jsdom has no FontFace API, matching a real browser before the font bytes are fetched)', () => {
+    expect(awardSealGeneratorModule._measurementFontFamily('livery_montserrat_bold')).toBe('Montserrat');
+    expect(awardSealGeneratorModule._measurementFontFamily('cormorant_garamond_bold')).toBe('Cormorant Garamond');
+    // an unknown fontKey resolves via the same DEFAULT_FONT_KEY fallback _getEmbeddedFontFaceCss itself uses
+    expect(awardSealGeneratorModule._measurementFontFamily('not-a-real-font')).toBe(
+      awardSealGeneratorModule.FONT_PRESETS[awardSealGeneratorModule.DEFAULT_FONT_KEY].family
+    );
+  });
+
+  test('_registerMeasurementFont is a no-op (does not throw, leaves the family-name fallback in place) when the FontFace API is unavailable', async () => {
+    expect(typeof FontFace).toBe('undefined');
+    await expect(
+      awardSealGeneratorModule._registerMeasurementFont(
+        'livery_montserrat_bold',
+        '@font-face{src:url(https://fonts.gstatic.com/s/x.woff2)}',
+        {
+          family: 'Montserrat',
+          weight: '800',
+        }
+      )
+    ).resolves.toBeUndefined();
+    expect(awardSealGeneratorModule._measurementFontFamily('livery_montserrat_bold')).toBe('Montserrat');
+  });
+
+  test('_registerMeasurementFont registers the fetched bytes under a private family name, and _measurementFontFamily then switches to it', async () => {
+    const buffer = new Uint8Array([1, 2, 3]).buffer;
+    global.fetch = jest.fn().mockResolvedValue({ arrayBuffer: () => Promise.resolve(buffer) });
+    const added = [];
+    class FakeFontFace {
+      constructor(family, source, descriptors) {
+        this.family = family;
+        this.source = source;
+        this.descriptors = descriptors;
+      }
+      load() {
+        return Promise.resolve(this);
+      }
+    }
+    global.FontFace = FakeFontFace;
+    global.document.fonts = { add: (face) => added.push(face) };
+
+    // A real, valid preset key -- _measurementFontFamily resolves fontKey
+    // through FONT_PRESETS the same way _getEmbeddedFontFaceCss does, so
+    // the cache key written here and the one read back must agree.
+    await awardSealGeneratorModule._registerMeasurementFont(
+      'cormorant_garamond_semibold',
+      '@font-face{src:url(https://fonts.gstatic.com/s/test.woff2) format("woff2")}',
+      { family: 'Cormorant Garamond', weight: '600', style: 'normal' }
+    );
+
+    expect(added.length).toBe(1);
+    expect(added[0].family).toBe('__sealEmbed_cormorant_garamond_semibold');
+    expect(added[0].descriptors).toEqual({ weight: '600', style: 'normal' });
+    expect(awardSealGeneratorModule._measurementFontFamily('cormorant_garamond_semibold')).toBe(
+      '__sealEmbed_cormorant_garamond_semibold'
+    );
+
+    delete global.FontFace;
+    delete global.document.fonts;
+  });
+});
+
+describe('awardSealGeneratorModule.buildLiveryStackedSealSvg() / buildLiveryHorizontalSealSvg() — Vehicle Livery variant', () => {
+  beforeEach(() => {
+    awardSealGeneratorModule._loadSealImage = jest.fn().mockRejectedValue(new Error('not found'));
+    awardSealGeneratorModule._getEmbeddedFontFaceCss = jest.fn().mockResolvedValue('');
+  });
+
+  test("uses bold Montserrat, not the main lockup's Cormorant Garamond default", async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).toContain('Montserrat');
+      expect(svg).not.toContain('Cormorant Garamond');
+    }
+  });
+
+  test("Horizontal left-anchors the category text at the seal's real visual edge rather than centring it across the whole remaining canvas width -- a short name must sit right next to the seal, not float in the middle of empty space", async () => {
+    const shortHorizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(
+      'winner',
+      '2026',
+      'Best Plumber'
+    );
+    const longHorizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(
+      'winner',
+      '2026',
+      HAMMERSMITH_HVAC
+    );
+    for (const svg of [shortHorizontal, longHorizontal]) {
+      // the category-name <text> element specifically (identified by its
+      // Montserrat font-family) -- the fallback shield's own ribbon label
+      // text-anchor is unrelated and expected to stay "middle"
+      expect(svg).toMatch(/<text x="[\d.]+" y="[\d.]+" text-anchor="start"\s+font-family="Montserrat/);
+      // every tspan shares the same x as the outer <text> (left-anchored
+      // block, not re-centred per line)
+      const textXMatch = svg.match(/<text x="([\d.]+)" y="[\d.]+" text-anchor="start"\s+font-family="Montserrat/);
+      const tspanXs = [...svg.matchAll(/<tspan x="([\d.]+)"/g)].map((m) => m[1]);
+      for (const x of tspanXs) {
+        expect(x).toBe(textXMatch[1]);
+      }
+    }
+  });
+
+  test("has no divider ornament (clean spacing/hierarchy instead) -- the main lockup's rule-diamond stroke-width is absent", async () => {
+    // stroke-width="1.5" is unique to _buildStackedDividerFragment/
+    // _buildHorizontalDividerFragment's rule lines -- the fallback shield's
+    // own decorative strokes (stroke-width 2/5) are unrelated and expected.
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).not.toContain('stroke-width="1.5"');
+    }
+  });
+
+  test('has no backing box/plate and no metallic-sheen gradient -- solid tier ink straight on white instead (Chief Graphic Designer feedback: a boxed treatment read as a clunky sticker)', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).not.toContain('<linearGradient');
+      // rx="10" was the removed plate's unique corner-radius signature --
+      // the fallback shield's own ribbon rect uses rx="6" and is unrelated.
+      expect(svg).not.toContain('rx="10"');
+      expect(svg).toMatch(/<text[^>]*fill="#8a6914"/); // winner's own solid ink, not a boxed white-on-ink treatment
+    }
+  });
+
+  test.each(['nominee', 'winner', 'top3', 'finalist'])(
+    "%s livery text is filled with that tier's own solid ink colour, straight on white",
+    async (tier) => {
+      const ink = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg(tier, '2026', 'Best Plumber');
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(tier, '2026', 'Best Plumber');
+      for (const svg of [stacked.svg, horizontal]) {
+        expect(svg).toMatch(new RegExp(`<text[^>]*fill="${ink}"`));
+      }
+    }
+  );
+
+  test('wraps a long category name without dropping any word, in both layouts', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('top3', '2026', HAMMERSMITH_HVAC);
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('top3', '2026', HAMMERSMITH_HVAC);
+    for (const svg of [stacked.svg, horizontal]) {
+      for (const word of HAMMERSMITH_HVAC.split(' ')) {
+        expect(svg).toContain(utils.escapeHtml(word));
+      }
+    }
+  });
+
+  test('Stacked renders at LIVERY_STACKED_CANVAS_WIDTH with a dynamically computed height; Horizontal renders at the fixed LIVERY_HORIZONTAL_CANVAS dimensions', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    expect(stacked.width).toBe(awardSealGeneratorModule.LIVERY_STACKED_CANVAS_WIDTH);
+    expect(stacked.height).toBeGreaterThan(0);
+    expect(stacked.svg).toContain(`width="${stacked.width}" height="${stacked.height}"`);
+    expect(horizontal).toContain(
+      `width="${awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width}" height="${awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height}"`
+    );
+  });
+
+  test('has no dark/reverse card variant -- always the standard light-ground export with tier-matched ink, straight on white, regardless of any extra arguments', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    for (const svg of [stacked.svg, horizontal]) {
+      expect(svg).not.toContain('#111111');
+      expect(svg).not.toMatch(/<text[^>]*fill="#ffffff"/);
+      expect(svg).toMatch(/<text[^>]*fill="#8a6914"/);
+    }
+    // a stray 4th argument (e.g. a leftover 'reverse' call site) is simply
+    // ignored, not a variant switch -- there is no reverse card to switch to
+    const stackedWithStrayArg = await awardSealGeneratorModule.buildLiveryStackedSealSvg(
+      'winner',
+      '2026',
+      'Best Plumber',
+      'reverse'
+    );
+    expect(stackedWithStrayArg.svg).not.toContain('#111111');
+    expect(stackedWithStrayArg.svg).toMatch(/<text[^>]*fill="#8a6914"/);
+  });
+
+  test('seal is a small supporting mark (~32-36% of the lockup width) and the category text is the dominant, large-scale element', async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', 'Best Plumber');
+    // Stacked: shield <g transform="translate(x, y)"> wraps a 340x340 viewbox scale -- confirm it's materially smaller than the canvas width
+    const stackedShieldMatch = stacked.svg.match(
+      /<g transform="translate\(([\d.]+), ([\d.]+)\)">\s*<g transform="translate\(0, 0\) scale\(([\d.]+)\)">/
+    );
+    expect(stackedShieldMatch).toBeTruthy();
+    const stackedShieldWidth = 400 * parseFloat(stackedShieldMatch[3]); // fallback shield's native 400 viewbox
+    const stackedRatio = stackedShieldWidth / stacked.width;
+    expect(stackedRatio).toBeGreaterThan(0.25);
+    expect(stackedRatio).toBeLessThan(0.4);
+    // The category text renders at a large, commanding font-size
+    const stackedFontSize = parseFloat(stacked.svg.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+    expect(stackedFontSize).toBeGreaterThanOrEqual(44);
+
+    const horizontalShieldMatch = horizontal.match(
+      /<g transform="translate\(([\d.]+), ([\d.]+)\)">\s*<g transform="translate\(0, 0\) scale\(([\d.]+)\)">/
+    );
+    expect(horizontalShieldMatch).toBeTruthy();
+    const horizontalShieldWidth = 400 * parseFloat(horizontalShieldMatch[3]);
+    const horizontalRatio = horizontalShieldWidth / awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width;
+    expect(horizontalRatio).toBeGreaterThan(0.25);
+    expect(horizontalRatio).toBeLessThan(0.4);
+    const horizontalFontSize = parseFloat(horizontal.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+    expect(horizontalFontSize).toBeGreaterThanOrEqual(40);
+  });
+
+  // Reverses utils.escapeHtml's standard HTML-entity escaping (the
+  // roundtrip trick: assign as innerHTML, read back textContent) so a
+  // tspan's escaped text can be measured as the true rendered string.
+  function unescapeHtml(escaped) {
+    const div = document.createElement('div');
+    div.innerHTML = escaped;
+    return div.textContent;
+  }
+
+  test("Stacked: every wrapped line stays within the seal's own real left-to-right visual width (not the seal's full square, not the canvas), for both a short and a long category name", async () => {
+    const sealVisualWidth =
+      awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE * awardSealGeneratorModule.SEAL_VISUAL_WIDTH_RATIO;
+    for (const name of [KENT_LOCKSMITH, HAMMERSMITH_HVAC]) {
+      // eslint-disable-next-line no-await-in-loop
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', name);
+      const fontSize = parseFloat(stacked.svg.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+      const tspanTexts = [...stacked.svg.matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((m) => unescapeHtml(m[1]));
+      expect(tspanTexts.length).toBeGreaterThan(0);
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = `800 ${fontSize}px test`; // the mock only reads the px number
+      for (const text of tspanTexts) {
+        // A single unbreakable word (no space), or a standalone "&" glued
+        // to the word that follows it, that's wider than the seal's own
+        // visual width even at minFontSize is the documented, accepted
+        // exception (see wrapTextLines' own test above) -- neither is ever
+        // split further, so an unavoidably-long compound word like
+        // "Air-Conditioning", or a merged connector like "& Fulham's", can
+        // still overflow as a last resort rather than being dropped, or
+        // worse, leaving a bare "&" orphaned on its own line.
+        if (!text.trim().includes(' ') || /^&\s/.test(text.trim())) continue;
+        expect(c.measureText(text).width).toBeLessThanOrEqual(sealVisualWidth);
+      }
+    }
+  });
+
+  test("Horizontal: the category text block's total height never exceeds the seal's own real top-to-bottom visual height, and sits entirely within that same vertical band (not above its top or below its bottom), for both a short and a long category name", async () => {
+    const shieldTop =
+      (awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height -
+        awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE) /
+      2;
+    const sealVisualTop =
+      shieldTop +
+      awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE * awardSealGeneratorModule.SEAL_VISUAL_TOP_RATIO;
+    const sealVisualHeight =
+      awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE * awardSealGeneratorModule.SEAL_VISUAL_HEIGHT_RATIO;
+    const sealVisualBottom = sealVisualTop + sealVisualHeight;
+
+    for (const name of [KENT_LOCKSMITH, HAMMERSMITH_HVAC]) {
+      // eslint-disable-next-line no-await-in-loop
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', name);
+      const fontSize = parseFloat(horizontal.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+      const y = parseFloat(horizontal.match(/<text x="[\d.]+" y="([\d.]+)" text-anchor="start"/)[1]);
+      const lineCount = [...horizontal.matchAll(/<tspan /g)].length;
+      const lineHeight = fontSize * awardSealGeneratorModule.LIVERY_HORIZONTAL_TEXT.lineHeightRatio;
+      const totalTextHeight =
+        fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO +
+        (lineCount - 1) * lineHeight +
+        fontSize * awardSealGeneratorModule.TEXT_DESCENT_RATIO;
+      const blockTop = y - fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO;
+      const blockBottom = blockTop + totalTextHeight;
+
+      expect(totalTextHeight).toBeLessThanOrEqual(sealVisualHeight + 0.01);
+      expect(blockTop).toBeGreaterThanOrEqual(sealVisualTop - 0.01);
+      expect(blockBottom).toBeLessThanOrEqual(sealVisualBottom + 0.01);
+    }
+  });
+
+  test.each(['nominee', 'winner', 'top3', 'finalist'])(
+    "%s: has a thin rounded-rect border framing the whole lockup (seal and category text together), stroked in that tier's own ink colour (not a new/arbitrary colour) with no fill -- widened from a seal-only frame per direct follow-up feedback",
+    async (tier) => {
+      const ink = awardSealGeneratorModule.SEAL_TEXT_COLOURS[tier];
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg(tier, '2026', 'Best Plumber');
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg(tier, '2026', 'Best Plumber');
+      for (const svg of [stacked.svg, horizontal]) {
+        // The border is the LAST <rect> in the document -- a top-level
+        // sibling after both the shield's <g> and the <text>, not nested
+        // inside the shield's own group (it has to span both).
+        const rectMatches = [...svg.matchAll(/<rect[^>]*stroke="([^"]+)"[^>]*\/>/g)];
+        expect(rectMatches.length).toBeGreaterThan(0);
+        const borderMatch = rectMatches[rectMatches.length - 1];
+        expect(borderMatch[1]).toBe(ink);
+        expect(borderMatch[0]).toContain('fill="none"');
+        // comes after the closing </text>, not before it
+        expect(svg.indexOf(borderMatch[0])).toBeGreaterThan(svg.indexOf('</text>'));
+      }
+    }
+  );
+
+  test("the whole-lockup border's bounds encompass both the seal's own real visual bounds and the rendered text block, not just the seal -- Stacked", async () => {
+    const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('winner', '2026', 'Best Plumber');
+    const shieldSize = awardSealGeneratorModule.LIVERY_STACKED_SHIELD_SIZE;
+    const rectMatches = [
+      ...stacked.svg.matchAll(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="none" stroke="#8a6914" stroke-width="([\d.]+)"\/>/g
+      ),
+    ];
+    expect(rectMatches.length).toBe(1);
+    const [, x, y, width, height, , strokeWidth] = rectMatches[0].map(Number);
+    // Scoped to the category-name <text> element specifically.
+    const textY = parseFloat(
+      stacked.svg.match(/<text x="[\d.]+" y="([\d.]+)" text-anchor="middle"\s+font-family="Montserrat/)[1]
+    );
+    const fontSize = parseFloat(stacked.svg.match(/font-family="Montserrat[^>]*font-size="([\d.]+)"/)[1]);
+    const lineCount = [...stacked.svg.matchAll(/<tspan /g)].length;
+    const lineHeight = fontSize * awardSealGeneratorModule.LIVERY_STACKED_TEXT.lineHeightRatio;
+    const totalTextHeight =
+      fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO +
+      (lineCount - 1) * lineHeight +
+      fontSize * awardSealGeneratorModule.TEXT_DESCENT_RATIO;
+    const textBottom = textY - fontSize * awardSealGeneratorModule.TEXT_ASCENT_RATIO + totalTextHeight;
+    const margin = shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    // Border's bottom edge must reach (at least) the text's own bottom edge
+    // plus the margin -- i.e. it really does wrap the text, not just the seal.
+    expect(y + height).toBeGreaterThanOrEqual(textBottom + margin - 0.5);
+    // thin, not bold -- a small fraction of the shield's own size
+    expect(strokeWidth).toBeCloseTo(shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_STROKE_RATIO, 3);
+    expect(strokeWidth / shieldSize).toBeLessThan(0.02);
+    expect(x).toBeGreaterThan(0);
+    expect(y).toBeGreaterThan(0);
+    expect(x + width).toBeLessThan(stacked.width);
+  });
+
+  test("the whole-lockup border's bounds encompass both the seal's own real visual bounds and the rendered text block, not just the seal -- Horizontal", async () => {
+    const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('winner', '2026', HAMMERSMITH_HVAC);
+    const shieldSize = awardSealGeneratorModule.LIVERY_HORIZONTAL_SHIELD_SIZE;
+    const rectMatches = [
+      ...horizontal.matchAll(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)" fill="none" stroke="#8a6914" stroke-width="([\d.]+)"\/>/g
+      ),
+    ];
+    expect(rectMatches.length).toBe(1);
+    const [, x, , width, , , strokeWidth] = rectMatches[0].map(Number);
+    const textX = parseFloat(horizontal.match(/<text x="([\d.]+)" y="[\d.]+" text-anchor="start"/)[1]);
+    const margin = shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    // Border's right edge must reach past the text's own left edge by more
+    // than just the margin alone -- i.e. it actually extends across the
+    // text block, not just the seal's own narrow column on the left.
+    expect(x + width).toBeGreaterThan(textX + margin);
+    expect(strokeWidth).toBeCloseTo(shieldSize * awardSealGeneratorModule.LIVERY_CONTENT_BORDER_STROKE_RATIO, 3);
+    expect(strokeWidth / shieldSize).toBeLessThan(0.02);
+  });
+
+  test('the whole-lockup border never reaches the literal canvas edge, for both a short and a long category name', async () => {
+    for (const name of [KENT_LOCKSMITH, HAMMERSMITH_HVAC]) {
+      // eslint-disable-next-line no-await-in-loop
+      const stacked = await awardSealGeneratorModule.buildLiveryStackedSealSvg('top3', '2026', name);
+      // eslint-disable-next-line no-await-in-loop
+      const horizontal = await awardSealGeneratorModule.buildLiveryHorizontalSealSvg('top3', '2026', name);
+      const stackedRect = stacked.svg.match(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="[\d.]+" fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/
+      );
+      expect(stackedRect).toBeTruthy();
+      const [, sx, sy, sw, sh] = stackedRect.map(Number);
+      expect(sx).toBeGreaterThan(0);
+      expect(sy).toBeGreaterThan(0);
+      expect(sx + sw).toBeLessThan(stacked.width);
+      expect(sy + sh).toBeLessThan(stacked.height);
+
+      const horizontalRect = horizontal.match(
+        /<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx="[\d.]+" fill="none" stroke="[^"]+" stroke-width="[\d.]+"\/>/
+      );
+      expect(horizontalRect).toBeTruthy();
+      const [, hx, hy, hw, hh] = horizontalRect.map(Number);
+      expect(hx).toBeGreaterThan(0);
+      expect(hy).toBeGreaterThan(0);
+      expect(hx + hw).toBeLessThan(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width);
+      expect(hy + hh).toBeLessThan(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height);
+    }
+  });
+});
+
 describe('awardSealGeneratorModule.generateSealAssets() — asset generation triggers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -435,17 +829,27 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     utils.hideLoading.mockRestore?.();
   });
 
-  test('downloads exactly two PNGs (Stacked + Horizontal) with correctly slugified filenames, including the year', async () => {
+  test('downloads exactly four PNGs (Stacked + Horizontal + both Vehicle Livery layouts, light-ground only -- no reverse/dark variant) with correctly slugified/foldered filenames, including the year', async () => {
     await awardSealGeneratorModule.generateSealAssets("Kent's Finest Locks Ltd", KENT_LOCKSMITH, 'winner', '2026');
 
-    expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
-    const [stackedArgs, horizontalArgs] = winnersModule.downloadSVGAsImage.mock.calls;
+    expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(4);
+    const [stackedArgs, horizontalArgs, liveryStackedArgs, liveryHorizontalArgs] =
+      winnersModule.downloadSVGAsImage.mock.calls;
     expect(stackedArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-stacked.png');
     expect(stackedArgs[2]).toBe(awardSealGeneratorModule.STACKED_CANVAS.width);
     expect(stackedArgs[3]).toBe(awardSealGeneratorModule.STACKED_CANVAS.height);
     expect(horizontalArgs[1]).toBe('kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-horizontal.png');
     expect(horizontalArgs[2]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.width);
     expect(horizontalArgs[3]).toBe(awardSealGeneratorModule.HORIZONTAL_CANVAS.height);
+    expect(liveryStackedArgs[1]).toBe(
+      'Vehicle livery seal/kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-livery-stacked.png'
+    );
+    expect(liveryStackedArgs[2]).toBe(awardSealGeneratorModule.LIVERY_STACKED_CANVAS_WIDTH);
+    expect(liveryHorizontalArgs[1]).toBe(
+      'Vehicle livery seal/kent-s-finest-locks-ltd-kent-s-best-locksmith-winner-2026-livery-horizontal.png'
+    );
+    expect(liveryHorizontalArgs[2]).toBe(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.width);
+    expect(liveryHorizontalArgs[3]).toBe(awardSealGeneratorModule.LIVERY_HORIZONTAL_CANVAS.height);
   });
 
   test('a different year produces a differently-named download, not the same file', async () => {
@@ -532,12 +936,12 @@ describe('awardSealGeneratorModule.generateSealAssets() — asset generation tri
     expect(utils.showToast).toHaveBeenCalledWith(expect.stringContaining('unavailable'), 'error');
   });
 
-  test('generates one button-worth of assets per tier across all four tiers', async () => {
+  test('generates one button-worth of assets (standard + livery) per tier across all four tiers', async () => {
     for (const tier of ['nominee', 'winner', 'top3', 'finalist']) {
       winnersModule.downloadSVGAsImage.mockClear();
       // eslint-disable-next-line no-await-in-loop
       await awardSealGeneratorModule.generateSealAssets('Acme Ltd', 'Best Plumber', tier, '2026');
-      expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(2);
+      expect(winnersModule.downloadSVGAsImage).toHaveBeenCalledTimes(4);
     }
   });
 });

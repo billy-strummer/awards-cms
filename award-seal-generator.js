@@ -94,6 +94,21 @@ const awardSealGeneratorModule = (() => {
       fallback: 'Georgia, serif',
       googleFontsParam: 'Playfair+Display:wght@700',
     },
+    // Reserved for the Vehicle Livery export variant specifically (see
+    // LIVERY_FONT_KEY below) -- not a selectable alternative for the main
+    // lockup above, which stays Cormorant Garamond/Playfair Display only.
+    // A sturdy geometric sans holds together better than a serif at
+    // vehicle-signage viewing distance and vinyl-cut scale. Weight 700
+    // (Bold), matching the font brief's "Montserrat 700 bold" option
+    // exactly -- a prior design pass had bumped this to 800 (ExtraBold)
+    // without reconciling it against the brief; reverted back to 700.
+    livery_montserrat_bold: {
+      family: 'Montserrat',
+      weight: '700',
+      style: 'normal',
+      fallback: "'Plus Jakarta Sans', Arial, sans-serif",
+      googleFontsParam: 'Montserrat:wght@700',
+    },
   };
   const DEFAULT_FONT_KEY = 'cormorant_garamond_bold';
 
@@ -185,6 +200,115 @@ const awardSealGeneratorModule = (() => {
   const HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 24, maxLines: 5, lineHeightRatio: 1.2 };
 
   /* -------------------------------------------------- */
+  /* VEHICLE LIVERY SEAL (BTA-125, 2026-12-04; redesigned   */
+  /* several times the same day per Chief Graphic Designer     */
+  /* feedback -- cut 1's solid dark backing box read as a        */
+  /* clunky sticker; cut 2 fixed that but was rated 7.5/10 and     */
+  /* asked to push to 10/10 on tighter spacing, stronger type        */
+  /* weight, a tighter Stacked cadence, and a reverse/dark variant;   */
+  /* cut 4 then rolled the reverse variant back entirely (it was never */
+  /* in the original brief) and flipped the whole visual hierarchy:    */
+  /* the category text is now the dominant focal element and the       */
+  /* seal a small supporting mark, so the lockup reads at a glance from  */
+  /* real vehicle-signage viewing distance.                               */
+  /* -------------------------------------------------- */
+
+  // Montserrat ExtraBold's sturdy, geometric sans strokes hold together far
+  // better at distance and at vinyl-cut scale than a serif's fine
+  // hairlines -- see the `livery_montserrat_bold` entry added to
+  // FONT_PRESETS above (reserved for this variant specifically, not
+  // intended as a selectable alternative for the main Cormorant Garamond
+  // lockup, which stays unchanged). Bumped from 700 to 800 (cut 3) for
+  // stronger visual presence against the textured seal artwork.
+  const LIVERY_FONT_KEY = 'livery_montserrat_bold';
+
+  // Downloaded livery files are prefixed with this folder, so a browser
+  // that honours a slash in the anchor `download` attribute (Chromium/Edge
+  // do, creating the subfolder under the default Downloads location) keeps
+  // them visibly separate from the two standard seal files in the same
+  // one-click package.
+  const LIVERY_EXPORT_FOLDER = 'Vehicle livery seal';
+
+  // Tighter than the main lockup's 0.4px -- a bold sans needs little to no
+  // extra tracking to stay crisp, and tight letterforms read as more
+  // "signage", less "fussy serif plaque".
+  const LIVERY_LETTER_SPACING_PX = 0.3;
+
+  // Measured empirically (ImageMagick `-trim`) from the real seal artwork
+  // (images/seals/2026/winner.png, a 2084x2084 canvas): the opaque crest
+  // itself is only ~1829x1897 of that square, offset (127,93) -- i.e. the
+  // PNG bakes in its own transparent margin on every side, so measuring
+  // gaps -- or a containing box -- from the square's own edge leaves extra,
+  // unasked-for whitespace on top of the configured gap. These ratios
+  // locate the crest's actual visual edges as a fraction of the square
+  // (scale-invariant, so they still apply correctly however small the seal
+  // is rendered): livery spacing/sizing is measured from the seal's real
+  // silhouette instead of its full bounding square.
+  const SEAL_VISUAL_LEFT_RATIO = 127 / 2084;
+  const SEAL_VISUAL_TOP_RATIO = 93 / 2084;
+  const SEAL_VISUAL_RIGHT_RATIO = (127 + 1829) / 2084;
+  const SEAL_VISUAL_BOTTOM_RATIO = (93 + 1897) / 2084;
+  // The crest's own real left-to-right / top-to-bottom extent, as a
+  // fraction of its bounding square -- used to constrain the category
+  // text's own width/height to the seal's real footprint rather than the
+  // square's.
+  const SEAL_VISUAL_WIDTH_RATIO = SEAL_VISUAL_RIGHT_RATIO - SEAL_VISUAL_LEFT_RATIO;
+  const SEAL_VISUAL_HEIGHT_RATIO = SEAL_VISUAL_BOTTOM_RATIO - SEAL_VISUAL_TOP_RATIO;
+
+  // The category text is the primary focal point of this lockup; the seal
+  // is a small supporting mark, not the main lockup's full-size shield --
+  // sized to ~34% of the canvas width in both layouts (within the
+  // requested 32-36% range), closely hugging the text using the real
+  // visual-bounds ratios above so there's no dead gap between them.
+  const LIVERY_STACKED_CANVAS_WIDTH = 1000;
+  const LIVERY_STACKED_SHIELD_SIZE = 340; // ~34% of LIVERY_STACKED_CANVAS_WIDTH
+  const LIVERY_STACKED_SHIELD_TOP = 36;
+  const LIVERY_GAP_SHIELD_TO_TEXT = 20;
+  // A small, constant margin below the text regardless of line count --
+  // see buildLiveryStackedSealSvg's own dynamic canvas-height calculation.
+  const LIVERY_STACKED_BOTTOM_MARGIN = 36;
+  // Large, commanding scale with a tight ~1.05 line-height so multi-line
+  // names still read as one dense, punchy block rather than loose text.
+  // No maxFontSize here -- the text's own width is now capped at the
+  // seal's real visual width (see buildLiveryStackedSealSvg), so the
+  // step-down auto-fit naturally lands on the largest size that still
+  // sits within the seal's own left-to-right footprint.
+  const LIVERY_STACKED_TEXT = { maxFontSize: 200, minFontSize: 44, maxLines: 4, lineHeightRatio: 1.05 };
+
+  const LIVERY_HORIZONTAL_CANVAS = { width: 1400, height: 700 };
+  const LIVERY_HORIZONTAL_SHIELD_SIZE = 480; // ~34% of LIVERY_HORIZONTAL_CANVAS.width
+  const LIVERY_HORIZONTAL_TEXT_LEFT_PADDING = 28;
+  const LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING = 48;
+  // No maxFontSize here either -- the text's own total block height is
+  // capped at the seal's real visual height (top-to-bottom), computed per
+  // export in buildLiveryHorizontalSealSvg since it depends on the
+  // shield's rendered size; the step-down auto-fit lands on the largest
+  // size that still sits between the seal's own top and bottom edges.
+  const LIVERY_HORIZONTAL_TEXT = { minFontSize: 40, maxLines: 6, lineHeightRatio: 1.05 };
+
+  // A small, thin rounded-rect border framing the *whole lockup* -- seal
+  // plus category text together, not just the seal -- in the tier's own
+  // ink colour (not an arbitrary new colour, and not a dark neutral).
+  // Started life (2026-12-06) as a seal-only frame; widened the same day
+  // to wrap the whole composition per direct follow-up feedback ("border
+  // around whole content, not just the seal"). Two earlier per-pixel-
+  // outline attempts (tracing the artwork's own alpha channel) were tried
+  // and rejected before this: the real crest has a lot of fine internal
+  // negative space (crown spikes, laurel veins, lettering counters), so
+  // any alpha-based "outline" either traced every one of those tiny gaps
+  // (cluttered) or, when the gaps were closed first to avoid that,
+  // collapsed into a blotchy mess with rendering artefacts. A plain
+  // geometric frame drawn around the real rendered content's own bounds
+  // (not a per-pixel trace of the artwork) sidesteps that completely --
+  // simple, predictable, and reads as a clean frame around the lockup
+  // without touching the artwork or reintroducing the "boxed card" look
+  // that an earlier redesign's backing-plate treatment was rejected for
+  // (this is a thin outline only, never a filled plate).
+  const LIVERY_CONTENT_BORDER_MARGIN_RATIO = 0.05; // fraction of shieldSize, outward from the content's real edges
+  const LIVERY_CONTENT_BORDER_RADIUS_RATIO = 0.08; // corner rounding, fraction of shieldSize
+  const LIVERY_CONTENT_BORDER_STROKE_RATIO = 0.006; // stroke width, fraction of shieldSize -- halved from 0.012 per direct feedback ("thinner border... would look better")
+
+  /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
   /* -------------------------------------------------- */
 
@@ -255,9 +379,23 @@ const awardSealGeneratorModule = (() => {
    * @returns {string[]}
    */
   function wrapTextLines(ctx, text, maxWidth) {
-    const words = String(text || '')
+    const rawWords = String(text || '')
       .split(/\s+/)
       .filter(Boolean);
+    // A standalone "&" landing alone on its own line is a common bad-wrap
+    // artefact (an orphaned connector) -- glue it to the word that follows
+    // it into one indivisible unit before wrapping, so it can never be
+    // split onto its own line. Reassembles with a single space either way,
+    // so this never changes the final joined text.
+    const words = [];
+    for (let i = 0; i < rawWords.length; i++) {
+      if (rawWords[i] === '&' && i + 1 < rawWords.length) {
+        words.push(`${rawWords[i]} ${rawWords[i + 1]}`);
+        i++;
+      } else {
+        words.push(rawWords[i]);
+      }
+    }
     const lines = [];
     let current = '';
     for (const word of words) {
@@ -275,20 +413,34 @@ const awardSealGeneratorModule = (() => {
 
   /**
    * Finds the largest font size (stepping down from maxFontSize to
-   * minFontSize) whose word-wrapped line count fits within maxLines, so a
-   * short category name renders large and a long one shrinks to fit
-   * instead of overflowing. If even minFontSize doesn't fit in maxLines,
-   * returns minFontSize's wrap anyway -- text is never silently dropped.
+   * minFontSize) whose word-wrapped line count fits within maxLines, whose
+   * every wrapped line actually measures within maxWidth at that size (not
+   * just the line *count* -- a single word that's unavoidably wider than
+   * maxWidth is still placed alone rather than looping, but that's a last
+   * resort, not something this accepts on the very first/largest
+   * candidate size), and, when `opts.maxTotalHeight` is given, whose total
+   * visual block height (ascent + interior line gaps + descent, using
+   * TEXT_ASCENT_RATIO/TEXT_DESCENT_RATIO and `opts.lineHeightRatio`) also
+   * fits within it -- so a short category name renders large and a long
+   * one shrinks to fit instead of overflowing. If even minFontSize doesn't
+   * satisfy every constraint, returns minFontSize's wrap anyway -- text is
+   * never silently dropped.
    * @param {CanvasRenderingContext2D} ctx
    * @param {string} text
    * @param {number} maxWidth
-   * @param {{fontFamily:string, fontWeight:string, fontStyle?:string, fontFallback?:string, maxFontSize:number, minFontSize:number, maxLines:number, letterSpacingPx?:number}} opts
+   * @param {{fontFamily:string, fontWeight:string, fontStyle?:string, fontFallback?:string, maxFontSize:number, minFontSize:number, maxLines:number, letterSpacingPx?:number, maxTotalHeight?:number, lineHeightRatio?:number}} opts
    * @returns {{lines: string[], fontSize: number}}
    */
   function fitTextToBox(ctx, text, maxWidth, opts) {
+    // Must match the real <text font-family="..."> attribute's syntax
+    // exactly (comma-joined, no extra wrapping quotes) -- wrapping this
+    // already-comma-joined family list in one more pair of quotes turns it
+    // into a single bogus font name that silently falls back to a generic
+    // font for measurement, so wrap decisions stop matching the font the
+    // SVG actually renders with and long names can overflow their box.
     const family = opts.fontFallback ? `${opts.fontFamily}, ${opts.fontFallback}` : opts.fontFamily;
     const setFont = (size) => {
-      ctx.font = `${opts.fontStyle === 'italic' ? 'italic ' : ''}${opts.fontWeight} ${size}px "${family}"`;
+      ctx.font = `${opts.fontStyle === 'italic' ? 'italic ' : ''}${opts.fontWeight} ${size}px ${family}`;
       // Where supported (Chromium 99+, Safari 17.4+), this makes
       // measureText() itself account for the letter-spacing the final SVG
       // will render with, so the wrap decision matches the real output
@@ -296,10 +448,29 @@ const awardSealGeneratorModule = (() => {
       // without it.
       if (opts.letterSpacingPx && 'letterSpacing' in ctx) ctx.letterSpacing = `${opts.letterSpacingPx}px`;
     };
+    const fitsHeight = (lineCount, size) => {
+      if (opts.maxTotalHeight == null) return true;
+      const lineHeight = size * (opts.lineHeightRatio || 1);
+      const totalHeight = size * TEXT_ASCENT_RATIO + (lineCount - 1) * lineHeight + size * TEXT_DESCENT_RATIO;
+      return totalHeight <= opts.maxTotalHeight;
+    };
+    // wrapTextLines deliberately places a single word alone on its own line
+    // rather than looping, even if that word alone is wider than maxWidth
+    // (see its own comment) -- fine for an unavoidable long word at a
+    // sensibly-capped maxFontSize, but with a much higher maxFontSize (a
+    // seal-width/height-derived ceiling rather than a small tuned
+    // constant), a short one- or two-word name would otherwise accept the
+    // very first (largest) candidate size without ever checking that its
+    // own lines actually fit -- line *count* alone doesn't guarantee line
+    // *width*. This re-measures every line at the candidate size and
+    // requires each one to actually fit within maxWidth.
+    const fitsWidth = (lines) => lines.every((line) => ctx.measureText(line).width <= maxWidth);
     for (let size = opts.maxFontSize; size >= opts.minFontSize; size -= 2) {
       setFont(size);
       const lines = wrapTextLines(ctx, text, maxWidth);
-      if (lines.length <= opts.maxLines) return { lines, fontSize: size };
+      if (lines.length <= opts.maxLines && fitsWidth(lines) && fitsHeight(lines.length, size)) {
+        return { lines, fontSize: size };
+      }
     }
     setFont(opts.minFontSize);
     return { lines: wrapTextLines(ctx, text, maxWidth), fontSize: opts.minFontSize };
@@ -365,6 +536,26 @@ const awardSealGeneratorModule = (() => {
   // export.
   const _fontFaceCssCache = {};
 
+  // Keyed by fontKey once registered -- see _registerMeasurementFont's own
+  // comment for what this fixes and why.
+  const _measurementFontCache = {};
+
+  /**
+   * The font-family name to measure wrap/auto-fit decisions against for a
+   * given fontKey -- the private name _registerMeasurementFont registered
+   * (so measurement uses the *exact same font bytes* embedded in the
+   * exported SVG), or the real preset family name as a fallback if
+   * registration hasn't happened/succeeded (the FontFace API is
+   * unavailable, or the fetch failed) -- imperfect, but not a regression
+   * from the pre-fix behaviour.
+   * @param {string} fontKey
+   * @returns {string}
+   */
+  function _measurementFontFamily(fontKey) {
+    const key = FONT_PRESETS[fontKey] ? fontKey : DEFAULT_FONT_KEY;
+    return _measurementFontCache[key] || FONT_PRESETS[key].family;
+  }
+
   /**
    * Base64-encodes a binary ArrayBuffer (the raw woff2 font bytes), for
    * embedding as a data: URI.
@@ -428,11 +619,13 @@ const awardSealGeneratorModule = (() => {
     const key = FONT_PRESETS[fontKey] ? fontKey : DEFAULT_FONT_KEY;
     if (_fontFaceCssCache[key]) return _fontFaceCssCache[key];
     const preset = FONT_PRESETS[key];
+    let firstBlock;
     try {
       const cssUrl = `https://fonts.googleapis.com/css2?family=${preset.googleFontsParam}&text=${encodeURIComponent(FONT_EMBED_CHARSET)}&display=swap`;
       const cssResp = await fetch(cssUrl);
       const cssText = await cssResp.text();
       const blocks = cssText.match(/@font-face\s*{[^}]*}/g) || [];
+      firstBlock = blocks[0];
       const embedded = await Promise.all(blocks.map((block) => awardSealGeneratorModule._embedFontFaceUrl(block)));
       _fontFaceCssCache[key] = embedded.join('\n');
     } catch (_e) {
@@ -440,7 +633,60 @@ const awardSealGeneratorModule = (() => {
       // browser's default sans-serif rather than failing the whole export.
       _fontFaceCssCache[key] = '';
     }
+    await awardSealGeneratorModule._registerMeasurementFont(key, firstBlock, preset);
     return _fontFaceCssCache[key];
+  }
+
+  /**
+   * Registers the *exact same font bytes* embedded in the exported SVG
+   * into document.fonts, under a private family name, so fitTextToBox's
+   * canvas measurement uses the identical font resource the final render
+   * does -- not a separately-fetched copy.
+   *
+   * This is the fix for a real bug found in QA: Google Fonts can serve a
+   * *different underlying font file* (with meaningfully different glyph
+   * metrics -- confirmed empirically, ~10% width difference on the same
+   * string/size) for "the same" family+weight depending on the exact
+   * shape of the request -- a combined multi-family request (what
+   * ensureFontsLoaded's `<link>` sends), a subsetted `&text=` request
+   * (what this module's own embed fetch sends), and a standalone request
+   * can each return a distinct file/instance. Measuring against one and
+   * rendering with another meant a wrap decision that looked correct
+   * could still overflow its box once rendered -- invisible while exports
+   * had generous margins, but a real, visible overflow once a layout
+   * (like Vehicle Livery's seal-width/seal-height containment) left
+   * little to no slack. Registering the embedded bytes themselves as the
+   * measurement font eliminates the whole class of mismatch by
+   * construction, regardless of whatever Google happens to serve for any
+   * particular request shape.
+   * @param {string} fontKey
+   * @param {string|undefined} firstBlock - the first raw `@font-face` CSS
+   *   block fetched for this fontKey (pre-data-URI-rewrite), or undefined
+   *   if the fetch failed
+   * @param {object} preset - FONT_PRESETS[fontKey]
+   * @returns {Promise<void>}
+   */
+  async function _registerMeasurementFont(fontKey, firstBlock, preset) {
+    if (_measurementFontCache[fontKey]) return;
+    if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) return;
+    try {
+      const urlMatch = (firstBlock || '').match(/url\((https:[^)]+)\)/);
+      if (!urlMatch) return;
+      const fontResp = await fetch(urlMatch[1]);
+      const buffer = await fontResp.arrayBuffer();
+      const measureFamily = `__sealEmbed_${fontKey}`;
+      const face = new FontFace(measureFamily, buffer, {
+        weight: preset.weight,
+        style: preset.style === 'italic' ? 'italic' : 'normal',
+      });
+      await face.load();
+      document.fonts.add(face);
+      _measurementFontCache[fontKey] = measureFamily;
+    } catch (_e) {
+      // Leave _measurementFontCache[fontKey] unset -- _measurementFontFamily
+      // falls back to the real family name (the previous, imperfect but
+      // non-broken behaviour) rather than failing the whole export.
+    }
   }
 
   /* -------------------------------------------------- */
@@ -596,6 +842,29 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
+   * A small, thin rounded-rect border framing the *whole Vehicle Livery
+   * lockup* -- seal plus category text together -- in the tier's own ink
+   * colour, sized to the real rendered content's own bounds (explicit
+   * x/y/width/height in canvas coordinates, not shield-local ones, since
+   * the content spans both the shield's own `<g>` and the separately
+   * positioned `<text>`) plus a small outward margin already folded into
+   * the box the caller passes in. A plain geometric frame, not a
+   * per-pixel trace of the artwork's own alpha channel (see
+   * LIVERY_CONTENT_BORDER_MARGIN_RATIO's own comment for why).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} width
+   * @param {number} height
+   * @param {string} colour - the tier's own ink colour
+   * @param {number} strokeWidth
+   * @param {number} radius - corner rounding
+   * @returns {string} a `<rect>` fragment
+   */
+  function _buildLiveryContentBorderFragment(x, y, width, height, colour, strokeWidth, radius) {
+    return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" fill="none" stroke="${colour}" stroke-width="${strokeWidth}"/>`;
+  }
+
+  /**
    * "Stacked" layout: shield on top, category name wrapped directly
    * underneath, wrapped to the width of the shield's own ribbon
    * (RIBBON_WIDTH_RATIO of the shield's rendered width).
@@ -621,7 +890,7 @@ const awardSealGeneratorModule = (() => {
 
     const maxTextWidth = STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO * TEXT_WRAP_SAFETY_MARGIN;
     const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, maxTextWidth, {
-      fontFamily: font.family,
+      fontFamily: awardSealGeneratorModule._measurementFontFamily(fontKey),
       fontWeight: font.weight,
       fontStyle: font.style,
       fontFallback: font.fallback,
@@ -691,7 +960,7 @@ const awardSealGeneratorModule = (() => {
     const textCenterX = textBlockLeft + textBlockWidth / 2;
 
     const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth * TEXT_WRAP_SAFETY_MARGIN, {
-      fontFamily: font.family,
+      fontFamily: awardSealGeneratorModule._measurementFontFamily(fontKey),
       fontWeight: font.weight,
       fontStyle: font.style,
       fontFallback: font.fallback,
@@ -739,6 +1008,262 @@ const awardSealGeneratorModule = (() => {
   }
 
   /* -------------------------------------------------- */
+  /* 5b. VEHICLE LIVERY LAYOUT BUILDERS                  */
+  /* -------------------------------------------------- */
+
+  /**
+   * Vehicle Livery "Stacked" layout: a small supporting seal badge above a
+   * dominant, large-scale Montserrat ExtraBold category name -- the
+   * category text is the primary focal point at vehicle-signage viewing
+   * distance, with the crest reduced to a compact mark rather than the main
+   * lockup's full-size shield (per the Chief Graphic Designer's "flip the
+   * visual scale" instruction). Solid tier-matched ink (SEAL_TEXT_COLOURS)
+   * straight on white -- no backing box, no gradient, no dark/reverse card.
+   * The text's own width is capped at the seal artwork's real visual
+   * left-to-right extent (SEAL_VISUAL_WIDTH_RATIO) -- not the seal's full
+   * square or the canvas's own width -- so it never sits wider than the
+   * seal itself. Tight, seal-hugging vertical spacing measured from the
+   * seal artwork's own real visual bottom edge (SEAL_VISUAL_BOTTOM_RATIO).
+   * The canvas height is computed from the actual wrapped content, not a
+   * fixed constant, so a short title doesn't leave dead space below it.
+   * @param {string} tier
+   * @param {string|number} year
+   * @param {string} categoryName
+   * @returns {Promise<{svg: string, width: number, height: number}>}
+   */
+  async function buildLiveryStackedSealSvg(tier, year, categoryName) {
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(LIVERY_FONT_KEY),
+    ]);
+    const font = FONT_PRESETS[LIVERY_FONT_KEY];
+    const canvasWidth = LIVERY_STACKED_CANVAS_WIDTH;
+    const shieldX = (canvasWidth - LIVERY_STACKED_SHIELD_SIZE) / 2;
+    const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
+      tier,
+      year,
+      LIVERY_STACKED_SHIELD_SIZE,
+      LIVERY_STACKED_SHIELD_SIZE
+    );
+
+    // The seal's own real left-to-right visual width, not its full square
+    // -- the seal is horizontally centred and its real silhouette is
+    // itself roughly symmetric within that square, so capping the text to
+    // this width keeps it centred between the seal's own widest left/right
+    // points instead of sprawling past them.
+    const sealVisualWidth = LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_WIDTH_RATIO;
+    const maxTextWidth = sealVisualWidth * TEXT_WRAP_SAFETY_MARGIN;
+    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, maxTextWidth, {
+      fontFamily: awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY),
+      fontWeight: font.weight,
+      fontStyle: font.style,
+      fontFallback: font.fallback,
+      maxFontSize: LIVERY_STACKED_TEXT.maxFontSize,
+      minFontSize: LIVERY_STACKED_TEXT.minFontSize,
+      maxLines: LIVERY_STACKED_TEXT.maxLines,
+      letterSpacingPx: LIVERY_LETTER_SPACING_PX,
+    });
+
+    const centerX = canvasWidth / 2;
+    const lineHeight = fontSize * LIVERY_STACKED_TEXT.lineHeightRatio;
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    // The seal artwork's own real visual bottom edge, not the full square
+    // it's rendered into (see SEAL_VISUAL_BOTTOM_RATIO's own comment).
+    const shieldVisualBottom = LIVERY_STACKED_SHIELD_TOP + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_BOTTOM_RATIO;
+    const textVisualTop = shieldVisualBottom + LIVERY_GAP_SHIELD_TO_TEXT;
+    const firstLineBaselineY = textVisualTop + fontSize * TEXT_ASCENT_RATIO;
+    const totalVisualTextHeight =
+      fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    const textVisualBottom = textVisualTop + totalVisualTextHeight;
+    // Sized to the actual content (shield + gap + text + a small constant
+    // margin), not a fixed worst-case height -- this is what removes any
+    // excess dead space a short title would otherwise leave below it.
+    const canvasHeight = Math.ceil(textVisualTop + totalVisualTextHeight + LIVERY_STACKED_BOTTOM_MARGIN);
+    const tspans = lines
+      .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
+      .join('');
+    const fontFamilyAttr = font.fallback ? `${font.family}, ${font.fallback}` : font.family;
+
+    // The whole-lockup border frames the seal's own real visual bounds
+    // *and* the text block together, in one frame -- not the seal alone
+    // (see LIVERY_CONTENT_BORDER_MARGIN_RATIO's own comment). Horizontally
+    // that's normally the seal's own real left/right edges, since wrapped
+    // lines are capped to that same width -- *except* a single unbreakable
+    // word wider than that width is a documented, accepted overflow case
+    // (see wrapTextLines' own comment), which used to be invisible but
+    // would otherwise now visibly clip against a drawn border line. Measuring
+    // the actual widest rendered line and widening the frame to cover it
+    // (never narrower than the seal) avoids that regardless of which case
+    // applies, using the same registered measurement-font bytes fitTextToBox
+    // itself used (see _measurementFontFamily's own comment).
+    const measureCtx = _measureCtx();
+    const measureFamily = font.fallback
+      ? `${awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY)}, ${font.fallback}`
+      : awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY);
+    measureCtx.font = `${font.style === 'italic' ? 'italic ' : ''}${font.weight} ${fontSize}px ${measureFamily}`;
+    if (LIVERY_LETTER_SPACING_PX && 'letterSpacing' in measureCtx) {
+      measureCtx.letterSpacing = `${LIVERY_LETTER_SPACING_PX}px`;
+    }
+    const widestLineWidth = Math.max(...lines.map((line) => measureCtx.measureText(line).width));
+    const borderMargin = LIVERY_STACKED_SHIELD_SIZE * LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    const sealLeftAbs = shieldX + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_LEFT_RATIO;
+    const sealRightAbs = shieldX + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_RIGHT_RATIO;
+    const contentLeft = Math.min(sealLeftAbs, centerX - widestLineWidth / 2);
+    const contentRight = Math.max(sealRightAbs, centerX + widestLineWidth / 2);
+    const contentTop = LIVERY_STACKED_SHIELD_TOP + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_TOP_RATIO;
+    const borderFragment = _buildLiveryContentBorderFragment(
+      contentLeft - borderMargin,
+      contentTop - borderMargin,
+      contentRight - contentLeft + borderMargin * 2,
+      textVisualBottom - contentTop + borderMargin * 2,
+      textColour,
+      LIVERY_STACKED_SHIELD_SIZE * LIVERY_CONTENT_BORDER_STROKE_RATIO,
+      LIVERY_STACKED_SHIELD_SIZE * LIVERY_CONTENT_BORDER_RADIUS_RATIO
+    );
+
+    const svg = `
+      <svg width="${canvasWidth}" height="${canvasHeight}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style></defs>
+        <rect width="${canvasWidth}" height="${canvasHeight}" fill="white"/>
+        <g transform="translate(${shieldX}, ${LIVERY_STACKED_SHIELD_TOP})">${sealFragment}</g>
+        <text x="${centerX}" y="${firstLineBaselineY}" text-anchor="middle"
+          font-family="${fontFamilyAttr}" font-weight="${font.weight}"
+          letter-spacing="${LIVERY_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="${textColour}">${tspans}</text>
+        ${borderFragment}
+      </svg>`;
+    return { svg, width: canvasWidth, height: canvasHeight };
+  }
+
+  /**
+   * Vehicle Livery "Horizontal" layout: a small supporting seal badge on
+   * the left (~34% of the canvas width) beside a dominant, large-scale
+   * Montserrat ExtraBold category name that fills most of the remaining
+   * width -- the category text is the primary focal point, not the crest
+   * (per the Chief Graphic Designer's "flip the visual scale" instruction).
+   * Text is left-anchored directly at the seal's own real visual right edge
+   * (not centred across the whole remaining canvas width -- see
+   * SEAL_VISUAL_RIGHT_RATIO), so the gap stays tight and the lockup reads
+   * as one unified mark regardless of name length. The text block's own
+   * total height is capped at the seal artwork's real visual top-to-bottom
+   * extent (SEAL_VISUAL_HEIGHT_RATIO) and vertically centred within that
+   * same band -- never taller than the seal, never above its top or below
+   * its bottom edge.
+   * @param {string} tier
+   * @param {string|number} year
+   * @param {string} categoryName
+   * @returns {Promise<string>} full <svg>...</svg> markup
+   */
+  async function buildLiveryHorizontalSealSvg(tier, year, categoryName) {
+    const [, fontFaceCss] = await Promise.all([
+      ensureFontsLoaded(),
+      awardSealGeneratorModule._getEmbeddedFontFaceCss(LIVERY_FONT_KEY),
+    ]);
+    const font = FONT_PRESETS[LIVERY_FONT_KEY];
+    const shieldTop = (LIVERY_HORIZONTAL_CANVAS.height - LIVERY_HORIZONTAL_SHIELD_SIZE) / 2;
+    const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
+      tier,
+      year,
+      LIVERY_HORIZONTAL_SHIELD_SIZE,
+      LIVERY_HORIZONTAL_SHIELD_SIZE
+    );
+
+    // The seal artwork's own real visual right edge, not the full square
+    // it's rendered into (see SEAL_VISUAL_RIGHT_RATIO's own comment).
+    const shieldVisualRight = HORIZONTAL_SHIELD_LEFT + LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_RIGHT_RATIO;
+    const textBlockLeft = shieldVisualRight + LIVERY_HORIZONTAL_TEXT_LEFT_PADDING;
+    const textBlockWidth = LIVERY_HORIZONTAL_CANVAS.width - textBlockLeft - LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING;
+    // The seal's own real visual top/bottom edges -- the text's own block
+    // height is capped to this same span (and later centred within it) so
+    // it never renders taller than the seal nor spills above/below it.
+    const sealVisualTop = shieldTop + LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_TOP_RATIO;
+    const sealVisualHeight = LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_HEIGHT_RATIO;
+    // A single line's own total visual height (ascent+descent sum to
+    // exactly 1x fontSize) equals the seal's visual height at this size --
+    // the true ceiling for "as tall as the seal" before width/line-count
+    // force it smaller.
+    const maxFontSize = Math.floor(sealVisualHeight);
+    const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth * TEXT_WRAP_SAFETY_MARGIN, {
+      fontFamily: awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY),
+      fontWeight: font.weight,
+      fontStyle: font.style,
+      fontFallback: font.fallback,
+      maxFontSize,
+      minFontSize: LIVERY_HORIZONTAL_TEXT.minFontSize,
+      maxLines: LIVERY_HORIZONTAL_TEXT.maxLines,
+      letterSpacingPx: LIVERY_LETTER_SPACING_PX,
+      maxTotalHeight: sealVisualHeight,
+      lineHeightRatio: LIVERY_HORIZONTAL_TEXT.lineHeightRatio,
+    });
+
+    const lineHeight = fontSize * LIVERY_HORIZONTAL_TEXT.lineHeightRatio;
+    const totalVisualTextHeight =
+      fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
+    // Vertically centred within the seal's own visual band, not the full
+    // canvas -- so the text never sits above the seal's top or below its
+    // bottom edge.
+    const visualTop = sealVisualTop + (sealVisualHeight - totalVisualTextHeight) / 2;
+    const firstLineBaselineY = visualTop + fontSize * TEXT_ASCENT_RATIO;
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
+    // Left-anchored at the seal's own real edge (not centred across the
+    // whole remaining canvas width) -- centring in that wide a box leaves a
+    // short name floating far from the seal, which is the opposite of "one
+    // unified livery mark"; anchoring here keeps the gap tight regardless
+    // of name length.
+    const tspans = lines
+      .map(
+        (line, i) => `<tspan x="${textBlockLeft}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`
+      )
+      .join('');
+    const fontFamilyAttr = font.fallback ? `${font.family}, ${font.fallback}` : font.family;
+
+    // The whole-lockup border frames the seal's own real visual bounds
+    // *and* the text block together (see LIVERY_CONTENT_BORDER_MARGIN_RATIO's
+    // own comment). Vertically that's the seal's own real top/bottom edges
+    // (the text is already vertically centred within that same band, so it
+    // never exceeds this span); horizontally it's the seal's own real left
+    // edge through to the text's own actual widest rendered line -- not the
+    // full remaining canvas width, which would leave a short name's border
+    // trailing off into empty space. Measured with the same registered
+    // measurement-font bytes fitTextToBox itself used to choose this wrap,
+    // so it matches what's actually rendered (see _measurementFontFamily's
+    // own comment).
+    const measureCtx = _measureCtx();
+    const measureFamily = font.fallback
+      ? `${awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY)}, ${font.fallback}`
+      : awardSealGeneratorModule._measurementFontFamily(LIVERY_FONT_KEY);
+    measureCtx.font = `${font.style === 'italic' ? 'italic ' : ''}${font.weight} ${fontSize}px ${measureFamily}`;
+    if (LIVERY_LETTER_SPACING_PX && 'letterSpacing' in measureCtx) {
+      measureCtx.letterSpacing = `${LIVERY_LETTER_SPACING_PX}px`;
+    }
+    const textContentWidth = Math.max(...lines.map((line) => measureCtx.measureText(line).width));
+    const borderMargin = LIVERY_HORIZONTAL_SHIELD_SIZE * LIVERY_CONTENT_BORDER_MARGIN_RATIO;
+    const contentLeft = HORIZONTAL_SHIELD_LEFT + LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_LEFT_RATIO;
+    const contentRight = textBlockLeft + textContentWidth;
+    const borderFragment = _buildLiveryContentBorderFragment(
+      contentLeft - borderMargin,
+      sealVisualTop - borderMargin,
+      contentRight - contentLeft + borderMargin * 2,
+      sealVisualHeight + borderMargin * 2,
+      textColour,
+      LIVERY_HORIZONTAL_SHIELD_SIZE * LIVERY_CONTENT_BORDER_STROKE_RATIO,
+      LIVERY_HORIZONTAL_SHIELD_SIZE * LIVERY_CONTENT_BORDER_RADIUS_RATIO
+    );
+
+    return `
+      <svg width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
+        <defs><style>${fontFaceCss}</style></defs>
+        <rect width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" fill="white"/>
+        <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
+        <text x="${textBlockLeft}" y="${firstLineBaselineY}" text-anchor="start"
+          font-family="${fontFamilyAttr}" font-weight="${font.weight}"
+          letter-spacing="${LIVERY_LETTER_SPACING_PX}"
+          font-size="${fontSize}" fill="${textColour}">${tspans}</text>
+        ${borderFragment}
+      </svg>`;
+  }
+
+  /* -------------------------------------------------- */
   /* 6. PUBLIC ENTRY POINT (one-click generate + download) */
   /* -------------------------------------------------- */
 
@@ -751,12 +1276,15 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * Generates both the Stacked and Horizontal layouts for one tier +
-   * category + award year and downloads them as two separate PNGs (the
-   * cleanest browser-native approach with this repo's existing
-   * dependencies -- no zip library exists here, so bundling one would be a
-   * new dependency for what two individual, clearly-named downloads
-   * already achieve).
+   * Generates the standard Stacked and Horizontal layouts, plus the Vehicle
+   * Livery variants of both (light-ground only -- see this file's own
+   * Vehicle Livery Seal section header for why the reverse/dark variant was
+   * rolled back), in their own "Vehicle livery seal/" subfolder within the
+   * download package -- for one tier + category + award year. Four PNGs
+   * downloaded individually (the cleanest browser-native approach with
+   * this repo's existing dependencies -- no zip library exists here, so
+   * bundling one would be a new dependency for what four individual,
+   * clearly-named/foldered downloads already achieve).
    * @param {string} companyName
    * @param {string} categoryName
    * @param {string} tier - 'nominee'|'winner'|'top3'|'finalist'
@@ -770,9 +1298,11 @@ const awardSealGeneratorModule = (() => {
         throw new Error('Seal asset generation is unavailable right now — please reload the page.');
       }
       utils.showLoading();
-      const [stackedSvg, horizontalSvg] = await Promise.all([
+      const [stackedSvg, horizontalSvg, liveryStacked, liveryHorizontalSvg] = await Promise.all([
         buildStackedSealSvg(tier, year, categoryName, fontKey),
         buildHorizontalSealSvg(tier, year, categoryName, fontKey),
+        buildLiveryStackedSealSvg(tier, year, categoryName),
+        buildLiveryHorizontalSealSvg(tier, year, categoryName),
       ]);
       const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}-${year}`;
       await winnersModule.downloadSVGAsImage(
@@ -786,6 +1316,18 @@ const awardSealGeneratorModule = (() => {
         `${baseName}-horizontal.png`,
         HORIZONTAL_CANVAS.width,
         HORIZONTAL_CANVAS.height
+      );
+      await winnersModule.downloadSVGAsImage(
+        liveryStacked.svg,
+        `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-stacked.png`,
+        liveryStacked.width,
+        liveryStacked.height
+      );
+      await winnersModule.downloadSVGAsImage(
+        liveryHorizontalSvg,
+        `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-horizontal.png`,
+        LIVERY_HORIZONTAL_CANVAS.width,
+        LIVERY_HORIZONTAL_CANVAS.height
       );
       utils.showToast(`${SEAL_TIER_LABELS[tier] || 'Seal'} assets generated.`, 'success');
     } catch (error) {
@@ -801,12 +1343,31 @@ const awardSealGeneratorModule = (() => {
     sealAssetPath,
     SEAL_TIER_LABELS,
     RIBBON_WIDTH_RATIO,
+    TEXT_ASCENT_RATIO,
+    TEXT_DESCENT_RATIO,
     FONT_PRESETS,
     DEFAULT_FONT_KEY,
     SEAL_TEXT_COLOURS,
     SEAL_TEXT_HIGHLIGHT_COLOURS,
     STACKED_CANVAS,
     HORIZONTAL_CANVAS,
+    LIVERY_FONT_KEY,
+    LIVERY_EXPORT_FOLDER,
+    LIVERY_STACKED_CANVAS_WIDTH,
+    LIVERY_STACKED_SHIELD_SIZE,
+    LIVERY_STACKED_TEXT,
+    LIVERY_HORIZONTAL_CANVAS,
+    LIVERY_HORIZONTAL_SHIELD_SIZE,
+    LIVERY_HORIZONTAL_TEXT,
+    SEAL_VISUAL_LEFT_RATIO,
+    SEAL_VISUAL_TOP_RATIO,
+    SEAL_VISUAL_RIGHT_RATIO,
+    SEAL_VISUAL_BOTTOM_RATIO,
+    SEAL_VISUAL_WIDTH_RATIO,
+    SEAL_VISUAL_HEIGHT_RATIO,
+    LIVERY_CONTENT_BORDER_MARGIN_RATIO,
+    LIVERY_CONTENT_BORDER_RADIUS_RATIO,
+    LIVERY_CONTENT_BORDER_STROKE_RATIO,
     resolveSealTier,
     resolveSealYear,
     buildCategoryName,
@@ -815,6 +1376,8 @@ const awardSealGeneratorModule = (() => {
     ensureFontsLoaded,
     buildStackedSealSvg,
     buildHorizontalSealSvg,
+    buildLiveryStackedSealSvg,
+    buildLiveryHorizontalSealSvg,
     generateSealAssets,
     // Exposed for unit testing / mocking (real image/font network + canvas
     // IO is not meaningfully testable under jsdom)
@@ -823,6 +1386,8 @@ const awardSealGeneratorModule = (() => {
     _buildFallbackShieldFragment,
     _getEmbeddedFontFaceCss,
     _embedFontFaceUrl,
+    _registerMeasurementFont,
+    _measurementFontFamily,
     _slugify,
   };
 

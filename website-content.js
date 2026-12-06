@@ -2561,6 +2561,13 @@ const websiteContentModule = {
     this.insertMarkdownLinkAt(textarea);
   },
 
+  /**
+   * Inserts a markdown-style link into the Page Intro textarea.
+   */
+  insertFaqIntroLink() {
+    this.insertMarkdownLinkAt(document.getElementById('wcFaqs_intro'));
+  },
+
   async renderFaqsPageSettings() {
     const container = document.getElementById('wcFaqsPageContainer');
     if (!container) return;
@@ -2586,10 +2593,15 @@ const websiteContentModule = {
       const customized = !!row;
 
       const bodyHtml = `
-        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Each category's heading and questions start blank -- showing the real current wording only as grey placeholder text, which can't be edited directly -- so saving without touching a category leaves it exactly as it is on the live page. Click <strong>Load Current Text to Edit</strong> to bring a category's actual current heading and Q&amp;As into the fields below so you can edit them in place. Use <strong>Add Question</strong> to add extra Q&amp;A rows beyond the current ones, or the trash icon to remove a row. Leave a question or answer blank to drop it -- blank rows are never shown on the live page.</p>
+        <p class="text-muted small mb-3">Leave the Intro field blank to keep its existing default text. Each category's heading and questions start blank -- showing the real current wording only as grey placeholder text, which can't be edited directly -- so saving without touching a category leaves it exactly as it is on the live page. Click <strong>Load Current Text to Edit</strong> to bring a category's actual current heading and Q&amp;As into the fields below so you can edit them in place. Use <strong>Add Question</strong> to add extra Q&amp;A rows beyond the current ones, or the trash icon to remove a row. Leave a question or answer blank to drop it -- blank rows are never shown on the live page. Use <strong>Insert Link</strong> on the Intro or any answer to add a <code>[link text](https://...)</code> hyperlink, rendered safely on the live page.</p>
         <div class="mb-3">
-          <label for="wcFaqs_intro" class="form-label small">Page Intro</label>
-          <textarea class="form-control form-control-sm" id="wcFaqs_intro" rows="2" placeholder="${utils.escapeHtml(d.intro)}">${esc(faqsPage.intro)}</textarea>
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <label for="wcFaqs_intro" class="form-label small mb-0">Page Intro</label>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="websiteContentModule.insertFaqIntroLink" title="Insert a link">
+              <i class="bi bi-link-45deg me-1"></i>Insert Link
+            </button>
+          </div>
+          <textarea class="form-control form-control-sm wc-autogrow" id="wcFaqs_intro" rows="2" placeholder="${utils.escapeHtml(d.intro)}">${esc(faqsPage.intro)}</textarea>
         </div>
         ${d.categories
           .map((catDef, ci) => {

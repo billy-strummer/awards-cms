@@ -70,6 +70,20 @@
     if (el) el.textContent = text;
   }
 
+  /**
+   * Like setText(), but renders safe markdown-style [label](url) links
+   * (escaping everything else) instead of setting plain textContent --
+   * used for the Page Intro, which the admin editor now has an Insert
+   * Link button for.
+   * @param {string} id
+   * @param {string} text
+   */
+  function setHtmlWithLinks(id, text) {
+    if (!text) return;
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = renderInlineLinks(escapeHtml(text));
+  }
+
   function renderCategoryAccordion(cat, items) {
     return items
       .map(function (item, i) {
@@ -119,7 +133,7 @@
     .then(function (data) {
       const faqsPage = (data && data.faqs_page) || {};
       try {
-        setText('faq-intro', faqsPage.intro);
+        setHtmlWithLinks('faq-intro', faqsPage.intro);
       } catch (e) {
         console.warn('[BTA] faqs-page: intro', e);
       }

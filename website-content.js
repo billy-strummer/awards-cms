@@ -43,6 +43,18 @@ const websiteContentModule = {
    * added later (e.g. addFaqItemRow), not just what was in the initial
    * render. Dirty-tracking itself is handled separately by
    * utils.trackUnsavedChanges().
+   *
+   * Also re-grows every `.wc-autogrow` textarea inside a native
+   * `<details>` the moment it's opened. A textarea's `scrollHeight` is
+   * meaningless while its ancestor is hidden (collapsed `<details>`, or a
+   * collapsed `.wc-accordion-card` -- see toggleAccordionCard()), so the
+   * initial-render autoGrow pass (`if (t.value) this.autoGrowTextarea(t)`,
+   * run while every section/category starts closed) bakes in a near-zero
+   * inline height that `overflow-y:hidden` then keeps clipping to even
+   * after the section is opened, silently truncating any wrapped field to
+   * a single line. `<details>`'s native 'toggle' event doesn't bubble, so
+   * delegating it here needs the capture phase, not the usual bubble-up
+   * delegation the 'input' listener above uses.
    * @param {HTMLElement} container
    */
   bindAutoGrowOnInput(container) {
@@ -53,6 +65,17 @@ const websiteContentModule = {
         this.autoGrowTextarea(e.target);
       }
     });
+    container.addEventListener(
+      'toggle',
+      (e) => {
+        if (e.target && e.target.tagName === 'DETAILS' && e.target.open) {
+          e.target.querySelectorAll('textarea.wc-autogrow').forEach((t) => {
+            if (t.value) this.autoGrowTextarea(t);
+          });
+        }
+      },
+      true
+    );
   },
 
   /**
@@ -186,6 +209,14 @@ const websiteContentModule = {
    * Toggles one accordion card's expanded/collapsed state. Wired via
    * data-action + data-id="<bodyId>" so the app's own click-delegation
    * (actionRegistry) calls this as toggleAccordionCard(bodyId, event).
+   *
+   * Re-grows every `.wc-autogrow` textarea inside the card the moment it
+   * expands, for the same reason bindAutoGrowOnInput() does it for a
+   * `<details>`'s 'toggle' event: the card starts collapsed
+   * (`.collapse`, no `.show`) at initial-render time, so the render-time
+   * autoGrow pass computed `scrollHeight` against a hidden box and baked
+   * in a near-zero height that persists (clipped by `overflow-y:hidden`)
+   * even once the card is opened, unless recomputed here.
    * @param {string} bodyId
    * @param {Event} [event]
    */
@@ -194,8 +225,14 @@ const websiteContentModule = {
     const btn = event?.target?.closest('[data-id]');
     if (!body || !btn) return;
     const expanded = btn.getAttribute('aria-expanded') === 'true';
-    btn.setAttribute('aria-expanded', String(!expanded));
-    body.classList.toggle('show', !expanded);
+    const nowExpanded = !expanded;
+    btn.setAttribute('aria-expanded', String(nowExpanded));
+    body.classList.toggle('show', nowExpanded);
+    if (nowExpanded) {
+      body.querySelectorAll('textarea.wc-autogrow').forEach((t) => {
+        if (t.value) this.autoGrowTextarea(t);
+      });
+    }
   },
 
   /**

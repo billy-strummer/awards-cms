@@ -1716,6 +1716,22 @@ describe('Website Content Module - renderTermsAndConditionsSettings / saveTermsA
     global.prompt = originalPrompt;
   });
 
+  test("opening a section's <details> re-grows its body textarea (fixes a stale height baked in while closed)", () => {
+    const ta = termsBodyInput('s1');
+    ta.value = 'Some wrapped clause text.';
+    // Simulate the real bug: the initial-render autoGrow pass ran while
+    // this <details> was still closed, baking in a stale, near-zero
+    // height from a scrollHeight read against a hidden box.
+    ta.style.height = '20px';
+    Object.defineProperty(ta, 'scrollHeight', { value: 150, configurable: true });
+
+    const details = document.querySelector('.wc-terms-section[data-section-key="s1"]');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+
+    expect(ta.style.height).toBe('150px');
+  });
+
   test('each section is its own collapsible <details>, with a Customized badge only for sections with saved content', async () => {
     apiClient.select = jest.fn().mockResolvedValue({
       data: [
@@ -1832,6 +1848,37 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
 
     expect(faqRowValue('about', 0, 'answer')).toBe('[More info](https://example.com/faq-link)');
     global.prompt = originalPrompt;
+  });
+
+  test("opening a category's <details> re-grows its answer textareas (fixes a stale height baked in while closed)", () => {
+    const row = faqRow('about', 0);
+    const ta = row.querySelector('[data-faq-field="answer"]');
+    ta.value = 'Some wrapped answer text.';
+    // Simulate the real bug: the initial-render autoGrow pass ran while
+    // this <details> was still closed, baking in a stale, near-zero
+    // height from a scrollHeight read against a hidden box.
+    ta.style.height = '20px';
+    Object.defineProperty(ta, 'scrollHeight', { value: 150, configurable: true });
+
+    const details = row.closest('details');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+
+    expect(ta.style.height).toBe('150px');
+  });
+
+  test('toggleAccordionCard() re-grows the Page Intro textarea when the FAQs Page card expands (same stale-height bug, one layer up)', () => {
+    const ta = document.getElementById('wcFaqs_intro');
+    ta.value = 'Some wrapped intro text.';
+    ta.style.height = '20px';
+    Object.defineProperty(ta, 'scrollHeight', { value: 150, configurable: true });
+
+    const toggleBtn = document.querySelector('[data-wc-card-id="faqsPage"] .wc-accordion-toggle');
+    const bodyId = toggleBtn.getAttribute('data-id');
+
+    websiteContentModule.toggleAccordionCard(bodyId, { target: toggleBtn });
+
+    expect(ta.style.height).toBe('150px');
   });
 
   test('renders an Insert Link button for the Page Intro field', () => {

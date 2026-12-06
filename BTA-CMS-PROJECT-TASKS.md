@@ -4550,3 +4550,31 @@ A new regression test (`"Horizontal left-anchors the category text at the seal's
 ### XL.4 — Git/worktree state
 
 Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the Chief Graphic Designer's final 10/10 sign-off on this refinement's samples.
+
+## XLI. Vehicle Livery seal: reverse/dark variant rolled back, visual hierarchy flipped (2026-12-04)
+
+### XLI.1 — Instruction
+
+The user explicitly stated the reverse/dark variant added in XL (redesign #3) was **not in the original brief** and asked to stop and roll it back on PR #396, then redesign the light-ground export with an exact new hierarchy: category text as the dominant focal element, seal as a small supporting mark. This is a correction, not a further refinement request from "the Chief Graphic Designer" persona -- the user's own words, overriding XL's reverse-variant work entirely.
+
+### XLI.2 — Changes
+
+- **Reverse/dark variant removed completely.** `_buildLiveryReverseCardFragment` and all `LIVERY_REVERSE_*` constants (`LIVERY_REVERSE_CARD_COLOUR`/`_CARD_MARGIN`/`_CARD_RADIUS`/`_TEXT_COLOUR`) deleted outright. Both `buildLiveryStackedSealSvg`/`buildLiveryHorizontalSealSvg` lost their `variant` parameter entirely -- there is only one export per layout now, always light-ground with tier-matched ink. `generateSealAssets` reverted from 6 downloads back to 4 (2 main-lockup + 2 livery, no `-reverse` files) and its own doc comment updated to match.
+- **Visual hierarchy flipped per the user's exact instructions:**
+  - Category text colour stays the tier-matched `SEAL_TEXT_COLOURS` flat ink straight on white -- unchanged from XL, already correct per the brief's point 2.
+  - **Seal shrunk to a small supporting mark:** new `LIVERY_STACKED_SHIELD_SIZE` (340, ~34% of `LIVERY_STACKED_CANVAS_WIDTH`'s 1000) and `LIVERY_HORIZONTAL_SHIELD_SIZE` (480, ~34.3% of `LIVERY_HORIZONTAL_CANVAS.width`'s 1400) replace reuse of the main lockup's own much larger `STACKED_SHIELD_SIZE` (700) / `HORIZONTAL_SHIELD_SIZE` (600) -- both land inside the requested 32-36% range. `SEAL_VISUAL_RIGHT_RATIO`/`SEAL_VISUAL_BOTTOM_RATIO` (from XL) are scale-invariant ratios of the seal's real silhouette, so they apply correctly unchanged at this much smaller rendered size -- no dead gap introduced by the resize.
+  - **Category text promoted to the dominant element:** `LIVERY_STACKED_TEXT`/`LIVERY_HORIZONTAL_TEXT` font sizes roughly doubled (maxFontSize 60->100 Stacked, 56->96 Horizontal; minFontSize 28->44 / 26->40) and `lineHeightRatio` tightened further to 1.05 (from 1.13) per the explicit "~1.05" instruction. Stacked's text-wrap width is no longer derived from the (now much smaller) shield's own ribbon width -- it would artificially cap the dominant text block far too narrow -- but from a new `LIVERY_STACKED_TEXT_SIDE_MARGIN` (40px each side) measured against the full canvas width instead, since the text, not the shield, now drives the layout.
+  - Spacing between the compact seal and the text block stays tight and measured from the seal's own real visual bounds (unchanged principle from XL), just re-tuned for the smaller seal: `LIVERY_GAP_SHIELD_TO_TEXT` 16->20, `LIVERY_STACKED_SHIELD_TOP` (new, 36), `LIVERY_HORIZONTAL_TEXT_LEFT_PADDING` 24->28, new `LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING` (48, livery-specific rather than reusing the main lockup's 60px).
+  - Horizontal's left-anchored text positioning (from XL, in response to the "pull text closer, feels like one unified mark" feedback) is unchanged and still correct under the new scale.
+- **`fitTextToBox`'s font-string double-quoting fix (XL.2) is untouched** -- it's a correctness fix unrelated to the reverse-variant rollback, explicitly asked to be kept.
+
+### XLI.3 — Verification
+
+- `npm run lint`: clean.
+- `npm test`: **97/97 suites, 7,541/7,541 tests pass** (net +1 over XL's 7,540 -- the reverse-variant test replaced with two new tests: one confirming no reverse/dark card exists at any call shape, one asserting the seal-to-canvas size ratio stays within 25-40% and the category text renders at a large font size; the two download-count assertions reverted from 6 back to 4 calls with the `-reverse` filename assertions removed).
+- `npm run build`: clean (same pre-existing chunk-size warnings, unrelated).
+- Visual QA: same real-browser Playwright harness (`qa-seal-harness.html`, deleted before finishing; local `python3 -m http.server 8934` stopped). Regenerated all 12 combinations (3 tiers x Stacked/Horizontal x short/long name) -- zero console/page errors. Confirmed by direct inspection: the category text is now unmistakably the dominant visual element (large, bold, high-contrast tier ink), the seal reads as a clean compact supporting mark above/beside it with no dead gap, long names wrap cleanly across 4 lines with no overflow, and no backing box, gradient, or dark card appears anywhere. 6 representative samples sent to the user via `SendUserFile`.
+
+### XLI.4 — Git/worktree state
+
+Committed to the same branch as PR #396, `claude/vehicle-livery-seal`, and pushed. PR #396 updated accordingly -- **still held unmerged**, awaiting the user's sign-off on this corrected redesign.

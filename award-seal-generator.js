@@ -199,14 +199,16 @@ const awardSealGeneratorModule = (() => {
 
   /* -------------------------------------------------- */
   /* VEHICLE LIVERY SEAL (BTA-125, 2026-12-04; redesigned   */
-  /* twice more the same day per Chief Graphic Designer        */
+  /* several times the same day per Chief Graphic Designer     */
   /* feedback -- cut 1's solid dark backing box read as a        */
   /* clunky sticker; cut 2 fixed that but was rated 7.5/10 and     */
-  /* asked to push to 10/10 on: tighter Horizontal spacing using    */
-  /* the seal's real visual bounds (not its square's full edge),     */
-  /* stronger type weight/line balance, a tighter Stacked vertical     */
-  /* cadence (dynamic canvas height, not a fixed one with dead space),  */
-  /* and a high-contrast reverse/dark variant for dark or coloured vans. */
+  /* asked to push to 10/10 on tighter spacing, stronger type        */
+  /* weight, a tighter Stacked cadence, and a reverse/dark variant;   */
+  /* cut 4 then rolled the reverse variant back entirely (it was never */
+  /* in the original brief) and flipped the whole visual hierarchy:    */
+  /* the category text is now the dominant focal element and the       */
+  /* seal a small supporting mark, so the lockup reads at a glance from  */
+  /* real vehicle-signage viewing distance.                               */
   /* -------------------------------------------------- */
 
   // Montserrat ExtraBold's sturdy, geometric sans strokes hold together far
@@ -234,55 +236,41 @@ const awardSealGeneratorModule = (() => {
   // (images/seals/2026/winner.png, a 2084x2084 canvas): the opaque crest
   // itself is only ~1829x1897 of that square, offset (127,93) -- i.e. the
   // PNG bakes in its own transparent margin on every side, so measuring
-  // gaps from the square's own edge (as cut 1/2 did) leaves extra, unasked
-  // for whitespace on top of the configured gap. These ratios locate the
-  // crest's actual visual right/bottom edge as a fraction of the square,
-  // so livery spacing can be measured from the seal's real silhouette
-  // instead ("pull the text closer using the seal's actual visual bounds").
+  // gaps from the square's own edge leaves extra, unasked-for whitespace
+  // on top of the configured gap. These ratios locate the crest's actual
+  // visual right/bottom edge as a fraction of the square (scale-invariant,
+  // so they still apply correctly however small the seal is rendered), so
+  // livery spacing can be measured from the seal's real silhouette instead
+  // of leaving a dead gap.
   const SEAL_VISUAL_RIGHT_RATIO = (127 + 1829) / 2084;
   const SEAL_VISUAL_BOTTOM_RATIO = (93 + 1897) / 2084;
 
-  // Solid tier ink straight onto white (light variant) or solid white on a
-  // dark reverse card (dark variant) -- the same SEAL_TEXT_COLOURS used as
-  // the main lockup's gradient dark stop/divider colour, reused here as a
-  // flat, maximum-contrast fill (no gradient, no light-variant backing
-  // box) so the lettering pairs cleanly with its own seal's palette and
-  // stays sharp at distance.
+  // The category text is the primary focal point of this lockup; the seal
+  // is a small supporting mark, not the main lockup's full-size shield --
+  // sized to ~34% of the canvas width in both layouts (within the
+  // requested 32-36% range), closely hugging the text using the real
+  // visual-bounds ratios above so there's no dead gap between them.
   const LIVERY_STACKED_CANVAS_WIDTH = 1000;
-  // Tightened (measured from the seal's real visual bottom edge, not the
-  // square's) -- just clean spacing between the shield and the text, no
-  // divider or plate to bridge.
-  const LIVERY_GAP_SHIELD_TO_TEXT = 16;
+  const LIVERY_STACKED_SHIELD_SIZE = 340; // ~34% of LIVERY_STACKED_CANVAS_WIDTH
+  const LIVERY_STACKED_SHIELD_TOP = 36;
+  const LIVERY_GAP_SHIELD_TO_TEXT = 20;
+  // The dominant text block is now sized against the canvas's own width,
+  // not the (much smaller) shield's ribbon width -- constraining it to the
+  // shield's own footprint would defeat "the category text is the primary
+  // focal point".
+  const LIVERY_STACKED_TEXT_SIDE_MARGIN = 40;
   // A small, constant margin below the text regardless of line count --
-  // see buildLiveryStackedSealSvg's own dynamic canvas-height calculation,
-  // which replaces cut 2's fixed 1100px height (that left a lot of dead
-  // space below short titles, flagged in review).
-  const LIVERY_STACKED_BOTTOM_MARGIN = 40;
-  // maxFontSize bumped (56->60) for stronger presence at ExtraBold weight;
-  // lineHeight nudged up slightly (1.08->1.13) from cut 2's very tightest
-  // setting -- multi-line long titles were reading a little cramped: this
-  // keeps them dense/signage-like while staying legibly separated.
-  const LIVERY_STACKED_TEXT = { maxFontSize: 60, minFontSize: 28, maxLines: 4, lineHeightRatio: 1.13 };
+  // see buildLiveryStackedSealSvg's own dynamic canvas-height calculation.
+  const LIVERY_STACKED_BOTTOM_MARGIN = 36;
+  // Large, commanding scale with a tight ~1.05 line-height so multi-line
+  // names still read as one dense, punchy block rather than loose text.
+  const LIVERY_STACKED_TEXT = { maxFontSize: 100, minFontSize: 44, maxLines: 4, lineHeightRatio: 1.05 };
 
   const LIVERY_HORIZONTAL_CANVAS = { width: 1400, height: 700 };
-  // Tightened further (measured from the seal's real visual right edge,
-  // not the square's) -- no divider or plate needs clearance here either.
-  const LIVERY_HORIZONTAL_TEXT_LEFT_PADDING = 24;
-  const LIVERY_HORIZONTAL_TEXT = { maxFontSize: 56, minFontSize: 26, maxLines: 5, lineHeightRatio: 1.13 };
-
-  // The "reverse" variant for dark/coloured vehicle panels: a dark card
-  // (the same #111111 used elsewhere as the brand's own dark card surface
-  // -- see CLAUDE.md's design-system rules) fills almost the full canvas,
-  // leaving a thin light margin like a quiet frame, with the shield
-  // unchanged (its real metallic gold/silver/bronze art reads cleanly
-  // against dark, same as most crest/plaque designs) and the category text
-  // in solid white instead of the tier's own ink (which wouldn't have
-  // enough contrast against a dark card). Offered *alongside* the
-  // standard light-ground export, not instead of it.
-  const LIVERY_REVERSE_CARD_COLOUR = '#111111';
-  const LIVERY_REVERSE_CARD_MARGIN = 24;
-  const LIVERY_REVERSE_CARD_RADIUS = 20;
-  const LIVERY_REVERSE_TEXT_COLOUR = '#ffffff';
+  const LIVERY_HORIZONTAL_SHIELD_SIZE = 480; // ~34% of LIVERY_HORIZONTAL_CANVAS.width
+  const LIVERY_HORIZONTAL_TEXT_LEFT_PADDING = 28;
+  const LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING = 48;
+  const LIVERY_HORIZONTAL_TEXT = { maxFontSize: 96, minFontSize: 40, maxLines: 5, lineHeightRatio: 1.05 };
 
   /* -------------------------------------------------- */
   /* 1. TIER RESOLUTION                                  */
@@ -849,55 +837,39 @@ const awardSealGeneratorModule = (() => {
   /* -------------------------------------------------- */
 
   /**
-   * The "reverse" variant's dark card -- a rounded rect filling almost the
-   * whole canvas (a thin light margin frames it, like a quiet border) so
-   * the whole export reads as a self-contained dark plaque suitable for a
-   * dark or coloured vehicle panel. Drawn first, before the shield/text.
-   * @param {number} width
-   * @param {number} height
-   * @returns {string} SVG fragment
-   */
-  function _buildLiveryReverseCardFragment(width, height) {
-    const w = width - 2 * LIVERY_REVERSE_CARD_MARGIN;
-    const h = height - 2 * LIVERY_REVERSE_CARD_MARGIN;
-    return `<rect x="${LIVERY_REVERSE_CARD_MARGIN}" y="${LIVERY_REVERSE_CARD_MARGIN}" width="${w}" height="${h}" rx="${LIVERY_REVERSE_CARD_RADIUS}" fill="${LIVERY_REVERSE_CARD_COLOUR}"/>`;
-  }
-
-  /**
-   * Vehicle Livery "Stacked" layout: same shield as the main Stacked seal,
-   * with the category name directly underneath in bold Montserrat -- no
-   * divider, no gradient, no backing box (a solid plate read as a clunky
-   * sticker next to the refined crest in earlier review). Clean, tight
-   * spacing (measured from the seal artwork's own real visual bounds, not
-   * its square canvas's full edge -- see SEAL_VISUAL_BOTTOM_RATIO) and the
-   * text's own bold weight carry the hierarchy instead. The canvas height
-   * is computed from the actual wrapped content, not a fixed constant, so
-   * a short title doesn't leave a lot of dead space below it the way a
-   * fixed height sized for the worst-case long title would.
+   * Vehicle Livery "Stacked" layout: a small supporting seal badge above a
+   * dominant, large-scale Montserrat ExtraBold category name -- the
+   * category text is the primary focal point at vehicle-signage viewing
+   * distance, with the crest reduced to a compact mark rather than the main
+   * lockup's full-size shield (per the Chief Graphic Designer's "flip the
+   * visual scale" instruction). Solid tier-matched ink (SEAL_TEXT_COLOURS)
+   * straight on white -- no backing box, no gradient, no dark/reverse card.
+   * Tight, seal-hugging spacing measured from the seal artwork's own real
+   * visual bounds (not its square canvas's full edge -- see
+   * SEAL_VISUAL_BOTTOM_RATIO). The canvas height is computed from the
+   * actual wrapped content, not a fixed constant, so a short title doesn't
+   * leave dead space below it.
    * @param {string} tier
    * @param {string|number} year
    * @param {string} categoryName
-   * @param {'light'|'reverse'} [variant] - 'light' (default): tier-ink text
-   *   on white. 'reverse': white text on a dark card, for dark/coloured
-   *   vehicle panels.
    * @returns {Promise<{svg: string, width: number, height: number}>}
    */
-  async function buildLiveryStackedSealSvg(tier, year, categoryName, variant = 'light') {
+  async function buildLiveryStackedSealSvg(tier, year, categoryName) {
     const [, fontFaceCss] = await Promise.all([
       ensureFontsLoaded(),
       awardSealGeneratorModule._getEmbeddedFontFaceCss(LIVERY_FONT_KEY),
     ]);
     const font = FONT_PRESETS[LIVERY_FONT_KEY];
     const canvasWidth = LIVERY_STACKED_CANVAS_WIDTH;
-    const shieldX = (canvasWidth - STACKED_SHIELD_SIZE) / 2;
+    const shieldX = (canvasWidth - LIVERY_STACKED_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
       tier,
       year,
-      STACKED_SHIELD_SIZE,
-      STACKED_SHIELD_SIZE
+      LIVERY_STACKED_SHIELD_SIZE,
+      LIVERY_STACKED_SHIELD_SIZE
     );
 
-    const maxTextWidth = STACKED_SHIELD_SIZE * RIBBON_WIDTH_RATIO * TEXT_WRAP_SAFETY_MARGIN;
+    const maxTextWidth = (canvasWidth - 2 * LIVERY_STACKED_TEXT_SIDE_MARGIN) * TEXT_WRAP_SAFETY_MARGIN;
     const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, maxTextWidth, {
       fontFamily: font.family,
       fontWeight: font.weight,
@@ -913,18 +885,16 @@ const awardSealGeneratorModule = (() => {
     const lineHeight = fontSize * LIVERY_STACKED_TEXT.lineHeightRatio;
     // The seal artwork's own real visual bottom edge, not the full square
     // it's rendered into (see SEAL_VISUAL_BOTTOM_RATIO's own comment).
-    const shieldVisualBottom = STACKED_SHIELD_TOP + STACKED_SHIELD_SIZE * SEAL_VISUAL_BOTTOM_RATIO;
+    const shieldVisualBottom = LIVERY_STACKED_SHIELD_TOP + LIVERY_STACKED_SHIELD_SIZE * SEAL_VISUAL_BOTTOM_RATIO;
     const textVisualTop = shieldVisualBottom + LIVERY_GAP_SHIELD_TO_TEXT;
     const firstLineBaselineY = textVisualTop + fontSize * TEXT_ASCENT_RATIO;
     const totalVisualTextHeight =
       fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
     // Sized to the actual content (shield + gap + text + a small constant
-    // margin), not a fixed worst-case height -- this is what removes the
-    // excess dead space a short title left below it previously.
+    // margin), not a fixed worst-case height -- this is what removes any
+    // excess dead space a short title would otherwise leave below it.
     const canvasHeight = Math.ceil(textVisualTop + totalVisualTextHeight + LIVERY_STACKED_BOTTOM_MARGIN);
-    const isReverse = variant === 'reverse';
-    const textColour = isReverse ? LIVERY_REVERSE_TEXT_COLOUR : SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
-    const cardFragment = isReverse ? _buildLiveryReverseCardFragment(canvasWidth, canvasHeight) : '';
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
     const tspans = lines
       .map((line, i) => `<tspan x="${centerX}" dy="${i === 0 ? 0 : lineHeight}">${utils.escapeHtml(line)}</tspan>`)
       .join('');
@@ -934,8 +904,7 @@ const awardSealGeneratorModule = (() => {
       <svg width="${canvasWidth}" height="${canvasHeight}" xmlns="http://www.w3.org/2000/svg">
         <defs><style>${fontFaceCss}</style></defs>
         <rect width="${canvasWidth}" height="${canvasHeight}" fill="white"/>
-        ${cardFragment}
-        <g transform="translate(${shieldX}, ${STACKED_SHIELD_TOP})">${sealFragment}</g>
+        <g transform="translate(${shieldX}, ${LIVERY_STACKED_SHIELD_TOP})">${sealFragment}</g>
         <text x="${centerX}" y="${firstLineBaselineY}" text-anchor="middle"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
           letter-spacing="${LIVERY_LETTER_SPACING_PX}"
@@ -945,36 +914,39 @@ const awardSealGeneratorModule = (() => {
   }
 
   /**
-   * Vehicle Livery "Horizontal" layout: same shield-left composition as the
-   * main Horizontal seal, with the same clean, box-free bold Montserrat
-   * text treatment as buildLiveryStackedSealSvg -- including measuring the
-   * shield-to-text gap from the seal artwork's own real visual right edge,
-   * not its square canvas's full edge (see SEAL_VISUAL_RIGHT_RATIO).
+   * Vehicle Livery "Horizontal" layout: a small supporting seal badge on
+   * the left (~34% of the canvas width) beside a dominant, large-scale
+   * Montserrat ExtraBold category name that fills most of the remaining
+   * width -- the category text is the primary focal point, not the crest
+   * (per the Chief Graphic Designer's "flip the visual scale" instruction).
+   * Text is left-anchored directly at the seal's own real visual right edge
+   * (not centred across the whole remaining canvas width -- see
+   * SEAL_VISUAL_RIGHT_RATIO), so the gap stays tight and the lockup reads
+   * as one unified mark regardless of name length.
    * @param {string} tier
    * @param {string|number} year
    * @param {string} categoryName
-   * @param {'light'|'reverse'} [variant] - see buildLiveryStackedSealSvg
    * @returns {Promise<string>} full <svg>...</svg> markup
    */
-  async function buildLiveryHorizontalSealSvg(tier, year, categoryName, variant = 'light') {
+  async function buildLiveryHorizontalSealSvg(tier, year, categoryName) {
     const [, fontFaceCss] = await Promise.all([
       ensureFontsLoaded(),
       awardSealGeneratorModule._getEmbeddedFontFaceCss(LIVERY_FONT_KEY),
     ]);
     const font = FONT_PRESETS[LIVERY_FONT_KEY];
-    const shieldTop = (LIVERY_HORIZONTAL_CANVAS.height - HORIZONTAL_SHIELD_SIZE) / 2;
+    const shieldTop = (LIVERY_HORIZONTAL_CANVAS.height - LIVERY_HORIZONTAL_SHIELD_SIZE) / 2;
     const sealFragment = await awardSealGeneratorModule._buildSealGraphicFragment(
       tier,
       year,
-      HORIZONTAL_SHIELD_SIZE,
-      HORIZONTAL_SHIELD_SIZE
+      LIVERY_HORIZONTAL_SHIELD_SIZE,
+      LIVERY_HORIZONTAL_SHIELD_SIZE
     );
 
     // The seal artwork's own real visual right edge, not the full square
     // it's rendered into (see SEAL_VISUAL_RIGHT_RATIO's own comment).
-    const shieldVisualRight = HORIZONTAL_SHIELD_LEFT + HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_RIGHT_RATIO;
+    const shieldVisualRight = HORIZONTAL_SHIELD_LEFT + LIVERY_HORIZONTAL_SHIELD_SIZE * SEAL_VISUAL_RIGHT_RATIO;
     const textBlockLeft = shieldVisualRight + LIVERY_HORIZONTAL_TEXT_LEFT_PADDING;
-    const textBlockWidth = LIVERY_HORIZONTAL_CANVAS.width - textBlockLeft - HORIZONTAL_TEXT_RIGHT_PADDING;
+    const textBlockWidth = LIVERY_HORIZONTAL_CANVAS.width - textBlockLeft - LIVERY_HORIZONTAL_TEXT_RIGHT_PADDING;
     const { lines, fontSize } = fitTextToBox(_measureCtx(), categoryName, textBlockWidth * TEXT_WRAP_SAFETY_MARGIN, {
       fontFamily: font.family,
       fontWeight: font.weight,
@@ -991,11 +963,7 @@ const awardSealGeneratorModule = (() => {
       fontSize * TEXT_ASCENT_RATIO + (lines.length - 1) * lineHeight + fontSize * TEXT_DESCENT_RATIO;
     const visualTop = (LIVERY_HORIZONTAL_CANVAS.height - totalVisualTextHeight) / 2;
     const firstLineBaselineY = visualTop + fontSize * TEXT_ASCENT_RATIO;
-    const isReverse = variant === 'reverse';
-    const textColour = isReverse ? LIVERY_REVERSE_TEXT_COLOUR : SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
-    const cardFragment = isReverse
-      ? _buildLiveryReverseCardFragment(LIVERY_HORIZONTAL_CANVAS.width, LIVERY_HORIZONTAL_CANVAS.height)
-      : '';
+    const textColour = SEAL_TEXT_COLOURS[tier] || SEAL_TEXT_COLOURS.nominee;
     // Left-anchored at the seal's own real edge (not centred across the
     // whole remaining canvas width) -- centring in that wide a box leaves a
     // short name floating far from the seal, which is the opposite of "one
@@ -1012,7 +980,6 @@ const awardSealGeneratorModule = (() => {
       <svg width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" xmlns="http://www.w3.org/2000/svg">
         <defs><style>${fontFaceCss}</style></defs>
         <rect width="${LIVERY_HORIZONTAL_CANVAS.width}" height="${LIVERY_HORIZONTAL_CANVAS.height}" fill="white"/>
-        ${cardFragment}
         <g transform="translate(${HORIZONTAL_SHIELD_LEFT}, ${shieldTop})">${sealFragment}</g>
         <text x="${textBlockLeft}" y="${firstLineBaselineY}" text-anchor="start"
           font-family="${fontFamilyAttr}" font-weight="${font.weight}"
@@ -1035,13 +1002,13 @@ const awardSealGeneratorModule = (() => {
 
   /**
    * Generates the standard Stacked and Horizontal layouts, plus the Vehicle
-   * Livery variants of both -- a light-ground version (for white/light
-   * vehicle panels) and a reverse/dark-card version (for dark or coloured
-   * panels), both in their own "Vehicle livery seal/" subfolder within the
-   * download package -- for one tier + category + award year. Six PNGs
+   * Livery variants of both (light-ground only -- see this file's own
+   * Vehicle Livery Seal section header for why the reverse/dark variant was
+   * rolled back), in their own "Vehicle livery seal/" subfolder within the
+   * download package -- for one tier + category + award year. Four PNGs
    * downloaded individually (the cleanest browser-native approach with
    * this repo's existing dependencies -- no zip library exists here, so
-   * bundling one would be a new dependency for what six individual,
+   * bundling one would be a new dependency for what four individual,
    * clearly-named/foldered downloads already achieve).
    * @param {string} companyName
    * @param {string} categoryName
@@ -1056,20 +1023,11 @@ const awardSealGeneratorModule = (() => {
         throw new Error('Seal asset generation is unavailable right now — please reload the page.');
       }
       utils.showLoading();
-      const [
-        stackedSvg,
-        horizontalSvg,
-        liveryStacked,
-        liveryStackedReverse,
-        liveryHorizontalSvg,
-        liveryHorizontalReverseSvg,
-      ] = await Promise.all([
+      const [stackedSvg, horizontalSvg, liveryStacked, liveryHorizontalSvg] = await Promise.all([
         buildStackedSealSvg(tier, year, categoryName, fontKey),
         buildHorizontalSealSvg(tier, year, categoryName, fontKey),
-        buildLiveryStackedSealSvg(tier, year, categoryName, 'light'),
-        buildLiveryStackedSealSvg(tier, year, categoryName, 'reverse'),
-        buildLiveryHorizontalSealSvg(tier, year, categoryName, 'light'),
-        buildLiveryHorizontalSealSvg(tier, year, categoryName, 'reverse'),
+        buildLiveryStackedSealSvg(tier, year, categoryName),
+        buildLiveryHorizontalSealSvg(tier, year, categoryName),
       ]);
       const baseName = `${_slugify(companyName)}-${_slugify(categoryName)}-${tier}-${year}`;
       await winnersModule.downloadSVGAsImage(
@@ -1091,20 +1049,8 @@ const awardSealGeneratorModule = (() => {
         liveryStacked.height
       );
       await winnersModule.downloadSVGAsImage(
-        liveryStackedReverse.svg,
-        `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-stacked-reverse.png`,
-        liveryStackedReverse.width,
-        liveryStackedReverse.height
-      );
-      await winnersModule.downloadSVGAsImage(
         liveryHorizontalSvg,
         `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-horizontal.png`,
-        LIVERY_HORIZONTAL_CANVAS.width,
-        LIVERY_HORIZONTAL_CANVAS.height
-      );
-      await winnersModule.downloadSVGAsImage(
-        liveryHorizontalReverseSvg,
-        `${LIVERY_EXPORT_FOLDER}/${baseName}-livery-horizontal-reverse.png`,
         LIVERY_HORIZONTAL_CANVAS.width,
         LIVERY_HORIZONTAL_CANVAS.height
       );

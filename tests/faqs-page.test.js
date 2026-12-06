@@ -79,6 +79,49 @@ describe('faqs-page.js', () => {
     expect(document.getElementById('faq-intro').textContent).toBe('Custom intro text.');
   });
 
+  test('renders a safe [label](https://...) markdown link in the Page Intro as a real, safely-attributed link', async () => {
+    buildDom();
+    mockPublicData({ faqs_page: { intro: 'Read our [Privacy Policy](https://example.com/privacy) first.' } });
+    require('../faqs-page.js');
+    await flush();
+
+    const intro = document.getElementById('faq-intro');
+    const link = intro.querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link.getAttribute('href')).toBe('https://example.com/privacy');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.textContent).toBe('Privacy Policy');
+    expect(intro.textContent).toBe('Read our Privacy Policy first.');
+  });
+
+  test('renders a relative [label](/path) link in the Page Intro without target/rel', async () => {
+    buildDom();
+    mockPublicData({ faqs_page: { intro: 'See [entry form](/submit-entry.html) to apply.' } });
+    require('../faqs-page.js');
+    await flush();
+
+    const link = document.getElementById('faq-intro').querySelector('a');
+    expect(link.getAttribute('href')).toBe('/submit-entry.html');
+    expect(link.hasAttribute('target')).toBe(false);
+    expect(link.hasAttribute('rel')).toBe(false);
+  });
+
+  test('escapes HTML in the Page Intro and leaves an unsafe link scheme as plain text', async () => {
+    buildDom();
+    mockPublicData({
+      faqs_page: { intro: '<img src=x onerror=alert(1)> Click [here](javascript:alert(1)) now.' },
+    });
+    require('../faqs-page.js');
+    await flush();
+
+    const intro = document.getElementById('faq-intro');
+    expect(intro.querySelector('img')).toBeNull();
+    expect(intro.querySelector('a')).toBeNull();
+    expect(intro.innerHTML).toContain('&lt;img');
+    expect(intro.textContent).toContain('[here](javascript:alert(1))');
+  });
+
   test('overrides a category heading and regenerates its accordion items', async () => {
     buildDom();
     mockPublicData({

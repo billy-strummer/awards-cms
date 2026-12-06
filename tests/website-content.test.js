@@ -1834,6 +1834,24 @@ describe('Website Content Module - renderFaqsPageSettings / saveFaqsPage (BTA-12
     global.prompt = originalPrompt;
   });
 
+  test('renders an Insert Link button for the Page Intro field', () => {
+    const btn = document.querySelector('[data-action="websiteContentModule.insertFaqIntroLink"]');
+    expect(btn).not.toBeNull();
+    expect(document.getElementById('wcFaqs_intro').classList.contains('wc-autogrow')).toBe(true);
+  });
+
+  test('insertFaqIntroLink() inserts a markdown link into the Page Intro field and marks the card dirty', async () => {
+    STATE.unsavedChanges = {};
+    const originalPrompt = global.prompt;
+    global.prompt = jest.fn().mockReturnValueOnce('https://example.com/about').mockReturnValueOnce('About Us');
+
+    websiteContentModule.insertFaqIntroLink();
+
+    expect(document.getElementById('wcFaqs_intro').value).toBe('[About Us](https://example.com/about)');
+    expect(websiteContentModule.hasUnsavedChanges()).toBe(true);
+    global.prompt = originalPrompt;
+  });
+
   test('once the page has been saved, a category renders exactly the saved row count -- no headroom padding, so a deleted row never resurrects as blank', async () => {
     apiClient.select = jest.fn().mockResolvedValue({
       data: [

@@ -4569,3 +4569,21 @@ Rendering: both public scripts gained an identical `renderInlineLinks(escapedTex
 ### XL.7 — Git/worktree state
 
 Same branch as Sections XXXVIII–XXXIX, `claude/faqs-tcs-cms-usability` (off `main`). Committed and pushed. **Not yet made into a PR** — per standing project convention, a PR is opened only when the user explicitly asks.
+
+## XLI. Insert Link button on FAQs Page Intro (2026-12-06, BTA-124)
+
+Follow-up to Section XL: the FAQ answer fields and T&Cs section bodies got an "Insert Link" button, but the FAQs Page's own **Page Intro** field didn't. User asked for the same capability there. T&Cs has no equivalent "intro" field at all (just `pageTitle`/`lastUpdated`, both single-line inputs where a hyperlink wouldn't make sense) -- confirmed by inspecting `TERMS_AND_CONDITIONS_DEFAULTS`, so nothing to add there.
+
+### XLI.1 — Changes
+
+- `website-content.js`: added an "Insert Link" button beside the Page Intro label (`insertFaqIntroLink()`, calling the existing shared `insertMarkdownLinkAt()`), gave the intro `<textarea>` the `wc-autogrow` class so it grows like every other link-capable field, and updated the card's help text to mention it. No separate dirty-tracking call needed -- `insertMarkdownLinkAt()` already dispatches a real `input` event, which the card's existing delegated `utils.trackUnsavedChanges()` listener (covering the whole container, Intro included) already picks up.
+- `faqs-page.js`: added a small `setHtmlWithLinks()` helper (escape, then run the existing `renderInlineLinks()`, then set `innerHTML`) used only for the intro -- left the existing `setText()` (plain `textContent`) in place for category headings, which aren't in scope for link rendering.
+
+### XLI.2 — Verification
+
+- `npm run lint`: clean. `npm test`: **97/97 suites, 7,585/7,585 tests pass** (new coverage: Insert Link button renders + marks dirty in `tests/website-content.test.js`; safe/unsafe link rendering in the public Page Intro in `tests/faqs-page.test.js`). `npm run build`: succeeds.
+- Manual Playwright check of the real admin render path (same technique as Section XXXIX/XL): confirmed the button renders next to the label and clicking it inserts a working `[label](url)` snippet into the Intro field.
+
+### XLI.3 — Git/worktree state
+
+New branch `claude/faq-intro-link-button` (off `main`, post-PR#397-merge). Committed and pushed. Not yet a PR -- opened only on request.

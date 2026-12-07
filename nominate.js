@@ -45,6 +45,7 @@
       'businessName',
       'businessOwner',
       'nomineePhone',
+      'nomineeEmail',
       'nomineeWorkDesc',
       'nominationReason',
       'nominatorName',
@@ -172,6 +173,13 @@
       valid = false;
     }
 
+    // Optional -- only validated if the nominator chose to provide one.
+    const nomineeEmail = (getEl('nomineeEmail')?.value || '').trim();
+    if (nomineeEmail && !validateEmail(nomineeEmail)) {
+      setError('nomineeEmail', 'nomineeEmailErr', 'Please enter a valid email address, or leave this blank');
+      valid = false;
+    }
+
     const workDesc = (getEl('nomineeWorkDesc')?.value || '').trim();
     if (!workDesc) {
       setError('nomineeWorkDesc', 'nomineeWorkDescErr', 'Please describe the work they did');
@@ -232,30 +240,30 @@
   }
 
   // BTA-095: api/entry-proxy.js's handleSubmitNomination does not have a
-  // dedicated column for the nominee's phone number in either branch, nor
-  // for a "company website"/"work description" pair in the person branch
-  // (only the New Business branch reads businessWebsite/businessDescription).
-  // Rather than silently discarding whatever doesn't have a structured
-  // destination, this composes it into the handler's existing, already-
-  // persisted free-text `supportingInfo` field, which is appended to the
-  // entry's stored supporting_information block alongside the nominator's
-  // own company/relationship context. The nominator's own area
-  // (`nominatorArea`) is included here too, not sent as `county_city` --
-  // county_city/region in the handler scope the NOMINEE's organisation
+  // dedicated column for a "company website"/"work description" pair in
+  // the person branch (only the New Business branch reads businessWebsite/
+  // businessDescription). Rather than silently discarding whatever doesn't
+  // have a structured destination, this composes it into the handler's
+  // existing, already-persisted free-text `supportingInfo` field, which is
+  // appended to the entry's stored supporting_information block alongside
+  // the nominator's own company/relationship context. The nominator's own
+  // area (`nominatorArea`) is included here too, not sent as `county_city`
+  // -- county_city/region in the handler scope the NOMINEE's organisation
   // lookup, so sending the nominator's own location there would silently
   // mis-scope that lookup. nominate.html has no nominee-location picker at
   // all (unlike industry-leader.html), so nominee-side area scoping remains
   // unsupported here -- a pre-existing limitation, not introduced by this
   // fix, and not addressed here since adding one would be a larger UI
   // change than this repair's approved scope.
+  // BTA-132: nomineePhone used to be folded in here too, but now has a real
+  // destination (organisations.contact_phone via the payload field below),
+  // so it's sent structured instead of as free text.
   function buildSupportingInfo(isBusiness) {
     const parts = [];
     const website = (getEl('nomineeWebsite')?.value || '').trim();
-    const phone = (getEl('nomineePhone')?.value || '').trim();
     const area = (getEl('nominatorArea')?.value || '').trim();
 
     if (!isBusiness && website) parts.push('Company website: ' + website);
-    if (phone) parts.push((isBusiness ? 'Business' : 'Company') + ' phone: ' + phone);
     if (area) parts.push("Nominator's own area (not necessarily the nominee's): " + area);
 
     return parts.join('\n') || '';
@@ -268,6 +276,7 @@
       website: (getEl('hp_website')?.value || '').trim(),
       nomineeWebsite: (getEl('nomineeWebsite')?.value || '').trim(),
       nomineePhone: (getEl('nomineePhone')?.value || '').trim(),
+      nomineeEmail: (getEl('nomineeEmail')?.value || '').trim(),
       nomineeWorkDesc: (getEl('nomineeWorkDesc')?.value || '').trim(),
       awardCategory: (getEl('nomineeCategory')?.value || '').trim(),
       nominationReason: (getEl('nominationReason')?.value || '').trim(),
@@ -384,7 +393,98 @@
     }
   }
 
+  // ─────────────────────────────────────────────────────────
+  // Manage nominee contact (BTA-132): ?manage=<token> link mode.
+  // A pure function (takes the search string explicitly) so it's testable
+  // without having to manipulate window.location in a test environment.
+  // ─────────────────────────────────────────────────────────
+  function getManageToken(search) {
+    try {
+      return new URLSearchParams(search || '').get('manage') || '';
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  async function initManageMode(token) {
+    const formBody = getEl('nomFormBody');
+    const manageState = getEl('manageState');
+    if (formBody) formBody.style.display = 'none';
+    if (manageState) manageState.style.display = 'block';
+
+    const intro = getEl('manageIntro');
+    const loadError = getEl('manageLoadError');
+    const fields = getEl('manageFormFields');
+
+    try {
+      const res = await fetch('/api/entry-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_nominee_contact', token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'This link is invalid or has expired.');
+
+      if (intro) {
+        intro.textContent = data.data?.company_name
+          ? 'Review the public contact number for ' + data.data.company_name + '.'
+          : 'Review your public contact number below.';
+      }
+      const phoneEl = getEl('managePhone');
+      if (phoneEl) phoneEl.value = data.data?.phone || '';
+      const hideEl = getEl('manageHidePhone');
+      if (hideEl) hideEl.checked = !!data.data?.hide_public_phone;
+      if (fields) fields.style.display = 'block';
+    } catch (err) {
+      if (intro) intro.style.display = 'none';
+      if (loadError) {
+        loadError.textContent = err.message || 'This link is invalid or has expired.';
+        loadError.style.display = 'block';
+      }
+    }
+  }
+
+  async function handleManageSave(token) {
+    const btn = getEl('manageSaveBtn');
+    const msg = getEl('manageSaveMsg');
+    if (btn) btn.disabled = true;
+
+    try {
+      const phone = (getEl('managePhone')?.value || '').trim();
+      const hidePhone = !!getEl('manageHidePhone')?.checked;
+      const res = await fetch('/api/entry-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_nominee_contact', token, phone, hide_public_phone: hidePhone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save your changes.');
+
+      if (msg) {
+        msg.className = 'alert alert-success';
+        msg.textContent = 'Saved. Thank you for keeping your details up to date.';
+        msg.style.display = 'block';
+      }
+    } catch (err) {
+      if (msg) {
+        msg.className = 'alert alert-danger';
+        msg.textContent = err.message || 'Could not save your changes. Please try again.';
+        msg.style.display = 'block';
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    const manageToken = getManageToken(window.location.search);
+    if (manageToken) {
+      initManageMode(manageToken);
+      const saveBtn = getEl('manageSaveBtn');
+      if (saveBtn) saveBtn.addEventListener('click', () => handleManageSave(manageToken));
+      return;
+    }
+
     populateCategories();
     const categorySelect = getEl('nomineeCategory');
     if (categorySelect) categorySelect.addEventListener('change', handleCategoryChange);

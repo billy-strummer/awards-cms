@@ -12,8 +12,9 @@
  * Deploy as: Vercel serverless function at /api/entry-proxy
  */
 
+const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
-const { sendEntryConfirmation, sendNominationConfirmation } = require('./email-automation');
+const { sendEntryConfirmation, sendNominationConfirmation, sendNomineeNotification } = require('./email-automation');
 const { sendEmail } = require('./resend-email');
 const { wrapEmail } = require('./_lib/email-header');
 const { findMatchingOrganisation } = require('./_lib/organisation-matching');
@@ -490,6 +491,10 @@ module.exports = async function handler(req, res) {
         return await handleSponsorEnquiry(req, res);
       case 'get_winner':
         return await handleGetWinner(req, res);
+      case 'get_nominee_contact':
+        return await handleGetNomineeContact(req, res);
+      case 'update_nominee_contact':
+        return await handleUpdateNomineeContact(req, res);
       default:
         return res.status(400).json({ error: `Unknown action: ${action}` });
     }
@@ -1069,6 +1074,12 @@ async function handleSubmitNomination(req, res) {
     nominatorRelationship,
     nominatorEmail,
     nominatorPhone,
+    // BTA-132: the nominee's own contact details -- distinct from the
+    // nominator's above, and persisted on the organisation (email,
+    // contact_phone) rather than entries, since they describe the
+    // business/person being nominated, not whoever submitted the form.
+    nomineePhone,
+    nomineeEmail,
     // Person nomination fields
     nomineeName,
     nomineeRole,
@@ -1092,6 +1103,9 @@ async function handleSubmitNomination(req, res) {
   }
   if (!nominatorEmail || !isValidEmail(nominatorEmail)) {
     return res.status(400).json({ error: 'Valid email address is required' });
+  }
+  if (nomineeEmail && !isValidEmail(nomineeEmail)) {
+    return res.status(400).json({ error: "Nominee's email address is not valid" });
   }
 
   // DB-backed rate limit (shared limit across entries + nominations for the same email)
@@ -1134,6 +1148,8 @@ async function handleSubmitNomination(req, res) {
     nominatorRelationship: sanitizeString(nominatorRelationship || '', 100) || null,
     nominatorEmail: sanitizeString(nominatorEmail, 200),
     nominatorPhone: sanitizeString(nominatorPhone || '', 50) || null,
+    nomineePhone: sanitizeString(nomineePhone || '', 50) || null,
+    nomineeEmail: sanitizeString(nomineeEmail || '', 200) || null,
     nomineeName: sanitizeString(nomineeName || '', 200),
     nomineeRole: sanitizeString(nomineeRole || '', 200) || null,
     nomineeCompany: sanitizeString(nomineeCompany || '', 200),
@@ -1166,6 +1182,10 @@ async function handleSubmitNomination(req, res) {
   // see findMatchingOrganisation's contract in _lib/organisation-matching.js.
   let organisationId = await findMatchingOrganisation(supabase, companyName, nominationAreaId);
   if (!organisationId) {
+    // BTA-132: email/contact_phone are only set when *creating* a new
+    // organisation -- never when a nomination matches an existing one, so
+    // an unauthenticated public submission can't silently overwrite
+    // already-verified contact data on a known organisation.
     const { data: newOrg, error: orgError } = await supabase
       .from('organisations')
       .insert({
@@ -1173,6 +1193,8 @@ async function handleSubmitNomination(req, res) {
         county_city: safe.countyCity,
         area_id: nominationAreaId,
         contact_name: nomineePerson,
+        email: safe.nomineeEmail,
+        contact_phone: safe.nomineePhone,
         website: isNewBusiness ? safe.businessWebsite : null,
         status: 'active',
       })
@@ -1185,6 +1207,15 @@ async function handleSubmitNomination(req, res) {
     }
     organisationId = newOrg.id;
   }
+
+  // BTA-132: only generate a manage-link token when there's a nominee email
+  // to send it to -- a token nobody can receive is pointless, and this also
+  // keeps entries.nominee_edit_token null for every nomination that doesn't
+  // opt into this flow.
+  const nomineeEditToken = safe.nomineeEmail ? crypto.randomBytes(32).toString('hex') : null;
+  const nomineeEditTokenExpiresAt = nomineeEditToken
+    ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    : null;
 
   // 3. Generate entry number
   const entryNumber = await generateEntryNumber();
@@ -1231,7 +1262,23 @@ async function handleSubmitNomination(req, res) {
     award_category: safe.awardCategory,
     county_city: safe.countyCity,
     is_self_nomination: false,
+    nominee_edit_token: nomineeEditToken,
+    nominee_edit_token_expires_at: nomineeEditTokenExpiresAt,
+    hide_public_phone: false,
   };
+
+  // BTA-132: non-blocking "manage your public number" email, sent only when
+  // a nominee email was provided (see nomineeEditToken above). Defined once
+  // here since both the fallback and success paths below need to send it.
+  const appUrl = process.env.APP_URL || '';
+  function sendNomineeNotificationIfApplicable(nomineeDisplayName) {
+    if (!safe.nomineeEmail || !nomineeEditToken) return;
+    sendNomineeNotification(safe.nomineeEmail, {
+      nominee_name: nomineeDisplayName,
+      phone_number: safe.nomineePhone || 'Not provided',
+      manage_link: `${appUrl}/nominate.html?manage=${nomineeEditToken}`,
+    }).catch(() => {});
+  }
 
   // Use retry wrapper to handle concurrent-submission race conditions on entry_number
   const { data: entry, error: entryError } = await insertEntryWithRetry(entryPayload);
@@ -1273,6 +1320,9 @@ async function handleSubmitNomination(req, res) {
           award_category: safe.awardCategory,
           county_city: safe.countyCity,
           is_self_nomination: false,
+          nominee_edit_token: nomineeEditToken,
+          nominee_edit_token_expires_at: nomineeEditTokenExpiresAt,
+          hide_public_phone: false,
         })
         .eq('id', baseEntry.id);
     } catch (_e) {
@@ -1292,6 +1342,7 @@ async function handleSubmitNomination(req, res) {
       // unsubstituted placeholder text.
       contact_email: process.env.CONTACT_EMAIL || process.env.FROM_EMAIL || '',
     }).catch(() => {});
+    sendNomineeNotificationIfApplicable(fallbackNominee);
 
     return res.status(200).json({
       success: true,
@@ -1309,9 +1360,108 @@ async function handleSubmitNomination(req, res) {
     county_city: safe.countyCity || '',
     contact_email: process.env.CONTACT_EMAIL || process.env.FROM_EMAIL || '',
   }).catch(() => {});
+  sendNomineeNotificationIfApplicable(nomineDisplay);
 
   return res.status(200).json({
     success: true,
     entry: { id: entry.id, entry_number: entry.entry_number },
   });
+}
+
+// ────────────────────────────────────────────
+// Nominee public contact management (BTA-132)
+// ────────────────────────────────────────────
+
+/**
+ * Token-based, unauthenticated lookup of a nominee's own current public
+ * contact details, so they can review/update/hide them before voting opens.
+ * Mirrors handleGetWinner's established token-as-auth pattern (strips the
+ * token from the response, never exposes the nominator's own contact info).
+ */
+async function handleGetNomineeContact(req, res) {
+  const { token } = req.body || {};
+  if (!token || typeof token !== 'string' || token.length < 16) {
+    return res.status(400).json({ error: 'Invalid access link' });
+  }
+
+  const { data, error } = await supabase
+    .from('entries')
+    .select('nominee_edit_token_expires_at, hide_public_phone, organisations(company_name, contact_phone)')
+    .eq('nominee_edit_token', token)
+    .maybeSingle();
+
+  if (error) {
+    console.error('[entry-proxy] get_nominee_contact error:', error.message);
+    return res.status(500).json({ error: 'Failed to load your nomination details' });
+  }
+  if (!data) {
+    return res.status(404).json({ error: 'This link is invalid' });
+  }
+  if (!data.nominee_edit_token_expires_at || new Date(data.nominee_edit_token_expires_at) < new Date()) {
+    return res.status(410).json({ error: 'This link has expired' });
+  }
+
+  return res.status(200).json({
+    success: true,
+    data: {
+      company_name: data.organisations?.company_name || '',
+      phone: data.organisations?.contact_phone || '',
+      hide_public_phone: !!data.hide_public_phone,
+    },
+  });
+}
+
+/**
+ * Token-based update of a nominee's own public phone number and/or its
+ * public-profile visibility. `phone` updates the shared organisation record
+ * (so it's never deleted, only ever corrected); `hide_public_phone` is
+ * per-entry, since the same organisation can have entries across multiple
+ * award years/categories with independent public-voting profiles.
+ */
+async function handleUpdateNomineeContact(req, res) {
+  const { token, phone, hide_public_phone: hidePhone } = req.body || {};
+  if (!token || typeof token !== 'string' || token.length < 16) {
+    return res.status(400).json({ error: 'Invalid access link' });
+  }
+
+  const { data: entry, error: entryError } = await supabase
+    .from('entries')
+    .select('id, organisation_id, nominee_edit_token_expires_at')
+    .eq('nominee_edit_token', token)
+    .maybeSingle();
+
+  if (entryError) {
+    console.error('[entry-proxy] update_nominee_contact lookup error:', entryError.message);
+    return res.status(500).json({ error: 'Failed to update your details' });
+  }
+  if (!entry) {
+    return res.status(404).json({ error: 'This link is invalid' });
+  }
+  if (!entry.nominee_edit_token_expires_at || new Date(entry.nominee_edit_token_expires_at) < new Date()) {
+    return res.status(410).json({ error: 'This link has expired' });
+  }
+
+  if (typeof phone === 'string' && entry.organisation_id) {
+    const { error: orgUpdateError } = await supabase
+      .from('organisations')
+      .update({ contact_phone: sanitizeString(phone, 50) || null })
+      .eq('id', entry.organisation_id);
+    if (orgUpdateError) {
+      console.error('[entry-proxy] update_nominee_contact org update error:', orgUpdateError.message);
+      return res.status(500).json({ error: 'Failed to update your phone number' });
+    }
+  }
+
+  if (typeof hidePhone === 'boolean') {
+    const { error: entryUpdateError } = await supabase
+      .from('entries')
+      .update({ hide_public_phone: hidePhone })
+      .eq('id', entry.id);
+    if (entryUpdateError) {
+      console.error('[entry-proxy] update_nominee_contact entry update error:', entryUpdateError.message);
+      return res.status(500).json({ error: 'Failed to update your visibility preference' });
+    }
+  }
+
+  return res.status(200).json({ success: true });
 }

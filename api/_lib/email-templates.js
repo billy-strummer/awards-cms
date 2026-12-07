@@ -11,6 +11,7 @@ const DB_TEMPLATE_TYPE_MAP = {
   SPONSOR_ENQUIRY_CONFIRMATION: 'sponsor_enquiry_confirmation',
   ENTRY_CONFIRMATION: 'confirmation',
   NOMINATION_CONFIRMATION: 'nomination_confirmation',
+  NOMINEE_NOTIFICATION: 'nominee_notification',
   ENTRY_DEADLINE_REMINDER: 'entry_deadline_reminder',
   PAYMENT_REMINDER: 'payment_reminder',
   SHORTLIST_NOTIFICATION: 'approval',
@@ -138,6 +139,20 @@ const EMAIL_TEMPLATES = {
         <p>Please keep your nomination reference number <strong>{{entry_number}}</strong> safe for future correspondence.</p>
 
         <p style="margin-top: 24px;">Kind regards,<br><strong>{{brand_name}} Team</strong></p>
+      </div>
+    `,
+  },
+
+  NOMINEE_NOTIFICATION: {
+    preheader: "You've been nominated for a British Trade Award — review your public contact number.",
+    subject: "You've Been Nominated for a British Trade Award!",
+    body: `
+      <div style="padding: 30px 40px;">
+        <h1 style="margin: 0 0 20px 0; font-family: Arial, sans-serif; font-size: 28px; color: #1a1a1a;">Congratulations, {{nominee_name}}!</h1>
+        <p>Congratulations, you have been nominated for a British Trade Award by a member of the public! We plan to publish your business profile so the public can vote.</p>
+        <p>The contact number provided for your public profile is: <strong>{{phone_number}}</strong>.</p>
+        <p>If this is a private personal number, or if you prefer to use a different business number, <a href="{{manage_link}}">click here</a> to update or hide it before voting opens.</p>
+        <p><strong>{{brand_name}} Team</strong></p>
       </div>
     `,
   },

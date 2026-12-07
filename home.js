@@ -1259,6 +1259,11 @@
     function pad(n) {
       return n < 10 ? '0' + n : String(n);
     }
+    // let, not const: must exist (even if still undefined) before tick()'s
+    // first synchronous call below, in case diff <= 0 immediately and that
+    // call reaches clearInterval(timer).
+    // eslint-disable-next-line prefer-const
+    let timer;
     function tick() {
       const diff = targetMs - Date.now();
       if (diff <= 0) {
@@ -1274,7 +1279,7 @@
       elSecs.textContent = pad(totalSecs % 60);
     }
     tick();
-    const timer = setInterval(tick, 1000);
+    timer = setInterval(tick, 1000);
   }
 
   try {

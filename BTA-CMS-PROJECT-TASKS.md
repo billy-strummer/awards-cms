@@ -4701,3 +4701,40 @@ A full repo + production-Supabase audit found:
 New branch `claude/master-category-naming` (off `main`, post-PR#401-merge). Committed and pushed; PR to follow once the user confirms the diff/migration are ready to ship, and separately authorises applying migration 101 to production.
 
 **UPDATE (2026-12-06, later same session):** user reviewed the diff and migration, confirmed `Tradesman of the Year` → `Tradesperson of the Year` is an intentional rename (not a typo), approved all items A-F/I plus the Bedfordshire script deletion, and separately authorised applying migration 101 to production. Applied directly via `apply_migration` against `qdzyknercdqwhwijbcxf` and independently re-verified with fresh read-only queries afterward: **9** `entries` + **2** `organisations` rows renamed sector `ENERGY, TECH & SUSTAINABILITY`→`TECH & GREEN ENERGY`; **4** `entries` + **4** `organisations` rows renamed sector `INTERIOR FIT-OUT & FINISHING`→`FIT-OUT & FINISHING`; **4** `entries` rows renamed `Fencing Installer`→`Fencing Company`; **1** `entries` row fixed `Security System Installer`→`Security Systems Installer`. Confirmed zero rows anywhere (`awards`/`entries`/`organisations`) still reference any old name. PR #402 opened.
+
+**UPDATE (2026-12-06, later same session):** PR #402 passed CI, merged into `main` (merge commit `451c1361`), and the live deployment was confirmed clean (new category names present in bundles, old names gone, `submit-entry.html` loads with zero console errors). While doing this "looks clean" check, found 3 unrelated, pre-existing bugs on `home.html` (confirmed via `git blame` to predate this session) -- see Section XLVI.
+
+## XLVI. Three pre-existing `home.html` bugs: investigation + fixes for #2/#3 (2026-12-06, BTA-129)
+
+Discovered while verifying PR #402's live deployment (not caused by it): (1) `public-site-settings.js` returning 502 `ROUTER_CANNOT_MATCH`, (2) `api/voting-proxy`'s `load_entries` returning 500, (3) a TDZ `ReferenceError` in `home.js`'s countdown timer when a target date has already passed. Investigated and reported root causes/proposed fixes before any edits, per the user's explicit instruction; user then approved fixing #2 and #3, and chose to handle #1 themselves via a Vercel redeploy (no code issue found for #1).
+
+### XLVI.1 — Issue #1 (`public-site-settings.js` 502) — investigated, not a code bug
+
+Ruled out via direct testing: missing from `build.js`'s copy list or a fresh local build (present, byte-identical), `.vercelignore`/nested `vercel.json` exclusion (none exist), a `vercel.json` rewrite/header rule conflict (the SPA catch-all explicitly excludes any dotted-extension path; the `/public-:page*.html` header rule only matches `.html`), edge-cache staleness (cache-busted query string/HEAD/trailing-slash all return the identical 502 with none of `vercel.json`'s custom headers attached -- failing at Vercel's routing-resolution stage, before static-file lookup), and a stale-deployment-cutoff theory (`become-a-sponsor-packages.js`, added in the exact same commit as `public-site-settings.js`, serves fine). Tested all 90 files `build.js` references individually: exactly two return this 502 -- `public-site-settings.js` and `public-winners-app.js` -- with no code-level distinguishing factor found between them and their working siblings. Conclusion reported to the user: this looks like a Vercel deployment/output-manifest anomaly, not something fixable by a repo change. **User is handling this themselves via a fresh Vercel redeploy; no code change made.**
+
+### XLVI.2 — Issue #2 (`api/voting-proxy` 500 on `load_entries`) — fixed, applied to production
+
+Root cause: `loadEntries()` in `api/voting-proxy.js` unconditionally selects `entries.selected_country` and filters `.neq('is_deleted', true)`; both columns were missing from production (`information_schema.columns` query returned zero rows for either). Reproduced the exact `42703: column "selected_country" does not exist` error directly, and the live 500 via direct `curl` to the production endpoint.
+
+A fix already existed in the repo and had simply never been run: `migrations/072-fix-entries-voting-proxy-columns.sql` (adds both columns with safe `IF NOT EXISTS` defaults, two indexes, and a `NOTIFY pgrst, 'reload schema'`). `list_migrations` confirmed Supabase's tracked history starts at version 093, so 072 had been sitting unapplied since it was authored.
+
+Applied via `apply_migration` (name `fix_entries_voting_proxy_columns`) against `qdzyknercdqwhwijbcxf`. Verified directly afterward: both columns present with correct type/default (`is_deleted boolean default false`, `selected_country text`), both indexes (`idx_entries_is_deleted`, `idx_entries_selected_country`) present, `list_migrations` shows the new entry. Ran the exact query shape `loadEntries()` uses directly via SQL -- succeeds structurally (returns `[]`, a data-state fact, not a column error). Confirmed end-to-end live: `curl` to `/api/voting-proxy` with `action: "load_entries"` now returns `200 {"entries":[]}` instead of a 500. No code change was needed in `api/voting-proxy.js` itself -- it already expected these columns correctly.
+
+### XLVI.3 — Issue #3 (`home.js` countdown TDZ error) — fixed
+
+Root cause: in `runCountdown()`, `tick()` was called synchronously (line ~1276) before `const timer = setInterval(tick, 1000)` (line ~1277) executed. If the target date was already in the past, `tick()`'s first synchronous call reached `clearInterval(timer)` while `timer` was still in its temporal dead zone, throwing `ReferenceError: Cannot access 'timer' before initialization`.
+
+Fix: declare `let timer;` (with an inline comment explaining why, plus an `eslint-disable-next-line prefer-const` since the rule can't see the hoisting reason) before the initial `tick()` call, then assign `timer = setInterval(tick, 1000);` afterward -- so the first synchronous call's `clearInterval(timer)` safely no-ops on `undefined`.
+
+New regression test in `tests/home.test.js` (BTA-120+ countdowns describe block): mocks `entry_close_date` as a past date at Stage 1 (the exact condition that triggers Box 1's `runCountdown` with an already-elapsed target), asserts `require('../home.js')` does not throw, and that the block hides while the closed message shows.
+
+### XLVI.4 — Verification
+
+- `npm run lint`: clean (0 errors, 0 warnings after the `eslint-disable` comment).
+- `npm test` (full suite): **97/97 suites, 7,610/7,610 tests pass** (44/44 in `tests/home.test.js`, including the new regression test).
+- `npm run build`: succeeds.
+- Issue #2 verified live against production as described above (direct SQL + live `curl`).
+
+### XLVI.5 — Git/worktree state
+
+New branch `claude/home-countdown-tdz-fix` (off `main`, post-PR#402-merge). Migration 072 is **already applied directly to production** (confirmed, independent of this branch's merge status — it's a database change, not a code change gated by the PR). The `home.js`/`tests/home.test.js` code fix is committed on this branch; PR to follow.

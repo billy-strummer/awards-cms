@@ -53,7 +53,7 @@
       'Staircase Specialist',
       'Timber Window Installer',
     ],
-    'FIT-OUT & FINISHES': [
+    'FIT-OUT & FINISHING': [
       'Bathroom Installer',
       'Carpet Fitter',
       'Curtains & Blinds Installer',
@@ -116,7 +116,7 @@
       'Heating & Plumbing Company',
     ],
     'CARPENTRY & JOINERY': ['Carpentry & Joinery Company', 'Timber Window Installer'],
-    'FIT-OUT & FINISHES': [
+    'FIT-OUT & FINISHING': [
       'Bathroom Installer',
       'Carpet Fitter',
       'Flooring Installer',

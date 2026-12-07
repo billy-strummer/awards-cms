@@ -95,7 +95,7 @@ global.window.Element.prototype.scrollIntoView = jest.fn();
 global.window.SECTORS = [
   'BUILDING & CONSTRUCTION',
   'CARPENTRY & JOINERY',
-  'FIT-OUT & FINISHES',
+  'FIT-OUT & FINISHING',
   'MECHANICAL, ELECTRICAL & PLUMBING',
   'OUTDOOR & LANDSCAPING',
   'SPECIALIST TRADES',

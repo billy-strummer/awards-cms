@@ -507,6 +507,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
 
       mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -523,6 +524,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [{ entry_open_date: '2027-01-01' }], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
@@ -553,6 +555,7 @@ describe('Entry Proxy API', () => {
       );
 
       mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -574,6 +577,7 @@ describe('Entry Proxy API', () => {
         chainable({ data: [{ entry_open_date: '2027-01-01', entry_close_date: '2027-01-24' }], error: null })
       );
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
@@ -603,6 +607,7 @@ describe('Entry Proxy API', () => {
       );
 
       mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -618,6 +623,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
@@ -639,6 +645,7 @@ describe('Entry Proxy API', () => {
       );
 
       mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -654,6 +661,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [{ entry_open_date: null }], error: null }));
 
       mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -668,6 +676,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: null, error: { message: 'DB error' } }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
@@ -690,6 +699,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
@@ -735,6 +745,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
 
       mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -769,6 +780,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -790,6 +802,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -821,6 +834,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -838,6 +852,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -852,6 +867,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [{ key: 'social_links', value: '{not valid json' }], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
@@ -884,6 +900,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -906,6 +923,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -924,6 +942,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -976,6 +995,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1001,6 +1021,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1026,6 +1047,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1083,6 +1105,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1116,6 +1139,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1146,6 +1170,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1170,6 +1195,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1189,6 +1215,7 @@ describe('Entry Proxy API', () => {
       mockFromResults.push(chainable({ data: [], error: null }));
       mockFromResults.push(chainable({ data: [], error: null }));
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1218,6 +1245,7 @@ describe('Entry Proxy API', () => {
         })
       );
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
@@ -1237,12 +1265,56 @@ describe('Entry Proxy API', () => {
         chainable({ data: null, error: { message: 'relation "sponsorship_catalogue_packages" does not exist' } })
       );
 
+      mockFromResults.push(chainable({ data: [], error: null }));
       const req = createReq({ body: { action: 'get_public_data' } });
       const res = createRes();
       await handler(req, res);
 
       expect(res.statusCode).toBe(200);
       expect(res.body.sponsorship_packages).toEqual([]);
+      // Other fields must still be served even though this query failed
+      expect(res.body.custom_sectors).toEqual([]);
+    });
+  });
+
+  // --- get_public_data: live small-area list (BTA-131) ---
+  // submit-entry.js/submit-entry-payment.js fetch this to decide
+  // SMALL_CATEGORIES vs STANDARD_CATEGORIES from the real areas.is_small
+  // column instead of a hardcoded 4-county list.
+  describe('get_public_data - small_areas', () => {
+    test('returns display names of active, small areas', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(
+        chainable({
+          data: [{ display_name: 'Herefordshire' }, { display_name: 'Isle of Wight' }, { display_name: 'Rutland' }],
+          error: null,
+        })
+      );
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.small_areas).toEqual(['Herefordshire', 'Isle of Wight', 'Rutland']);
+    });
+
+    test('returns an empty array (not an error) when the areas query fails', async () => {
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: [], error: null }));
+      mockFromResults.push(chainable({ data: null, error: { message: 'boom' } }));
+      const req = createReq({ body: { action: 'get_public_data' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.small_areas).toEqual([]);
       // Other fields must still be served even though this query failed
       expect(res.body.custom_sectors).toEqual([]);
     });

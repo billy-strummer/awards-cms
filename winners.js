@@ -2408,7 +2408,7 @@ const winnersModule = {
 
   /**
    * Map a winners.placement value to the documented result label
-   * (Winner / Top 3 / Finalist) — same mapping as public-winners-app.js's
+   * (Winner / Top 3 / Finalist) — same mapping as winners-app.js's
    * placementLabel(), reused here so shield/banner assets never brand a
    * Top-3 or Finalist winner as "WINNER".
    * @param {*} placement - winners.placement value

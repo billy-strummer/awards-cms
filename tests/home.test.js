@@ -9,7 +9,7 @@
  * home.js has no exports (it is an inline script extracted only to
  * satisfy CSP), so it is verified end-to-end, via the real
  * fetch -> DOM-update pipeline it runs on load, the same convention
- * already used by tests/public-winners-app.test.js.
+ * already used by tests/winners-app.test.js.
  */
 
 const { JSDOM } = require('jsdom');

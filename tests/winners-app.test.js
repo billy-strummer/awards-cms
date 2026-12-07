@@ -1,6 +1,6 @@
 /**
- * Tests for the public winners page script (public-winners-app.js).
- * Run with: npx jest tests/public-winners-app.test.js
+ * Tests for the public winners page script (winners-app.js).
+ * Run with: npx jest tests/winners-app.test.js
  *
  * This file has no exports (it is an inline script extracted only to
  * satisfy CSP — see its own header comment), so its label logic is
@@ -45,7 +45,7 @@ async function flush() {
   await Promise.resolve();
 }
 
-describe('public-winners-app.js result labels', () => {
+describe('winners-app.js result labels', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -58,7 +58,7 @@ describe('public-winners-app.js result labels', () => {
       { id: 'w4', placement: 'nominee', organisations: { company_name: 'Delta' }, award_name: 'Best A' },
     ]);
 
-    require('../public-winners-app.js');
+    require('../winners-app.js');
     await flush();
 
     const html = document.getElementById('winnersContent').innerHTML;
@@ -76,7 +76,7 @@ describe('public-winners-app.js result labels', () => {
       { id: 'w2', placement: 'highly_commended', organisations: { company_name: 'Gamma' }, award_name: 'Best A' },
     ]);
 
-    require('../public-winners-app.js');
+    require('../winners-app.js');
     await flush();
 
     const html = document.getElementById('winnersContent').innerHTML;
@@ -91,7 +91,7 @@ describe('public-winners-app.js result labels', () => {
       { id: 'w2', organisations: { company_name: 'Beta' }, award_name: 'Best A' },
     ]);
 
-    require('../public-winners-app.js');
+    require('../winners-app.js');
     await flush();
 
     const html = document.getElementById('winnersContent').innerHTML;

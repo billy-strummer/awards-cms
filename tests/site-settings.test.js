@@ -1,10 +1,10 @@
 /**
- * Tests for public-site-settings.js — the shared script that applies
+ * Tests for site-settings.js — the shared script that applies
  * centrally-managed company details, social media links, and footer
  * Contact Us / Sitemap links to any public page's <footer> (BTA-069
  * Priority A).
  *
- * public-site-settings.js has no exports (a plain IIFE, like home.js), so
+ * site-settings.js has no exports (a plain IIFE, like home.js), so
  * it is verified end-to-end via the real fetch -> DOM-update pipeline it
  * runs on load, following the same convention as tests/home.test.js.
  */
@@ -72,7 +72,7 @@ const MINIMAL_FOOTER = `
     <div class="sf-bottom"><p>&copy; 2026 British Trade Awards &nbsp;|&nbsp; <strong>[Company Name Placeholder]</strong> &nbsp;|&nbsp; Registered in England &amp; Wales</p></div>
   </footer>`;
 
-describe('public-site-settings.js', () => {
+describe('site-settings.js', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -92,7 +92,7 @@ describe('public-site-settings.js', () => {
       footer_sitemap_url: 'https://britishtradeawards.com/sitemap',
     });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const bottomText = document.querySelector('.footer-bottom p').textContent;
@@ -120,7 +120,7 @@ describe('public-site-settings.js', () => {
     buildDom(FULL_FOOTER);
     mockPublicData({});
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const bottomText = document.querySelector('.footer-bottom p').textContent;
@@ -143,7 +143,7 @@ describe('public-site-settings.js', () => {
     buildDom(MINIMAL_FOOTER);
     mockPublicData({});
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const contactLink = Array.from(document.querySelectorAll('a')).find((a) => a.textContent.trim() === 'Contact Us');
@@ -157,7 +157,7 @@ describe('public-site-settings.js', () => {
     buildDom(FULL_FOOTER);
     mockPublicData({ contact_email: 'admin@britishtradeawards.com' });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const contactLink = Array.from(document.querySelectorAll('a')).find((a) => a.textContent.trim() === 'Contact Us');
@@ -168,7 +168,7 @@ describe('public-site-settings.js', () => {
     buildDom(FULL_FOOTER);
     mockPublicData({ social_links: [{ platform: 'linkedin', url: 'javascript:alert(1)', visible: true }] });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const link = document.querySelector('a[aria-label="LinkedIn"]');
@@ -180,7 +180,7 @@ describe('public-site-settings.js', () => {
     buildDom('<div id="not-a-footer"></div>');
     mockPublicData({ company_name: 'Should not be used' });
 
-    expect(() => require('../public-site-settings.js')).not.toThrow();
+    expect(() => require('../site-settings.js')).not.toThrow();
     await flush();
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -190,7 +190,7 @@ describe('public-site-settings.js', () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('network error'));
     global.window.fetch = global.fetch;
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const bottomText = document.querySelector('.footer-bottom p').textContent;
@@ -203,7 +203,7 @@ describe('public-site-settings.js', () => {
     );
     mockPublicData({});
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.querySelector('footer p').textContent).toContain(String(new Date().getFullYear()));
@@ -213,7 +213,7 @@ describe('public-site-settings.js', () => {
     buildDom(`<footer><p>&copy; 2020 British Trade Awards</p></footer>`);
     mockPublicData({});
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const text = document.querySelector('footer p').textContent;
@@ -255,7 +255,7 @@ const NAV_PLUS_FOOTER = `
   ${FULL_FOOTER}
 `;
 
-describe('public-site-settings.js — applyNavLabels (BTA-071)', () => {
+describe('site-settings.js — applyNavLabels (BTA-071)', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -264,7 +264,7 @@ describe('public-site-settings.js — applyNavLabels (BTA-071)', () => {
     buildDom(NAV_PLUS_FOOTER);
     mockPublicData({ nav_labels: { categories: 'Trade Categories', enterNow: 'Apply Now' } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const desktopLinks = document.querySelectorAll('nav.header-nav a, .header-cta a');
@@ -281,7 +281,7 @@ describe('public-site-settings.js — applyNavLabels (BTA-071)', () => {
     buildDom(NAV_PLUS_FOOTER);
     mockPublicData({ nav_labels: { enterNow: 'Apply Now' } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const mainCta = document.querySelector('main a.btn-gold');
@@ -294,7 +294,7 @@ describe('public-site-settings.js — applyNavLabels (BTA-071)', () => {
     buildDom(NAV_PLUS_FOOTER);
     mockPublicData({});
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.querySelector('nav.header-nav a[href="#categories"]').textContent).toBe('Categories');
@@ -305,7 +305,7 @@ describe('public-site-settings.js — applyNavLabels (BTA-071)', () => {
     buildDom(FULL_FOOTER);
     mockPublicData({ nav_labels: { categories: 'Trade Categories' } });
 
-    expect(() => require('../public-site-settings.js')).not.toThrow();
+    expect(() => require('../site-settings.js')).not.toThrow();
     await flush();
   });
 });
@@ -320,7 +320,7 @@ function buildDomAtUrl(bodyHtml, url) {
   return dom;
 }
 
-describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
+describe('site-settings.js — applyPageSeo (BTA-071)', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -329,7 +329,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     buildDomAtUrl(FULL_FOOTER, 'http://localhost/home.html');
     mockPublicData({ page_seo: { home: { title: 'Custom Home Title', description: 'Custom home description' } } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.title).toBe('Custom Home Title');
@@ -347,7 +347,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     );
     mockPublicData({ page_seo: { home: { title: 'Custom Home Title', description: 'Custom home description' } } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.querySelector('meta[property="og:title"]').getAttribute('content')).toBe('Custom Home Title');
@@ -360,7 +360,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     buildDomAtUrl(FULL_FOOTER, 'http://localhost/home.html');
     mockPublicData({ page_seo: { home: { title: 'Custom Home Title', description: 'Custom home description' } } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.querySelector('meta[property="og:title"]').getAttribute('content')).toBe('Custom Home Title');
@@ -373,7 +373,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     buildDomAtUrl(FULL_FOOTER, 'http://localhost/about.html');
     mockPublicData({ page_seo: { home: { title: 'Should not apply here' } } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.title).toBe('Original Title');
@@ -387,7 +387,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     );
     mockPublicData({});
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.title).toBe('Original Title');
@@ -406,7 +406,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     global.document = dom.window.document;
     mockPublicData({ page_seo: { vote: { description: 'New description' } } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.querySelector('meta[name="description"]').getAttribute('content')).toBe('New description');
@@ -420,7 +420,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
     );
     mockPublicData({ page_seo: { home: { title: 'Only Title Changed' } } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.title).toBe('Only Title Changed');
@@ -432,7 +432,7 @@ describe('public-site-settings.js — applyPageSeo (BTA-071)', () => {
   });
 });
 
-describe('public-site-settings.js — about_page (BTA-120+)', () => {
+describe('site-settings.js — about_page (BTA-120+)', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -466,7 +466,7 @@ describe('public-site-settings.js — about_page (BTA-120+)', () => {
   test('leaves all default copy in place when about_page is not configured', async () => {
     buildAboutDom();
     mockFullData({ site_settings: {} });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.getElementById('about-eyebrow').textContent).toBe('About Us');
@@ -487,7 +487,7 @@ describe('public-site-settings.js — about_page (BTA-120+)', () => {
         cta2Href: 'custom-faqs.html',
       },
     });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.getElementById('about-eyebrow').textContent).toBe('Our Story');
@@ -509,7 +509,7 @@ describe('public-site-settings.js — about_page (BTA-120+)', () => {
       site_settings: {},
       about_page: { paragraphs: ['One.', 'Two.', 'Three.', 'Four.', 'Five.'] },
     });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.getElementById('about-para-4').textContent).toBe('Four.');
@@ -525,12 +525,12 @@ describe('public-site-settings.js — about_page (BTA-120+)', () => {
     global.document = dom.window.document;
     mockFullData({ site_settings: {}, about_page: { heading: 'Should Not Appear Anywhere' } });
 
-    expect(() => require('../public-site-settings.js')).not.toThrow();
+    expect(() => require('../site-settings.js')).not.toThrow();
     await flush();
   });
 });
 
-describe('public-site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
+describe('site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -558,7 +558,7 @@ describe('public-site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
   test('leaves the default hero copy in place when not configured', async () => {
     buildSponsorHeroDom();
     mockFullData({ site_settings: {} });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.getElementById('sponsor-hero-eyebrow').textContent).toBe('Sponsorship Opportunities — 2026');
@@ -570,7 +570,7 @@ describe('public-site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
       site_settings: {},
       become_a_sponsor_hero: { eyebrow: 'Custom Eyebrow', heading: 'Custom Heading', subtext: 'Custom subtext.' },
     });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.getElementById('sponsor-hero-eyebrow').textContent).toBe('Custom Eyebrow');
@@ -579,7 +579,7 @@ describe('public-site-settings.js — become_a_sponsor_hero (BTA-120+)', () => {
   });
 });
 
-describe('public-site-settings.js — Organization/WebSite JSON-LD (SEO)', () => {
+describe('site-settings.js — Organization/WebSite JSON-LD (SEO)', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -597,7 +597,7 @@ describe('public-site-settings.js — Organization/WebSite JSON-LD (SEO)', () =>
   test('injects real name/url/logo with no placeholder fields when nothing is configured', async () => {
     buildDom(FULL_FOOTER);
     mockFullData({ site_settings: {} });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const ld = getLdJson();
@@ -627,7 +627,7 @@ describe('public-site-settings.js — Organization/WebSite JSON-LD (SEO)', () =>
         contact_email: 'hello@britishtradeawards.com',
       },
     });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const org = getLdJson()['@graph'].find((n) => n['@type'] === 'Organization');
@@ -648,7 +648,7 @@ describe('public-site-settings.js — Organization/WebSite JSON-LD (SEO)', () =>
         ],
       },
     });
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     const org = getLdJson()['@graph'].find((n) => n['@type'] === 'Organization');
@@ -663,7 +663,7 @@ describe('public-site-settings.js — Organization/WebSite JSON-LD (SEO)', () =>
     global.document = dom.window.document;
     mockFullData({ site_settings: { company_name: 'Should Not Appear' } });
 
-    require('../public-site-settings.js');
+    require('../site-settings.js');
     await flush();
 
     expect(document.getElementById('bta-ld-json')).toBeNull();

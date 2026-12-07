@@ -703,7 +703,7 @@ async function handleGetPublicData(_req, res) {
   // BTA-072: step headings/subtitles and confirmation copy for the 3 public
   // entry/nomination forms (submit-entry.html, industry-leader.html,
   // nominate.html). None of these 3 pages have a <footer> or include
-  // public-site-settings.js, so this travels through the same
+  // site-settings.js, so this travels through the same
   // get_public_data response they already fetch rather than a new endpoint.
   // Keyed per-form, each field optional -- every page keeps its existing
   // hardcoded text as the fallback when a key is absent or malformed.

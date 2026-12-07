@@ -4788,3 +4788,33 @@ Follow-up to Section XLV's deferred Item G and the discovered `areas`/`REGION_DA
 ### XLVIII.5 — Git/worktree state
 
 New branch `claude/london-boroughs-wales-areas-reconciliation` (off `main`, post-PR#404-merge). Committed and pushed.
+
+**UPDATE (2026-12-07, later same session):** migration 102 applied to production and verified directly (33 active London boroughs, Wales/county = 10, zero active duplicates, partial unique index present). PR #405 opened, CI green (6/6 checks), merged (`bf33a64`). Post-deploy live verification confirmed both code-side fixes working: `small_areas` (60 entries, correctly excluding the deactivated rows) and Scotland's `"Counties & Areas"` grouping (14 counties).
+
+## XLIX. Six-item content/copy audit + Nominee Phone/Email capture, manage link, and public-site-settings.js 502 flag (2026-12-07, BTA-132)
+
+User asked for a read-only audit of 6 content/copy requests against the existing CMS before any changes. Audit found: Items 4 (Homepage "Vetting" step) and 5 (About page) are already fully CMS-editable today via Website Content tab (no code needed) -- for item 5, only paragraph 3 actually differs from the requested text. Items 1/2 (Nominate/Self-Nominate field labels, helper text, declaration wording) are hardcoded HTML with no CMS hook. Item 6 (Find a Trade) has no page/draft yet, tracked as a new roadmap item. Item 3 (public nomination automated email) surfaced 3 real gaps: `nominate.js` already captures `nomineePhone` client-side but `api/entry-proxy.js`'s `handleSubmitNomination` silently drops it (BTA-095's prior fix folded it into free-text `supportingInfo` instead of a structured column); no nominee email field exists anywhere; no public, unauthenticated "edit my own record" token mechanism exists (the closest precedent, `handleGetWinner`'s `winners.access_token` pattern, was adapted for this). User confirmed scope for all 6 items; this section covers the implementation.
+
+### XLIX.1 — Items 4 & 5 (user action, no code)
+
+No code changes. User will update Homepage "How It Works" (Vetting step) and About Page paragraph 3 directly in Website Content admin tab. Flagging per user's request: `public-site-settings.js`'s live Vercel 502 (first found in Section XLVI, still unresolved after a redeploy per Section XLVI's update) blocks `about.html`'s CMS overrides from actually applying client-side until it's fixed in the Vercel dashboard -- this is a pre-existing, separate issue, not something this session's work touches.
+
+### XLIX.2 — Items 1 & 2 (field labels/helper text/declaration — direct HTML edits)
+
+- `nominate.html`: `nomineePhone` label changed to "Business Number of Company or Tradesperson *"; added the requested helper text.
+- `submit-entry.html`: `contactPhone` label changed to "Business Number (landline or mobile)*"; added the requested helper text; declaration sentence extended with the new business-contact-publication disclosure, keeping "this entry" per the user's explicit decision (not "this nomination").
+
+### XLIX.3 — Item 3 (nominee email/phone capture + manage-link flow)
+
+- **Data model decision**: `nomineeEmail`/`nomineePhone` are persisted on `organisations.email`/`organisations.contact_phone` (both pre-existing, unused-until-now columns that already represent the nominee's own business record -- confirmed via schema audit, not new columns), only when a **new** organisation is created. A nomination matched to an **existing** organisation leaves that organisation's data untouched, to avoid an unauthenticated public submission silently overwriting already-verified contact data.
+- `nominate.html`/`nominate.js`: added an optional `nomineeEmail` field with explanatory helper text; removed `nomineePhone` from the free-text `supportingInfo` composition now that it has a real column (superseding BTA-095's workaround for phone specifically; website/work-description remain in free text as before).
+- `api/entry-proxy.js`'s `handleSubmitNomination`: destructures and sanitizes `nomineeEmail`/`nomineePhone`; validates `nomineeEmail` format when provided (optional field); generates a 64-char hex token (`crypto.randomBytes(32)`) + 30-day expiry, stored as `entries.nominee_edit_token`/`entries.nominee_edit_token_expires_at`, only when `nomineeEmail` is provided; sends the new `NOMINEE_NOTIFICATION` email (non-blocking) with the manage link.
+- Two new actions on the same file (no new Vercel function, staying within the 12/12 limit): `get_nominee_contact` (token lookup, strips the token from the response, mirrors `handleGetWinner`'s exact pattern) and `update_nominee_contact` (updates `organisations.contact_phone` and/or `entries.hide_public_phone`).
+- `nominate.html`/`nominate.js`: new token-mode UI (`?manage=<token>`), shown instead of the normal nomination form when the param is present.
+- New email template `NOMINEE_NOTIFICATION`: added to `api/_lib/email-templates.js` (`DB_TEMPLATE_TYPE_MAP`/`EMAIL_TEMPLATES`, the hardcoded fallback) and `api/email-automation.js` (`HEADER_SUBTITLES`, new `sendNomineeNotification` export), following `sendNominationConfirmation`'s exact established pattern. Registered in the admin Email Templates UI (`email-templates.js`): `_autoTriggerDescriptions`, `_headerSubtitles`, `templateGroups`, `_isAutoTemplate`, `getTypeLabel`, the type `<select>`, and `newTemplate()`'s type picker.
+- **Pre-existing bug flagged, not fixed** (out of scope): `migrations/062-seed-nomination-confirmation-template.sql` seeds `nomination_confirmation`'s DB template body as plain text with bare `\n\n` line breaks, but `sendTemplateEmail`'s DB-template path (unlike its hardcoded-fallback path) never runs it through `textToHtml` -- if that DB row is ever active, real nomination confirmation emails render as one unbroken line. The new `nominee_notification` seed row in migration 103 is written as proper HTML to avoid introducing a second instance of this bug, but migration 062's existing row is untouched.
+- `industry-leader.html`/`.js` (a third, separate nomination form hitting the same `handleSubmitNomination` action) was explicitly out of scope and left untouched -- it still folds its own `nomineePhone` into free-text `supportingInfo` only, unchanged.
+
+### XLIX.4 — Item 6 (Find a Trade — tracked, not built)
+
+Added to `BTA-CMS-ROADMAP.md` as a new tracked item for the future directory/search build, with the disclaimer text as an explicit acceptance-criteria line.

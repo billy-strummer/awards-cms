@@ -76,6 +76,7 @@ async function loadTenantBranding(tenantId = 'default') {
 const HEADER_SUBTITLES = {
   ENTRY_CONFIRMATION: 'Self-Nomination Entry Confirmation',
   NOMINATION_CONFIRMATION: 'Nomination Confirmation',
+  NOMINEE_NOTIFICATION: 'Nominee Notification',
   PAYMENT_REMINDER: 'Payment Reminder',
   SHORTLIST_NOTIFICATION: 'Entry Approved/Shortlisted',
   WINNER_ANNOUNCEMENT: 'Entry Approved',
@@ -329,6 +330,23 @@ async function sendNominationConfirmation(toEmail, variables) {
     return await sendTemplateEmail('NOMINATION_CONFIRMATION', toEmail, variables);
   } catch (error) {
     console.error('Error sending nomination confirmation:', error);
+    return false;
+  }
+}
+
+/**
+ * Send a notification to a public nomination's nominee, letting them know
+ * they've been nominated and can review/update/hide the business phone
+ * number shown on their public profile before voting opens.
+ * @param {string} toEmail - Nominee's email address.
+ * @param {Object} variables - Template variables (nominee_name, phone_number, manage_link).
+ * @returns {Promise<boolean>} True if the email was sent successfully, false otherwise.
+ */
+async function sendNomineeNotification(toEmail, variables) {
+  try {
+    return await sendTemplateEmail('NOMINEE_NOTIFICATION', toEmail, variables);
+  } catch (error) {
+    console.error('Error sending nominee notification:', error);
     return false;
   }
 }
@@ -1056,6 +1074,7 @@ async function handleResendSuppressionEvent(req, res) {
 module.exports.sendTemplateEmail = sendTemplateEmail;
 module.exports.sendEntryConfirmation = sendEntryConfirmation;
 module.exports.sendNominationConfirmation = sendNominationConfirmation;
+module.exports.sendNomineeNotification = sendNomineeNotification;
 module.exports.sendRevisionRequest = sendRevisionRequest;
 module.exports.sendRejection = sendRejection;
 module.exports.sendEventInvitation = sendEventInvitation;

@@ -724,6 +724,76 @@ describe('Website Content Module - saveFormContent (BTA-072)', () => {
       { onConflict: 'key' }
     );
   });
+
+  test('renders submit_entry phone label/help and declaration extra fields, pre-filled from cms_config (BTA-133)', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'form_content',
+          value: JSON.stringify({
+            submit_entry: { phoneLabel: 'Custom Phone Label', declarationText: 'Custom declaration text' },
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderPublicSiteSettings();
+
+    expect(document.getElementById('wsForm_submit_entry_extra_phoneLabel').value).toBe('Custom Phone Label');
+    expect(document.getElementById('wsForm_submit_entry_extra_phoneHelp').value).toBe('');
+    expect(document.getElementById('wsForm_submit_entry_extra_phoneHelp').placeholder).toBe(
+      'Please only provide your publicly available business phone number. Do not provide private personal numbers.'
+    );
+    expect(document.getElementById('wsForm_submit_entry_extra_declarationText').value).toBe('Custom declaration text');
+  });
+
+  test('renders nominate manage-link and nominee field extra fields, pre-filled from cms_config (BTA-133)', async () => {
+    apiClient.select = jest.fn().mockResolvedValue({
+      data: [
+        {
+          key: 'form_content',
+          value: JSON.stringify({
+            nominate: { nomineePhoneLabel: 'Custom Nominee Phone Label', manageHeading: 'Custom Manage Heading' },
+          }),
+        },
+      ],
+    });
+    await websiteContentModule.renderPublicSiteSettings();
+
+    expect(document.getElementById('wsForm_nominate_extra_nomineePhoneLabel').value).toBe('Custom Nominee Phone Label');
+    expect(document.getElementById('wsForm_nominate_extra_manageHeading').value).toBe('Custom Manage Heading');
+    expect(document.getElementById('wsForm_nominate_extra_manageSaveButtonText').value).toBe('');
+    expect(document.getElementById('wsForm_nominate_extra_manageSaveButtonText').placeholder).toBe('Save Changes');
+  });
+
+  test('saves submit_entry and nominate extra fields alongside the rest of a form entry (BTA-133)', async () => {
+    document.getElementById('wsForm_submit_entry_extra_phoneLabel').value = 'New Phone Label';
+    document.getElementById('wsForm_submit_entry_extra_declarationText').value = 'New declaration text';
+    document.getElementById('wsForm_nominate_extra_nomineeEmailLabel').value = 'New Nominee Email Label';
+    document.getElementById('wsForm_nominate_extra_manageHideLabel').value = 'New hide label';
+
+    await websiteContentModule.saveFormContent();
+
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({
+        key: 'form_content',
+        value: JSON.stringify({
+          submit_entry: { phoneLabel: 'New Phone Label', declarationText: 'New declaration text' },
+          nominate: { nomineeEmailLabel: 'New Nominee Email Label', manageHideLabel: 'New hide label' },
+        }),
+      }),
+      { onConflict: 'key' }
+    );
+  });
+
+  test('omits extra fields left blank', async () => {
+    await websiteContentModule.saveFormContent();
+    expect(apiClient.upsert).toHaveBeenCalledWith(
+      'cms_config',
+      expect.objectContaining({ key: 'form_content', value: '{}' }),
+      { onConflict: 'key' }
+    );
+  });
 });
 
 describe('Website Content Module - renderHomepageSettings (BTA-120+)', () => {

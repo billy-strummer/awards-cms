@@ -403,11 +403,22 @@
 
           <div class="mb-4">
             <label class="form-label" for="nomineePhone">
-              Phone Number of Company or Tradesperson <span class="required-star">*</span>
+              <span id="nomineePhoneLabelText">Business Number of Company or Tradesperson</span> <span class="required-star">*</span>
             </label>
             <input type="tel" class="form-control form-control-lg" id="nomineePhone"
               placeholder="e.g. 01234 567890" required autocomplete="off" aria-describedby="nomineePhoneErr">
+            <div class="field-hint" id="nomineePhoneHelpText">Please only provide nominee&rsquo;s publicly available business phone number. Do not provide private personal numbers.</div>
             <div class="invalid-feedback" id="nomineePhoneErr"></div>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label" for="nomineeEmail">
+              <span id="nomineeEmailLabelText">Nominee's Email Address</span> <small class="text-muted">(optional)</small>
+            </label>
+            <input type="email" class="form-control form-control-lg" id="nomineeEmail"
+              placeholder="e.g. info@theircompany.co.uk" autocomplete="off" aria-describedby="nomineeEmailErr">
+            <div class="field-hint" id="nomineeEmailHelpText">If known, we'll notify the nominee so they can review the business phone number shown on their public profile before voting opens.</div>
+            <div class="invalid-feedback" id="nomineeEmailErr"></div>
           </div>
 
           <div class="mb-4">
@@ -493,6 +504,28 @@
         <a href="home.html" class="back-link">
           <i class="bi bi-arrow-left me-1"></i> Back to British Trade Awards
         </a>
+      </div>
+
+      <!-- Manage nominee contact (?manage=<token> link mode, BTA-132) -->
+      <div class="manage-state" id="manageState" style="display:none;">
+        <div class="nom-body">
+          <h2 style="margin-bottom:12px;" id="manageHeadingText">Manage Your Public Contact Number</h2>
+          <p id="manageIntro" style="color:rgba(255,255,255,0.65);font-size:0.95rem;margin-bottom:20px;">Loading your nomination details&hellip;</p>
+          <div id="manageLoadError" class="alert alert-danger" style="display:none;"></div>
+          <div id="manageFormFields" style="display:none;">
+            <div class="mb-4">
+              <label class="form-label" for="managePhone" id="managePhoneLabelText">Public Business Phone Number</label>
+              <input type="tel" class="form-control form-control-lg" id="managePhone" autocomplete="off">
+              <div class="field-hint" id="managePhoneHelpText">This is the number shown on your public voting profile.</div>
+            </div>
+            <div class="mb-4 form-check">
+              <input type="checkbox" class="form-check-input" id="manageHidePhone">
+              <label class="form-check-label" for="manageHidePhone" id="manageHideLabelText">Hide my phone number from my public profile</label>
+            </div>
+            <button type="button" class="btn-submit" id="manageSaveBtn">Save Changes</button>
+            <div id="manageSaveMsg" style="display:none;margin-top:16px;"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -21,6 +21,7 @@ const emailTemplatesModule = {
   _autoTriggerDescriptions: {
     confirmation: 'Sent automatically when an entry is submitted via the public entry form',
     nomination_confirmation: 'Sent automatically when a peer nomination is submitted',
+    nominee_notification: "Sent automatically to a public nomination's nominee, when an email address was provided",
     reminder: 'Sent to entrants who have not yet uploaded supporting documents',
     revision_request: 'Sent when an admin requests changes to a submitted entry',
     payment_confirmation: 'Sent automatically after a successful payment is processed',
@@ -143,6 +144,20 @@ const emailTemplatesModule = {
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:10px;"><tr><td width="32" valign="top"><table cellpadding="0" cellspacing="0" border="0"><tr><td style="width:22px;height:22px;border-radius:50%;background:#C9A227;text-align:center;font-family:Georgia,serif;font-size:11px;font-weight:700;color:#000;line-height:22px;">2</td></tr></table></td><td valign="top" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#555;line-height:1.6;padding-top:2px;padding-left:8px;">Shortlisted nominations will be assessed by our independent judging panel.</td></tr></table>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:22px;"><tr><td width="32" valign="top"><table cellpadding="0" cellspacing="0" border="0"><tr><td style="width:22px;height:22px;border-radius:50%;background:#C9A227;text-align:center;font-family:Georgia,serif;font-size:11px;font-weight:700;color:#000;line-height:22px;">3</td></tr></table></td><td valign="top" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#555;line-height:1.6;padding-top:2px;padding-left:8px;">Winners will be announced at the awards ceremony.</td></tr></table>
 <p style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#888;line-height:1.7;margin:0 0 22px;">Please keep your reference <strong style="color:#1a1a1a;">{ENTRY_NUMBER}</strong> safe for future correspondence. Questions? <a href="mailto:{CONTACT_EMAIL}" style="color:#C9A227;text-decoration:none;">{CONTACT_EMAIL}</a></p>
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:20px;"><tr><td style="height:1px;background:rgba(201,162,39,0.2);"></td></tr></table>
+<p style="font-family:Georgia,'Times New Roman',serif;font-size:15px;color:#1a1a1a;margin:0;line-height:1.6;">Kind regards,<br><strong>The British Trade Awards Team</strong></p>
+</td></tr>
+</table>`,
+    },
+    'Nominee Notification': {
+      subject: "You've Been Nominated for a British Trade Award!",
+      body: `<table width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td style="padding:40px 40px 36px;">
+<table width="40" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;"><tr><td style="height:3px;background:#C9A227;border-radius:2px;"></td></tr></table>
+<p style="font-family:Georgia,'Times New Roman',serif;font-size:22px;color:#1a1a1a;margin:0 0 16px;line-height:1.3;">Congratulations, {NOMINEE_NAME}!</p>
+<p style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#444444;line-height:1.7;margin:0 0 20px;">Congratulations, you have been nominated for a British Trade Award by a member of the public! We plan to publish your business profile so the public can vote.</p>
+<p style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#444444;line-height:1.7;margin:0 0 20px;">The contact number provided for your public profile is: <strong style="color:#1a1a1a;">{PHONE_NUMBER}</strong>.</p>
+<p style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#444444;line-height:1.7;margin:0 0 22px;">If this is a private personal number, or if you prefer to use a different business number, <a href="{MANAGE_LINK}" style="color:#C9A227;text-decoration:none;font-weight:700;">click here</a> to update or hide it before voting opens.</p>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:20px;"><tr><td style="height:1px;background:rgba(201,162,39,0.2);"></td></tr></table>
 <p style="font-family:Georgia,'Times New Roman',serif;font-size:15px;color:#1a1a1a;margin:0;line-height:1.6;">Kind regards,<br><strong>The British Trade Awards Team</strong></p>
 </td></tr>
@@ -461,6 +476,7 @@ const emailTemplatesModule = {
   _headerSubtitles: {
     confirmation: 'Self-Nomination Entry Confirmation',
     nomination_confirmation: 'Nomination Confirmation',
+    nominee_notification: 'Nominee Notification',
     reminder: 'Document Upload Reminder',
     revision_request: 'Action Required',
     payment_confirmation: 'Self-Nomination Entry Confirmation',
@@ -637,7 +653,7 @@ const emailTemplatesModule = {
   // Group definitions: map template_type to a workflow group
   templateGroups: {
     'Entry & Submissions': {
-      types: ['confirmation', 'nomination_confirmation', 'reminder', 'revision_request'],
+      types: ['confirmation', 'nomination_confirmation', 'nominee_notification', 'reminder', 'revision_request'],
       icon: 'bi-pencil-square',
     },
     Payments: {
@@ -681,6 +697,7 @@ const emailTemplatesModule = {
     const autoTypes = [
       'confirmation',
       'nomination_confirmation',
+      'nominee_notification',
       'reminder',
       'revision_request',
       'payment_confirmation',
@@ -840,6 +857,7 @@ const emailTemplatesModule = {
     const labels = {
       confirmation: 'Entry Confirmation',
       nomination_confirmation: 'Nomination Confirmation',
+      nominee_notification: 'Nominee Notification',
       reminder: 'Upload Reminder',
       revision_request: 'Changes Requested',
       payment_confirmation: 'Payment Confirmation',
@@ -983,6 +1001,7 @@ const emailTemplatesModule = {
                   <optgroup label="Entry &amp; Submissions">
                     <option value="confirmation" ${template.template_type === 'confirmation' ? 'selected' : ''}>Entry Confirmation</option>
                     <option value="nomination_confirmation" ${template.template_type === 'nomination_confirmation' ? 'selected' : ''}>Nomination Confirmation</option>
+                    <option value="nominee_notification" ${template.template_type === 'nominee_notification' ? 'selected' : ''}>Nominee Notification</option>
                     <option value="reminder" ${template.template_type === 'reminder' ? 'selected' : ''}>Upload Reminder</option>
                     <option value="revision_request" ${template.template_type === 'revision_request' ? 'selected' : ''}>Changes Requested</option>
                   </optgroup>
@@ -1446,6 +1465,11 @@ const emailTemplatesModule = {
             value: 'nomination_confirmation',
             label: 'Nomination Confirmation',
             desc: 'Sent automatically when a peer nomination is submitted',
+          },
+          {
+            value: 'nominee_notification',
+            label: 'Nominee Notification',
+            desc: "Sent automatically to a public nomination's nominee, when an email address was provided",
           },
           { value: 'reminder', label: 'Upload Reminder', desc: 'Prompt entrants to upload supporting documents' },
           { value: 'revision_request', label: 'Changes Requested', desc: 'Sent when an admin requests entry changes' },

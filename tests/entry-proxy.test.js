@@ -64,6 +64,7 @@ jest.mock(
   () => ({
     sendEntryConfirmation: jest.fn(() => Promise.resolve(true)),
     sendNominationConfirmation: jest.fn(() => Promise.resolve(true)),
+    sendNomineeNotification: jest.fn(() => Promise.resolve(true)),
   }),
   { virtual: false }
 );
@@ -73,6 +74,7 @@ process.env.SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_SERVICE_KEY = 'test-service-key';
 
 const handler = require('../api/entry-proxy');
+const { sendNomineeNotification } = require('../api/email-automation');
 
 // ==========================================
 // HELPERS
@@ -1427,6 +1429,227 @@ describe('Entry Proxy API', () => {
 
       expect(res.statusCode).toBe(200);
       expect(res.body.success).toBe(true);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // BTA-132: nominee's own email/phone persisted on the organisation
+  // (distinct from the nominator's own contact_email/contact_phone on the
+  // entry), plus the manage-link token generation and NOMINEE_NOTIFICATION
+  // send when a nominee email is provided.
+  // -----------------------------------------------------------------------
+  describe('nominee contact capture + notification (BTA-132)', () => {
+    function validNominationBody(overrides = {}) {
+      return {
+        action: 'submit_nomination',
+        awardCategory: 'Roofing Company',
+        nominatorEmail: 'nominator@example.com',
+        nominatorName: 'Jane Nominator',
+        nominationReason: 'This nominee has done excellent, award-worthy work all year.',
+        nomineeName: 'John Nominee',
+        nomineeCompany: 'Test Nominee Ltd',
+        county_city: 'Somerset',
+        ...overrides,
+      };
+    }
+
+    test('persists nomineeEmail/nomineePhone on the new organisation and generates a manage-link token', async () => {
+      mockFromResults.push(chainable({ count: 0, error: null })); // rate limit
+      mockFromResults.push(chainable({ data: [{ id: 'area-somerset' }], error: null })); // areas lookup
+      mockFromResults.push(chainable({ data: [], error: null })); // org lookup: no match
+      const orgInsertChain = chainable({ data: { id: 'new-org-9' }, error: null });
+      mockFromResults.push(orgInsertChain); // org insert
+      mockFromResults.push(chainable({ data: [], error: null })); // entry number gen
+      const entryInsertChain = chainable({ data: { id: 'entry-9', entry_number: 'BTA-2026-0009' }, error: null });
+      mockFromResults.push(entryInsertChain); // entry insert
+
+      const req = createReq({
+        body: validNominationBody({
+          nomineePhone: '01234 567890',
+          nomineeEmail: 'nominee@example.com',
+        }),
+      });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(orgInsertChain.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'nominee@example.com', contact_phone: '01234 567890' })
+      );
+
+      const entryInsertArg = entryInsertChain.insert.mock.calls[0][0];
+      expect(typeof entryInsertArg.nominee_edit_token).toBe('string');
+      expect(entryInsertArg.nominee_edit_token.length).toBeGreaterThanOrEqual(32);
+      expect(entryInsertArg.hide_public_phone).toBe(false);
+      const expiresAt = new Date(entryInsertArg.nominee_edit_token_expires_at);
+      const daysOut = (expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+      expect(daysOut).toBeGreaterThan(29);
+      expect(daysOut).toBeLessThan(31);
+
+      expect(sendNomineeNotification).toHaveBeenCalledWith(
+        'nominee@example.com',
+        expect.objectContaining({
+          nominee_name: 'John Nominee',
+          phone_number: '01234 567890',
+          manage_link: expect.stringContaining('/nominate.html?manage=' + entryInsertArg.nominee_edit_token),
+        })
+      );
+    });
+
+    test('does not generate a token or send a notification when no nomineeEmail is provided', async () => {
+      mockFromResults.push(chainable({ count: 0, error: null })); // rate limit
+      mockFromResults.push(chainable({ data: [{ id: 'area-somerset' }], error: null })); // areas lookup
+      mockFromResults.push(chainable({ data: [], error: null })); // org lookup: no match
+      const orgInsertChain = chainable({ data: { id: 'new-org-10' }, error: null });
+      mockFromResults.push(orgInsertChain); // org insert
+      mockFromResults.push(chainable({ data: [], error: null })); // entry number gen
+      const entryInsertChain = chainable({ data: { id: 'entry-10', entry_number: 'BTA-2026-0010' }, error: null });
+      mockFromResults.push(entryInsertChain); // entry insert
+
+      const req = createReq({ body: validNominationBody({ nomineePhone: '01234 567890' }) });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      const entryInsertArg = entryInsertChain.insert.mock.calls[0][0];
+      expect(entryInsertArg.nominee_edit_token).toBeNull();
+      expect(entryInsertArg.nominee_edit_token_expires_at).toBeNull();
+      expect(sendNomineeNotification).not.toHaveBeenCalled();
+    });
+
+    test('rejects an invalid nomineeEmail format with a 400, before any database work', async () => {
+      const req = createReq({ body: validNominationBody({ nomineeEmail: 'not-an-email' }) });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.error).toMatch(/email/i);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // BTA-132: get_nominee_contact / update_nominee_contact -- the token-
+  // based, unauthenticated actions behind nominate.html's ?manage=<token>
+  // mode. Mirrors handleGetWinner's own established token-as-auth pattern.
+  // -----------------------------------------------------------------------
+  describe('get_nominee_contact / update_nominee_contact (BTA-132)', () => {
+    const futureIso = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
+    const pastIso = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+
+    test('get_nominee_contact returns the current phone/hide state for a valid token', async () => {
+      mockFromResults.push(
+        chainable({
+          data: {
+            nominee_edit_token_expires_at: futureIso,
+            hide_public_phone: false,
+            organisations: { company_name: 'Smith & Sons', contact_phone: '01234567890' },
+          },
+          error: null,
+        })
+      );
+
+      const req = createReq({ body: { action: 'get_nominee_contact', token: 'a'.repeat(32) } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.data).toEqual({
+        company_name: 'Smith & Sons',
+        phone: '01234567890',
+        hide_public_phone: false,
+      });
+    });
+
+    test('get_nominee_contact returns 400 for a missing/short token', async () => {
+      const req = createReq({ body: { action: 'get_nominee_contact', token: 'short' } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(400);
+    });
+
+    test('get_nominee_contact returns 404 when the token matches no entry', async () => {
+      mockFromResults.push(chainable({ data: null, error: null }));
+
+      const req = createReq({ body: { action: 'get_nominee_contact', token: 'a'.repeat(32) } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(404);
+    });
+
+    test('get_nominee_contact returns 410 when the token has expired', async () => {
+      mockFromResults.push(
+        chainable({
+          data: { nominee_edit_token_expires_at: pastIso, hide_public_phone: false, organisations: {} },
+          error: null,
+        })
+      );
+
+      const req = createReq({ body: { action: 'get_nominee_contact', token: 'a'.repeat(32) } });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(410);
+    });
+
+    test('update_nominee_contact updates the organisation phone and the entry hide flag', async () => {
+      mockFromResults.push(
+        chainable({
+          data: { id: 'entry-11', organisation_id: 'org-11', nominee_edit_token_expires_at: futureIso },
+          error: null,
+        })
+      );
+      const orgUpdateChain = chainable({ data: {}, error: null });
+      mockFromResults.push(orgUpdateChain);
+      const entryUpdateChain = chainable({ data: {}, error: null });
+      mockFromResults.push(entryUpdateChain);
+
+      const req = createReq({
+        body: {
+          action: 'update_nominee_contact',
+          token: 'a'.repeat(32),
+          phone: '07700900000',
+          hide_public_phone: true,
+        },
+      });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(orgUpdateChain.update).toHaveBeenCalledWith({ contact_phone: '07700900000' });
+      expect(orgUpdateChain.eq).toHaveBeenCalledWith('id', 'org-11');
+      expect(entryUpdateChain.update).toHaveBeenCalledWith({ hide_public_phone: true });
+      expect(entryUpdateChain.eq).toHaveBeenCalledWith('id', 'entry-11');
+    });
+
+    test('update_nominee_contact returns 410 when the token has expired', async () => {
+      mockFromResults.push(
+        chainable({
+          data: { id: 'entry-12', organisation_id: 'org-12', nominee_edit_token_expires_at: pastIso },
+          error: null,
+        })
+      );
+
+      const req = createReq({
+        body: { action: 'update_nominee_contact', token: 'a'.repeat(32), phone: '07700900000' },
+      });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(410);
+    });
+
+    test('update_nominee_contact returns 404 when the token matches no entry', async () => {
+      mockFromResults.push(chainable({ data: null, error: null }));
+
+      const req = createReq({
+        body: { action: 'update_nominee_contact', token: 'a'.repeat(32), phone: '07700900000' },
+      });
+      const res = createRes();
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(404);
     });
   });
 

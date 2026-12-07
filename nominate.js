@@ -45,6 +45,7 @@
       'businessName',
       'businessOwner',
       'nomineePhone',
+      'nomineeEmail',
       'nomineeWorkDesc',
       'nominationReason',
       'nominatorName',
@@ -172,6 +173,13 @@
       valid = false;
     }
 
+    // Optional -- only validated if the nominator chose to provide one.
+    const nomineeEmail = (getEl('nomineeEmail')?.value || '').trim();
+    if (nomineeEmail && !validateEmail(nomineeEmail)) {
+      setError('nomineeEmail', 'nomineeEmailErr', 'Please enter a valid email address, or leave this blank');
+      valid = false;
+    }
+
     const workDesc = (getEl('nomineeWorkDesc')?.value || '').trim();
     if (!workDesc) {
       setError('nomineeWorkDesc', 'nomineeWorkDescErr', 'Please describe the work they did');
@@ -232,30 +240,30 @@
   }
 
   // BTA-095: api/entry-proxy.js's handleSubmitNomination does not have a
-  // dedicated column for the nominee's phone number in either branch, nor
-  // for a "company website"/"work description" pair in the person branch
-  // (only the New Business branch reads businessWebsite/businessDescription).
-  // Rather than silently discarding whatever doesn't have a structured
-  // destination, this composes it into the handler's existing, already-
-  // persisted free-text `supportingInfo` field, which is appended to the
-  // entry's stored supporting_information block alongside the nominator's
-  // own company/relationship context. The nominator's own area
-  // (`nominatorArea`) is included here too, not sent as `county_city` --
-  // county_city/region in the handler scope the NOMINEE's organisation
+  // dedicated column for a "company website"/"work description" pair in
+  // the person branch (only the New Business branch reads businessWebsite/
+  // businessDescription). Rather than silently discarding whatever doesn't
+  // have a structured destination, this composes it into the handler's
+  // existing, already-persisted free-text `supportingInfo` field, which is
+  // appended to the entry's stored supporting_information block alongside
+  // the nominator's own company/relationship context. The nominator's own
+  // area (`nominatorArea`) is included here too, not sent as `county_city`
+  // -- county_city/region in the handler scope the NOMINEE's organisation
   // lookup, so sending the nominator's own location there would silently
   // mis-scope that lookup. nominate.html has no nominee-location picker at
   // all (unlike industry-leader.html), so nominee-side area scoping remains
   // unsupported here -- a pre-existing limitation, not introduced by this
   // fix, and not addressed here since adding one would be a larger UI
   // change than this repair's approved scope.
+  // BTA-132: nomineePhone used to be folded in here too, but now has a real
+  // destination (organisations.contact_phone via the payload field below),
+  // so it's sent structured instead of as free text.
   function buildSupportingInfo(isBusiness) {
     const parts = [];
     const website = (getEl('nomineeWebsite')?.value || '').trim();
-    const phone = (getEl('nomineePhone')?.value || '').trim();
     const area = (getEl('nominatorArea')?.value || '').trim();
 
     if (!isBusiness && website) parts.push('Company website: ' + website);
-    if (phone) parts.push((isBusiness ? 'Business' : 'Company') + ' phone: ' + phone);
     if (area) parts.push("Nominator's own area (not necessarily the nominee's): " + area);
 
     return parts.join('\n') || '';
@@ -268,6 +276,7 @@
       website: (getEl('hp_website')?.value || '').trim(),
       nomineeWebsite: (getEl('nomineeWebsite')?.value || '').trim(),
       nomineePhone: (getEl('nomineePhone')?.value || '').trim(),
+      nomineeEmail: (getEl('nomineeEmail')?.value || '').trim(),
       nomineeWorkDesc: (getEl('nomineeWorkDesc')?.value || '').trim(),
       awardCategory: (getEl('nomineeCategory')?.value || '').trim(),
       nominationReason: (getEl('nominationReason')?.value || '').trim(),
@@ -327,11 +336,11 @@
     }
   }
 
-  // BTA-072: apply CMS-editable confirmation copy. nominate.html has no
-  // multi-step headings, so only the success-state title/message are
-  // CMS-editable here. Falls back to the existing hardcoded text when
-  // unset or malformed.
-  async function applyFormContent() {
+  // BTA-072/BTA-133: fetches the nominate form's CMS-editable content once.
+  // Shared by applyFormContent() (normal mode) and initManageMode() (?manage=
+  // mode), so both branches reflect the same admin-configured text without
+  // each needing its own get_public_data round trip.
+  async function fetchFormContent() {
     try {
       const res = await fetch('/api/entry-proxy', {
         method: 'POST',
@@ -340,34 +349,61 @@
       });
       const data = await res.json();
       const content = data?.site_settings?.form_content?.nominate;
-      if (!content || typeof content !== 'object') return;
-
-      const successEl = getEl('successState');
-      if (successEl) {
-        if (content.confirmationTitle) {
-          const h2 = successEl.querySelector('h2');
-          if (h2) h2.textContent = content.confirmationTitle;
-        }
-        if (content.confirmationMessage) {
-          const p = successEl.querySelector('p');
-          if (p) p.textContent = content.confirmationMessage;
-        }
-      }
-
-      // BTA-073: this page has no <footer> and isn't covered by
-      // public-site-settings.js's page_seo/og:title sync, so its own
-      // title/description/social-preview metadata is applied here,
-      // reusing the exact same admin-configured values as the confirmation copy.
-      if (content.pageTitle) {
-        document.title = content.pageTitle;
-        setMetaContent('property', 'og:title', content.pageTitle);
-      }
-      if (content.metaDescription) {
-        setMetaContent('name', 'description', content.metaDescription);
-        setMetaContent('property', 'og:description', content.metaDescription);
-      }
+      return content && typeof content === 'object' ? content : {};
     } catch (_e) {
-      // Network/parse failure -- keep the existing hardcoded text.
+      return {};
+    }
+  }
+
+  // BTA-072: apply CMS-editable confirmation copy. nominate.html has no
+  // multi-step headings, so only the success-state title/message are
+  // CMS-editable here. Falls back to the existing hardcoded text when
+  // unset or malformed.
+  async function applyFormContent() {
+    const content = await fetchFormContent();
+    if (Object.keys(content).length === 0) return;
+
+    const successEl = getEl('successState');
+    if (successEl) {
+      if (content.confirmationTitle) {
+        const h2 = successEl.querySelector('h2');
+        if (h2) h2.textContent = content.confirmationTitle;
+      }
+      if (content.confirmationMessage) {
+        const p = successEl.querySelector('p');
+        if (p) p.textContent = content.confirmationMessage;
+      }
+    }
+
+    // BTA-133: nominee phone/email field labels and helper text.
+    if (content.nomineePhoneLabel) {
+      const el = getEl('nomineePhoneLabelText');
+      if (el) el.textContent = content.nomineePhoneLabel;
+    }
+    if (content.nomineePhoneHelp) {
+      const el = getEl('nomineePhoneHelpText');
+      if (el) el.textContent = content.nomineePhoneHelp;
+    }
+    if (content.nomineeEmailLabel) {
+      const el = getEl('nomineeEmailLabelText');
+      if (el) el.textContent = content.nomineeEmailLabel;
+    }
+    if (content.nomineeEmailHelp) {
+      const el = getEl('nomineeEmailHelpText');
+      if (el) el.textContent = content.nomineeEmailHelp;
+    }
+
+    // BTA-073: this page has no <footer> and isn't covered by
+    // public-site-settings.js's page_seo/og:title sync, so its own
+    // title/description/social-preview metadata is applied here,
+    // reusing the exact same admin-configured values as the confirmation copy.
+    if (content.pageTitle) {
+      document.title = content.pageTitle;
+      setMetaContent('property', 'og:title', content.pageTitle);
+    }
+    if (content.metaDescription) {
+      setMetaContent('name', 'description', content.metaDescription);
+      setMetaContent('property', 'og:description', content.metaDescription);
     }
   }
 
@@ -384,7 +420,138 @@
     }
   }
 
+  // ─────────────────────────────────────────────────────────
+  // Manage nominee contact (BTA-132): ?manage=<token> link mode.
+  // A pure function (takes the search string explicitly) so it's testable
+  // without having to manipulate window.location in a test environment.
+  // ─────────────────────────────────────────────────────────
+  function getManageToken(search) {
+    try {
+      return new URLSearchParams(search || '').get('manage') || '';
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  // BTA-133: applies CMS overrides for the manage-mode screen's static text
+  // (heading, field label/help, hide-checkbox label). The "intro" line is
+  // handled separately in initManageMode, since its default is dynamically
+  // personalised with the nominee's company name -- an override replaces
+  // that personalisation entirely rather than being merged into it.
+  function applyManageStaticContent(content) {
+    if (content.manageHeading) {
+      const el = getEl('manageHeadingText');
+      if (el) el.textContent = content.manageHeading;
+    }
+    if (content.managePhoneLabel) {
+      const el = getEl('managePhoneLabelText');
+      if (el) el.textContent = content.managePhoneLabel;
+    }
+    if (content.managePhoneHelp) {
+      const el = getEl('managePhoneHelpText');
+      if (el) el.textContent = content.managePhoneHelp;
+    }
+    if (content.manageHideLabel) {
+      const el = getEl('manageHideLabelText');
+      if (el) el.textContent = content.manageHideLabel;
+    }
+    if (content.manageSaveButtonText) {
+      const el = getEl('manageSaveBtn');
+      if (el) el.textContent = content.manageSaveButtonText;
+    }
+  }
+
+  async function initManageMode(token) {
+    const formBody = getEl('nomFormBody');
+    const manageState = getEl('manageState');
+    if (formBody) formBody.style.display = 'none';
+    if (manageState) manageState.style.display = 'block';
+
+    const intro = getEl('manageIntro');
+    const loadError = getEl('manageLoadError');
+    const fields = getEl('manageFormFields');
+
+    const [content, contactResult] = await Promise.all([
+      fetchFormContent(),
+      fetch('/api/entry-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_nominee_contact', token }),
+      })
+        .then(async (res) => ({ res, data: await res.json().catch(() => ({})) }))
+        .catch(() => ({ res: { ok: false }, data: {} })),
+    ]);
+
+    applyManageStaticContent(content);
+
+    const { res, data } = contactResult;
+    if (!res.ok) {
+      if (intro) intro.style.display = 'none';
+      if (loadError) {
+        loadError.textContent = data.error || 'This link is invalid or has expired.';
+        loadError.style.display = 'block';
+      }
+      return content;
+    }
+
+    if (intro) {
+      intro.textContent = content.manageIntro
+        ? content.manageIntro
+        : data.data?.company_name
+          ? 'Review the public contact number for ' + data.data.company_name + '.'
+          : 'Review your public contact number below.';
+    }
+    const phoneEl = getEl('managePhone');
+    if (phoneEl) phoneEl.value = data.data?.phone || '';
+    const hideEl = getEl('manageHidePhone');
+    if (hideEl) hideEl.checked = !!data.data?.hide_public_phone;
+    if (fields) fields.style.display = 'block';
+
+    return content;
+  }
+
+  async function handleManageSave(token, content) {
+    const btn = getEl('manageSaveBtn');
+    const msg = getEl('manageSaveMsg');
+    if (btn) btn.disabled = true;
+
+    try {
+      const phone = (getEl('managePhone')?.value || '').trim();
+      const hidePhone = !!getEl('manageHidePhone')?.checked;
+      const res = await fetch('/api/entry-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_nominee_contact', token, phone, hide_public_phone: hidePhone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save your changes.');
+
+      if (msg) {
+        msg.className = 'alert alert-success';
+        msg.textContent = content?.manageSaveSuccessText || 'Saved. Thank you for keeping your details up to date.';
+        msg.style.display = 'block';
+      }
+    } catch (err) {
+      if (msg) {
+        msg.className = 'alert alert-danger';
+        msg.textContent = err.message || 'Could not save your changes. Please try again.';
+        msg.style.display = 'block';
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    const manageToken = getManageToken(window.location.search);
+    if (manageToken) {
+      initManageMode(manageToken).then((content) => {
+        const saveBtn = getEl('manageSaveBtn');
+        if (saveBtn) saveBtn.addEventListener('click', () => handleManageSave(manageToken, content));
+      });
+      return;
+    }
+
     populateCategories();
     const categorySelect = getEl('nomineeCategory');
     if (categorySelect) categorySelect.addEventListener('change', handleCategoryChange);

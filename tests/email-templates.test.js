@@ -271,6 +271,8 @@ describe('Email Templates Module - Initialization & Structure', () => {
   test('_defaultTemplates contains expected template keys', () => {
     const keys = Object.keys(emailTemplatesModule._defaultTemplates);
     expect(keys).toContain('Entry Confirmation');
+    expect(keys).toContain('Nomination Confirmation');
+    expect(keys).toContain('Nominee Notification');
     expect(keys).toContain('Document Upload Reminder');
     expect(keys).toContain('Changes Requested');
     expect(keys).toContain('Payment Confirmation');
@@ -303,6 +305,7 @@ describe('Email Templates Module - getTypeLabel()', () => {
   test('returns correct label for known types', () => {
     expect(emailTemplatesModule.getTypeLabel('confirmation')).toBe('Entry Confirmation');
     expect(emailTemplatesModule.getTypeLabel('nomination_confirmation')).toBe('Nomination Confirmation');
+    expect(emailTemplatesModule.getTypeLabel('nominee_notification')).toBe('Nominee Notification');
     expect(emailTemplatesModule.getTypeLabel('reminder')).toBe('Upload Reminder');
     expect(emailTemplatesModule.getTypeLabel('revision_request')).toBe('Changes Requested');
     expect(emailTemplatesModule.getTypeLabel('payment_confirmation')).toBe('Payment Confirmation');
@@ -336,6 +339,7 @@ describe('Email Templates Module - getGroupForType()', () => {
   test('maps entry types to Entry & Submissions', () => {
     expect(emailTemplatesModule.getGroupForType('confirmation')).toBe('Entry & Submissions');
     expect(emailTemplatesModule.getGroupForType('nomination_confirmation')).toBe('Entry & Submissions');
+    expect(emailTemplatesModule.getGroupForType('nominee_notification')).toBe('Entry & Submissions');
     expect(emailTemplatesModule.getGroupForType('reminder')).toBe('Entry & Submissions');
     expect(emailTemplatesModule.getGroupForType('revision_request')).toBe('Entry & Submissions');
   });
@@ -378,6 +382,7 @@ describe('Email Templates Module - _isAutoTemplate()', () => {
     const autoTypes = [
       'confirmation',
       'nomination_confirmation',
+      'nominee_notification',
       'reminder',
       'revision_request',
       'payment_confirmation',
@@ -418,6 +423,7 @@ describe('Email Templates Module - _headerSubtitles', () => {
     const subtitles = emailTemplatesModule._headerSubtitles;
     expect(subtitles['confirmation']).toBe('Self-Nomination Entry Confirmation');
     expect(subtitles['nomination_confirmation']).toBe('Nomination Confirmation');
+    expect(subtitles['nominee_notification']).toBe('Nominee Notification');
     expect(subtitles['reminder']).toBe('Document Upload Reminder');
     expect(subtitles['revision_request']).toBe('Action Required');
     expect(subtitles['payment_confirmation']).toBe('Self-Nomination Entry Confirmation');

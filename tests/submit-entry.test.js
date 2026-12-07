@@ -1455,6 +1455,14 @@ describe('entryFormApp.applyFormContent (BTA-072)', () => {
         'afterbegin',
         '<h2 class="mb-3">Entry Submitted!</h2><p class="text-muted mb-4">Thank you for entering the British Trade Awards. We\'ll be in touch soon with next steps.</p>'
       );
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="btaFormContentTestExtras">' +
+        '<span id="contactPhoneLabelText">Business Number (landline or mobile)</span>' +
+        '<small id="contactPhoneHelpText">Please only provide your publicly available business phone number. Do not provide private personal numbers.</small>' +
+        '<span id="declarationMainText">I certify that I am the individual submitting this entry and that, to the best of my knowledge, the information provided is accurate and complete. By submitting this entry, I consent to British Trade Awards securely processing my data and contacting me with updates regarding my entry. I understand that my provided business contact details may be published on the British Trade Awards website if my entry is successful.</span>' +
+        '</div>'
+    );
     global.fetch.mockReset();
   });
 
@@ -1465,6 +1473,7 @@ describe('entryFormApp.applyFormContent (BTA-072)', () => {
     document.getElementById('step2').querySelector('.step-subtitle')?.remove();
     document.getElementById('stepSuccess').querySelector('h2')?.remove();
     document.getElementById('stepSuccess').querySelector('p')?.remove();
+    document.getElementById('btaFormContentTestExtras')?.remove();
   });
 
   test('overrides step headings/subtitles and confirmation copy when configured', async () => {
@@ -1538,6 +1547,41 @@ describe('entryFormApp.applyFormContent (BTA-072)', () => {
     expect(document.querySelector('meta[property="og:title"]').getAttribute('content')).toBe('Custom Entry Page Title');
     expect(document.querySelector('meta[property="og:description"]').getAttribute('content')).toBe(
       'Custom entry meta description'
+    );
+  });
+
+  test('overrides the phone field label/helper text and declaration wording when configured (BTA-133)', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          site_settings: {
+            form_content: {
+              submit_entry: {
+                phoneLabel: 'Custom Phone Label',
+                phoneHelp: 'Custom phone help',
+                declarationText: 'Custom declaration wording',
+              },
+            },
+          },
+        }),
+    });
+
+    await entryFormApp.applyFormContent();
+
+    expect(document.getElementById('contactPhoneLabelText').textContent).toBe('Custom Phone Label');
+    expect(document.getElementById('contactPhoneHelpText').textContent).toBe('Custom phone help');
+    expect(document.getElementById('declarationMainText').textContent).toBe('Custom declaration wording');
+  });
+
+  test('leaves the existing hardcoded phone label/help and declaration text in place when unconfigured (BTA-133)', async () => {
+    global.fetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ site_settings: {} }) });
+
+    await entryFormApp.applyFormContent();
+
+    expect(document.getElementById('contactPhoneLabelText').textContent).toBe('Business Number (landline or mobile)');
+    expect(document.getElementById('declarationMainText').textContent).toContain(
+      'I certify that I am the individual submitting this entry'
     );
   });
 });

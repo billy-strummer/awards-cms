@@ -26,6 +26,8 @@ const dom = new JSDOM(
       </div>
       <input id="nomineeWebsite" value="" />
       <input id="nomineePhone" value="" />
+      <input id="nomineeEmail" value="" />
+      <div id="nomineeEmailErr" class="invalid-feedback"></div>
       <textarea id="nomineeWorkDesc"></textarea>
       <span id="workDescCount">0 / 1,000</span>
       <div id="nomineeWorkDescErr" class="invalid-feedback"></div>
@@ -43,6 +45,16 @@ const dom = new JSDOM(
     </form>
   </div>
   <div id="successState" style="display:none"></div>
+  <div id="manageState" style="display:none;">
+    <p id="manageIntro"></p>
+    <div id="manageLoadError" style="display:none;"></div>
+    <div id="manageFormFields" style="display:none;">
+      <input id="managePhone" value="" />
+      <input id="manageHidePhone" type="checkbox" />
+      <button id="manageSaveBtn">Save</button>
+      <div id="manageSaveMsg" style="display:none;"></div>
+    </div>
+  </div>
   <div id="nomToast"></div>
   <input id="declarationCheckbox" type="checkbox" />
   <div id="declarationHint" style="display:none"></div>
@@ -90,6 +102,7 @@ beforeEach(() => {
     'businessOwner',
     'nomineeWebsite',
     'nomineePhone',
+    'nomineeEmail',
     'nomineeWorkDesc',
     'nominationReason',
     'nominatorName',
@@ -382,6 +395,61 @@ describe('nominate.js — category selector (BTA-095)', () => {
     expect(body.supportingInfo).toContain('https://smithandsons.co.uk');
     expect(body.supportingInfo).toContain('Bromley, Kent');
   });
+
+  // BTA-132: nomineePhone now has its own payload field/backend column
+  // (organisations.contact_phone) instead of being folded into free text.
+  test('sends nomineePhone as its own payload field, not folded into supportingInfo', async () => {
+    fillValidForm();
+    getEl('nomineePhone').value = '01234567890';
+    win.fetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) });
+
+    const form = getEl('nominationForm');
+    form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 50));
+
+    const body = JSON.parse(win.fetch.mock.calls[0][1].body);
+    expect(body.nomineePhone).toBe('01234567890');
+    expect(body.supportingInfo).not.toContain('01234567890');
+  });
+
+  test('submits successfully with no nomineeEmail provided (optional field)', async () => {
+    fillValidForm();
+    win.fetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) });
+
+    const form = getEl('nominationForm');
+    form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 50));
+
+    const body = JSON.parse(win.fetch.mock.calls[0][1].body);
+    expect(body.nomineeEmail).toBe('');
+    expect(getEl('nomineeEmailErr').style.display).not.toBe('block');
+  });
+
+  test('sends nomineeEmail in the payload when provided', async () => {
+    fillValidForm();
+    getEl('nomineeEmail').value = 'info@smithandsons.co.uk';
+    win.fetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({}) });
+
+    const form = getEl('nominationForm');
+    form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 50));
+
+    const body = JSON.parse(win.fetch.mock.calls[0][1].body);
+    expect(body.nomineeEmail).toBe('info@smithandsons.co.uk');
+  });
+
+  test('rejects an invalid nomineeEmail and does not submit', () => {
+    fillValidForm();
+    getEl('nomineeEmail').value = 'not-an-email';
+    win.fetch.mockClear();
+
+    const form = getEl('nominationForm');
+    form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(win.fetch).not.toHaveBeenCalled();
+    expect(getEl('nomineeEmail').classList.contains('is-invalid')).toBe(true);
+    expect(getEl('nomineeEmailErr').style.display).toBe('block');
+  });
 });
 
 // -----------------------------------------------------------------------
@@ -544,6 +612,84 @@ describe('nominate.js — applyFormContent (BTA-072)', () => {
 });
 
 // -----------------------------------------------------------------------
+// BTA-133: applyFormContent — nominee phone/email field label & helper
+// text are CMS-editable, matching the T&Cs/FAQs fallback-text convention
+// (override when set, otherwise keep the existing hardcoded default).
+// -----------------------------------------------------------------------
+describe('nominate.js — nominee phone/email field CMS overrides (BTA-133)', () => {
+  function buildNomineeFieldDom(fetchImpl) {
+    const dom2 = new JSDOM(
+      `<!DOCTYPE html><html><body>
+        <div id="nomFormBody">
+          <form id="nominationForm">
+            <span id="nomineePhoneLabelText">Business Number of Company or Tradesperson</span>
+            <div id="nomineePhoneHelpText">Please only provide nominee&rsquo;s publicly available business phone number. Do not provide private personal numbers.</div>
+            <span id="nomineeEmailLabelText">Nominee's Email Address</span>
+            <div id="nomineeEmailHelpText">If known, we'll notify the nominee so they can review the business phone number shown on their public profile before voting opens.</div>
+          </form>
+        </div>
+        <div class="success-state" id="successState">
+          <h2>Nomination Received</h2>
+          <p>Thank you for your nomination. We'll review it and be in touch shortly.</p>
+        </div>
+      </body></html>`,
+      { url: 'http://localhost/', runScripts: 'dangerously', resources: 'usable' }
+    );
+    const { window: w } = dom2;
+    w.fetch = fetchImpl;
+    const scriptContent2 = fs.readFileSync(path.join(__dirname, '../nominate.js'), 'utf8');
+    const scriptEl2 = w.document.createElement('script');
+    scriptEl2.textContent = scriptContent2;
+    w.document.body.appendChild(scriptEl2);
+    w.document.dispatchEvent(new w.Event('DOMContentLoaded', { bubbles: true }));
+    return w;
+  }
+
+  async function flush() {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  test('overrides the nominee phone and email field label/helper text when configured', async () => {
+    const w = buildNomineeFieldDom(
+      jest.fn().mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            site_settings: {
+              form_content: {
+                nominate: {
+                  nomineePhoneLabel: 'Custom Phone Label',
+                  nomineePhoneHelp: 'Custom phone help',
+                  nomineeEmailLabel: 'Custom Email Label',
+                  nomineeEmailHelp: 'Custom email help',
+                },
+              },
+            },
+          }),
+      })
+    );
+    await flush();
+
+    expect(w.document.getElementById('nomineePhoneLabelText').textContent).toBe('Custom Phone Label');
+    expect(w.document.getElementById('nomineePhoneHelpText').textContent).toBe('Custom phone help');
+    expect(w.document.getElementById('nomineeEmailLabelText').textContent).toBe('Custom Email Label');
+    expect(w.document.getElementById('nomineeEmailHelpText').textContent).toBe('Custom email help');
+  });
+
+  test('leaves the existing hardcoded phone/email field text in place when unconfigured', async () => {
+    const w = buildNomineeFieldDom(
+      jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ site_settings: {} }) })
+    );
+    await flush();
+
+    expect(w.document.getElementById('nomineePhoneLabelText').textContent).toBe(
+      'Business Number of Company or Tradesperson'
+    );
+    expect(w.document.getElementById('nomineeEmailLabelText').textContent).toBe("Nominee's Email Address");
+  });
+});
+
+// -----------------------------------------------------------------------
 // BTA-073: regression test for a pre-existing, now-fixed console error.
 // config.js ends in an ES-module `export {...}` statement; every other
 // public page that loads it uses <script type="module">, but
@@ -558,5 +704,200 @@ describe('nominate.html — config.js script tag (BTA-073)', () => {
     const match = html.match(/<script[^>]*src="config\.js"[^>]*>/);
     expect(match).not.toBeNull();
     expect(match[0]).toMatch(/type="module"/);
+  });
+});
+
+// -----------------------------------------------------------------------
+// BTA-132: manage nominee contact (?manage=<token> link mode). A fresh,
+// isolated JSDOM per test (created with the query string baked into its
+// URL at construction time, since window.location can't be reassigned on
+// the shared fixture above) so DOMContentLoaded sees the token on load,
+// exactly as it would for a real visitor following the emailed link.
+// -----------------------------------------------------------------------
+describe('nominate.js — manage nominee contact (BTA-132)', () => {
+  function buildManageModeDom(search, fetchImpl) {
+    const dom2 = new JSDOM(
+      `<!DOCTYPE html><html><body>
+        <div id="nomFormBody"><form id="nominationForm"></form></div>
+        <div class="manage-state" id="manageState" style="display:none;">
+          <h2 id="manageHeadingText">Manage Your Public Contact Number</h2>
+          <p id="manageIntro"></p>
+          <div id="manageLoadError" style="display:none;"></div>
+          <div id="manageFormFields" style="display:none;">
+            <label id="managePhoneLabelText">Public Business Phone Number</label>
+            <input id="managePhone" value="" />
+            <div id="managePhoneHelpText">This is the number shown on your public voting profile.</div>
+            <label id="manageHideLabelText">Hide my phone number from my public profile</label>
+            <input id="manageHidePhone" type="checkbox" />
+            <button id="manageSaveBtn">Save Changes</button>
+            <div id="manageSaveMsg" style="display:none;"></div>
+          </div>
+        </div>
+      </body></html>`,
+      { url: 'http://localhost/' + search, runScripts: 'dangerously', resources: 'usable' }
+    );
+    const { window: w } = dom2;
+    w.fetch = fetchImpl;
+    const scriptContent2 = fs.readFileSync(path.join(__dirname, '../nominate.js'), 'utf8');
+    const scriptEl2 = w.document.createElement('script');
+    scriptEl2.textContent = scriptContent2;
+    w.document.body.appendChild(scriptEl2);
+    w.document.dispatchEvent(new w.Event('DOMContentLoaded', { bubbles: true }));
+    return w;
+  }
+
+  async function flush() {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  test('normal page load (no ?manage= param) leaves the manage section hidden and the form visible', async () => {
+    const w = buildManageModeDom('', jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) }));
+    await flush();
+
+    expect(w.document.getElementById('manageState').style.display).toBe('none');
+    expect(w.document.getElementById('nomFormBody').style.display).not.toBe('none');
+  });
+
+  test('?manage=<token> hides the form, shows the manage section, and populates the current phone/hide state', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          success: true,
+          data: { company_name: 'Smith & Sons Electrical Ltd', phone: '01234567890', hide_public_phone: false },
+        }),
+    });
+    const w = buildManageModeDom('?manage=abc123', fetchImpl);
+    await flush();
+
+    expect(w.document.getElementById('nomFormBody').style.display).toBe('none');
+    expect(w.document.getElementById('manageState').style.display).toBe('block');
+    expect(w.document.getElementById('managePhone').value).toBe('01234567890');
+    expect(w.document.getElementById('manageHidePhone').checked).toBe(false);
+    expect(w.document.getElementById('manageFormFields').style.display).toBe('block');
+    expect(w.document.getElementById('manageIntro').textContent).toContain('Smith & Sons Electrical Ltd');
+
+    // Sent the token, not some other identifier.
+    const contactCall = fetchImpl.mock.calls.find((c) => JSON.parse(c[1].body).action === 'get_nominee_contact');
+    const body = JSON.parse(contactCall[1].body);
+    expect(body).toEqual({ action: 'get_nominee_contact', token: 'abc123' });
+  });
+
+  test('shows an error and hides the form fields when the token is invalid or expired', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue({
+      ok: false,
+      json: () => Promise.resolve({ error: 'This link has expired' }),
+    });
+    const w = buildManageModeDom('?manage=expiredtoken', fetchImpl);
+    await flush();
+
+    expect(w.document.getElementById('manageLoadError').style.display).toBe('block');
+    expect(w.document.getElementById('manageLoadError').textContent).toBe('This link has expired');
+    expect(w.document.getElementById('manageFormFields').style.display).toBe('none');
+  });
+
+  // Branches on the request's own action rather than call order/count --
+  // jsdom can fire DOMContentLoaded both naturally and via this helper's
+  // own manual dispatch, so initManageMode's initial fetch may run more
+  // than once; the save button's own click handler must still find the
+  // right response regardless of how many get_nominee_contact calls
+  // preceded it.
+  function mockByAction(responses) {
+    return jest.fn((url, opts) => {
+      const body = JSON.parse(opts.body);
+      const resolved = responses[body.action];
+      return Promise.resolve(typeof resolved === 'function' ? resolved() : resolved);
+    });
+  }
+
+  test('saving updates the phone/hide state and shows a success message', async () => {
+    const fetchImpl = mockByAction({
+      get_nominee_contact: () => ({
+        ok: true,
+        json: () => Promise.resolve({ success: true, data: { phone: '01234567890', hide_public_phone: false } }),
+      }),
+      update_nominee_contact: () => ({ ok: true, json: () => Promise.resolve({ success: true }) }),
+    });
+    const w = buildManageModeDom('?manage=abc123', fetchImpl);
+    await flush();
+
+    w.document.getElementById('managePhone').value = '07700900000';
+    w.document.getElementById('manageHidePhone').checked = true;
+    w.document.getElementById('manageSaveBtn').click();
+    await flush();
+
+    const saveCall = fetchImpl.mock.calls.find((c) => JSON.parse(c[1].body).action === 'update_nominee_contact');
+    expect(JSON.parse(saveCall[1].body)).toEqual({
+      action: 'update_nominee_contact',
+      token: 'abc123',
+      phone: '07700900000',
+      hide_public_phone: true,
+    });
+    expect(w.document.getElementById('manageSaveMsg').style.display).toBe('block');
+    expect(w.document.getElementById('manageSaveMsg').textContent).toContain('Saved');
+  });
+
+  test('shows an error message when saving fails', async () => {
+    const fetchImpl = mockByAction({
+      get_nominee_contact: () => ({
+        ok: true,
+        json: () => Promise.resolve({ success: true, data: { phone: '01234567890', hide_public_phone: false } }),
+      }),
+      update_nominee_contact: () => ({
+        ok: false,
+        json: () => Promise.resolve({ error: 'This link has expired' }),
+      }),
+    });
+    const w = buildManageModeDom('?manage=abc123', fetchImpl);
+    await flush();
+
+    w.document.getElementById('manageSaveBtn').click();
+    await flush();
+
+    expect(w.document.getElementById('manageSaveMsg').style.display).toBe('block');
+    expect(w.document.getElementById('manageSaveMsg').textContent).toBe('This link has expired');
+    expect(w.document.getElementById('manageSaveBtn').disabled).toBe(false);
+  });
+
+  test('overrides the manage-link screen heading, labels, intro and save button/success text when configured (BTA-133)', async () => {
+    const fetchImpl = mockByAction({
+      get_public_data: () => ({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            site_settings: {
+              form_content: {
+                nominate: {
+                  manageHeading: 'Custom Manage Heading',
+                  manageIntro: 'Custom intro text',
+                  managePhoneLabel: 'Custom Phone Label',
+                  managePhoneHelp: 'Custom phone help',
+                  manageHideLabel: 'Custom hide label',
+                  manageSaveButtonText: 'Custom Save',
+                  manageSaveSuccessText: 'Custom success message',
+                },
+              },
+            },
+          }),
+      }),
+      get_nominee_contact: () => ({
+        ok: true,
+        json: () => Promise.resolve({ success: true, data: { phone: '01234567890', hide_public_phone: false } }),
+      }),
+      update_nominee_contact: () => ({ ok: true, json: () => Promise.resolve({ success: true }) }),
+    });
+    const w = buildManageModeDom('?manage=abc123', fetchImpl);
+    await flush();
+
+    expect(w.document.getElementById('manageHeadingText').textContent).toBe('Custom Manage Heading');
+    expect(w.document.getElementById('manageIntro').textContent).toBe('Custom intro text');
+    expect(w.document.getElementById('managePhoneLabelText').textContent).toBe('Custom Phone Label');
+    expect(w.document.getElementById('managePhoneHelpText').textContent).toBe('Custom phone help');
+    expect(w.document.getElementById('manageHideLabelText').textContent).toBe('Custom hide label');
+    expect(w.document.getElementById('manageSaveBtn').textContent).toBe('Custom Save');
+
+    w.document.getElementById('manageSaveBtn').click();
+    await flush();
+    expect(w.document.getElementById('manageSaveMsg').textContent).toBe('Custom success message');
   });
 });

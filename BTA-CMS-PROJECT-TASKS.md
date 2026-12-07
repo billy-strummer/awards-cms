@@ -4738,3 +4738,20 @@ New regression test in `tests/home.test.js` (BTA-120+ countdowns describe block)
 ### XLVI.5 — Git/worktree state
 
 New branch `claude/home-countdown-tdz-fix` (off `main`, post-PR#402-merge). Migration 072 is **already applied directly to production** (confirmed, independent of this branch's merge status — it's a database change, not a code change gated by the PR). The `home.js`/`tests/home.test.js` code fix is committed on this branch; PR to follow.
+
+**UPDATE (2026-12-07):** PR #403 passed CI (all 4 checks green, no merge conflicts, no review comments) and was merged into `main` (merge commit `76a17e71`). Both Vercel projects (`awards-cms`, `awards-cms-pi1g`) redeployed successfully. Verified live: no countdown `ReferenceError` in the browser console (Playwright), `let timer` present in the deployed `home.js` bundle, and `api/voting-proxy`'s `load_entries` still returns `200`. **Issue #1 remains unresolved** -- the user's fresh Vercel redeploy did not fix it; `public-site-settings.js` and `public-winners-app.js` still return 502 `ROUTER_CANNOT_MATCH` after this deployment too (cache-busted to rule out staleness), confirming it's a deeper Vercel platform/routing issue, not something a redeploy alone clears. One unrelated, pre-existing, cosmetic 404 (`favicon.svg` on `home.html`) was also noticed and flagged, not actioned.
+
+## XLVII. `FIT-OUT & FINISHES` vs. `FIT-OUT & FINISHING` naming drift cleanup (2026-12-07, BTA-130)
+
+Flagged during the Section XLV audit but left out of scope at the time; user asked to clean it up now. A repo-wide grep (both spellings) found the drifted `FIT-OUT & FINISHES` spelling in **6** places, 4 more than the 2 files named in the request:
+
+- `awards.js` (×2) -- the admin "Award Categories Reference" display data (`catS4`/`catT4` sector names).
+- `submit-entry-payment.js` (×2) -- `STANDARD_CATEGORIES`/`SMALL_CATEGORIES` sector keys.
+- `scripts/csv-import-master.js` (×1) -- `VALID_SECTORS`, the CSV-import validation list. This was a real functional bug: a correctly-spelled `FIT-OUT & FINISHING` value in an imported CSV would have failed sector validation against this stale list.
+- `tests/submit-entry.test.js` (×1) -- a mocked `window.SECTORS` fixture that had itself drifted from `config.js`'s real (correct) list.
+
+All 6 renamed to the canonical `FIT-OUT & FINISHING`, matching `config.js`, `api/_lib/award-categories.js`, `home-data.js`, `submit-entry.js`, `scripts/award-categories-config.js`, and `website-content.js`. Confirmed via a fresh repo-wide grep that zero occurrences of the drifted spelling remain anywhere. Confirmed via a direct production query that zero live rows (`awards`/`entries`/`organisations`) have ever used the drifted spelling, so **no data migration was needed** -- this was purely a code-level fix.
+
+**Verification:** `npm run lint` clean; `npm test` full suite 97/97 suites, 7,610/7,610 tests pass; `npm run build` succeeds.
+
+**Git/worktree state:** new branch `claude/fit-out-finishing-naming-drift` (off `main`, post-PR#403-merge). Committed and pushed; PR to follow if requested.

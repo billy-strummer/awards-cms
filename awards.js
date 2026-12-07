@@ -4052,7 +4052,7 @@ const AWARD_CATEGORIES = [
       },
       {
         id: 'catS4',
-        name: 'FIT-OUT & FINISHES',
+        name: 'FIT-OUT & FINISHING',
         icon: 'house-heart',
         color: 'info',
         items: [
@@ -4157,7 +4157,7 @@ const AWARD_CATEGORIES = [
       },
       {
         id: 'catT4',
-        name: 'FIT-OUT & FINISHES',
+        name: 'FIT-OUT & FINISHING',
         icon: 'house-heart',
         color: 'info',
         items: [

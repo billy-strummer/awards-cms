@@ -4755,3 +4755,36 @@ All 6 renamed to the canonical `FIT-OUT & FINISHING`, matching `config.js`, `api
 **Verification:** `npm run lint` clean; `npm test` full suite 97/97 suites, 7,610/7,610 tests pass; `npm run build` succeeds.
 
 **Git/worktree state:** new branch `claude/fit-out-finishing-naming-drift` (off `main`, post-PR#403-merge). Committed and pushed; PR to follow if requested.
+
+## XLVIII. London Borough / Wales areas reconciliation + live `is_small` wiring + Scotland grouping fix (2026-12-07, BTA-131)
+
+Follow-up to Section XLV's deferred Item G and the discovered `areas`/`REGION_DATA` reconciliation gap. User asked for a read-only audit + exact migration/diff plan first, then approved implementation (including folding in a newly-discovered, adjacent Scotland bug).
+
+### XLVIII.1 — Investigation findings
+
+- `areas`'s schema has drifted from `migrations/067-create-missing-areas-table.sql`: no `region_id` column, and **no unique constraint** on `(display_name, country)` despite the seed migration specifying one -- this is exactly how the duplicate `"Middlesex"` rows were able to exist.
+- Direct production queries confirmed **zero** `entries`/`organisations` rows reference `"Kingston & Richmond"`, either long Wales name, or `"Middlesex"` by text, and **zero** `organisations`/`award_years`/`sponsor_assignments`/`nominee_upload_batches`/`awards` rows reference the affected `area_id`s by FK -- safe to touch purely as a data migration.
+- Exact gap: 18 London boroughs wholly missing from `areas`, plus `"Kingston & Richmond"` (merged, matches neither `REGION_DATA`'s `"Kingston upon Thames"` nor `"Richmond upon Thames"`) and two orphaned `"Middlesex"` rows (neither area_type matches anything in `REGION_DATA`). Wales's `Glamorgan`/`Gwent` use long parenthetical names vs. `REGION_DATA`'s short ones.
+- **New finding, not originally in scope**: `api/voting-proxy.js`'s `PUBLIC_AREA_GROUP_LABELS` mapped Scotland's grouping key as `area_type: 'region'`, but every Scotland row in `areas` actually has `area_type: 'county'` (`'region'` isn't even a legal value under the table's own CHECK constraint) -- silently dropping all 14 Scotland counties from the live homepage area picker. Confirmed via the `load_homepage_data` response showing `scotland: { Cities: [...] }` with no `"Counties & Areas"` at all. User approved folding this into the same pass.
+
+### XLVIII.2 — Changes implemented
+
+- **`migrations/102-reconcile-london-boroughs-wales-areas.sql`** (new, not yet applied): soft-deactivates (`is_active = false`, not deleted) the merged `"Kingston & Richmond"`, both `"Middlesex"` rows, and the 2 long-name Wales rows; inserts 20 new active London-borough rows (18 wholly missing + the Kingston/Richmond split) and 2 short-name Wales rows (all `is_small = true`, matching their sibling rows' convention); adds a **partial** unique index on `(display_name, country) WHERE is_active` to prevent this drift recurring (partial, so it doesn't conflict with the now-inactive legacy duplicates). Every statement is guarded/idempotent (safe to re-run).
+- **`api/voting-proxy.js`**: fixed `PUBLIC_AREA_GROUP_LABELS.Scotland`'s key from `region` to `county`, with a comment explaining why (matches the real CHECK-constrained column value). Fixed `tests/voting-proxy.test.js`'s own test, which had encoded the bug as expected behavior (mock data used `area_type: 'region'`, which was never a real value).
+- **`api/entry-proxy.js`**: `handleGetPublicData` gained a 6th parallel query (`areas` where `is_small` and `is_active`) and a new `small_areas: string[]` field in its response -- same "never fail the whole response for one optional field" resilience pattern as every other field there.
+- **`submit-entry.js` / `submit-entry-payment.js`** (identical change in both): `buildCategoryList()` restructured so the existing `/api/entry-proxy` fetch is awaited *before* computing `isSmall`/`baseCategories` (previously it only arrived in time to merge custom categories, after the small-area decision had already been made against the stale hardcoded list). `getCategoriesForRegion(region, smallAreas = SMALL_COUNTIES)` takes the live list with a default-parameter fallback, preserving existing direct-call test sites. `SMALL_COUNTIES` widened from its original 4 entries to the full current 60-area list, as the safe fallback used only when the live fetch fails or returns nothing.
+- **`scripts/award-categories-config.js`**: same `SMALL_COUNTIES` widening (standalone Node CLI generator, no live-fetch infrastructure -- this is its static fallback, not wired live).
+
+### XLVIII.3 — Verification
+
+- `npm run lint`: clean. `npm test` (full suite): **97/97 suites, 7,618/7,618 tests pass** (+8 new: `small_areas` field + fallback resilience in `tests/entry-proxy.test.js`; 3 live-fetch-ordering tests each in `tests/submit-entry.test.js` and `tests/submit-entry-payment.test.js`; the Scotland grouping test in `tests/voting-proxy.test.js` was corrected in place, not added). `npm run build`: succeeds.
+- Confirmed via direct production queries (not assumed) that all 4 rows the migration deactivates are completely unreferenced, by text or by FK, anywhere in the database.
+
+### XLVIII.4 — Not yet done / explicitly deferred
+
+- **Migration 102 has not been applied to production** -- awaiting the user's explicit go-ahead after reviewing the diff and migration file, per this project's established migration-before-authorization convention.
+- No PR opened yet.
+
+### XLVIII.5 — Git/worktree state
+
+New branch `claude/london-boroughs-wales-areas-reconciliation` (off `main`, post-PR#404-merge). Committed and pushed.

@@ -161,7 +161,72 @@ const SMALL_CATEGORIES = {
 // Any county not listed defaults to STANDARD.
 // ============================================
 
-const SMALL_COUNTIES = ['Ceredigion', 'Herefordshire', 'Isle of Wight', 'Rutland'];
+// Standalone CLI generator (no live fetch infrastructure) -- kept in sync
+// with the full live areas.is_small list (BTA-131) as the best-known
+// static fallback; see api/entry-proxy.js's small_areas field for the live
+// source of truth used by the browser-side forms.
+const SMALL_COUNTIES = [
+  'Herefordshire',
+  'Isle of Wight',
+  'Rutland',
+  'Argyll & Bute',
+  'Ayrshire',
+  'Central Scotland',
+  'Dumfries & Galloway',
+  'Dunbartonshire',
+  'Fife',
+  'Grampian',
+  'Highlands',
+  'Lanarkshire',
+  'Lothian',
+  'Renfrewshire',
+  'Scottish Borders',
+  'Scottish Islands',
+  'Tayside',
+  'Carmarthenshire',
+  'Ceredigion',
+  'Conwy & Denbighshire',
+  'Flintshire',
+  'Glamorgan',
+  'Gwent',
+  'Gwynedd & Anglesey',
+  'Pembrokeshire',
+  'Powys',
+  'Wrexham',
+  'Barking & Dagenham',
+  'Barnet',
+  'Bexley',
+  'Brent',
+  'Bromley',
+  'Camden',
+  'City of London',
+  'Croydon',
+  'Ealing',
+  'Enfield',
+  'Greenwich',
+  'Hackney',
+  'Hammersmith & Fulham',
+  'Haringey',
+  'Harrow',
+  'Havering',
+  'Hillingdon',
+  'Hounslow',
+  'Islington',
+  'Kensington & Chelsea',
+  'Kingston upon Thames',
+  'Lambeth',
+  'Lewisham',
+  'Merton',
+  'Newham',
+  'Redbridge',
+  'Richmond upon Thames',
+  'Southwark',
+  'Sutton',
+  'Tower Hamlets',
+  'Waltham Forest',
+  'Wandsworth',
+  'Westminster',
+];
 
 const STANDARD_COUNTIES = [
   // Add your main counties/cities here, e.g.:

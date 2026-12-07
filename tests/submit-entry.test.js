@@ -1011,6 +1011,52 @@ describe('Dynamic category rendering per region', () => {
   });
 });
 
+describe('buildCategoryList — live small_areas list (BTA-131)', () => {
+  beforeEach(() => {
+    resetApp();
+    global.fetch.mockReset();
+  });
+
+  test('treats an area as small when it is only in the live small_areas list, not the hardcoded fallback', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ small_areas: ['Sutton'], custom_sectors: [], custom_categories: [] }),
+    });
+    entryFormApp.formData = { county_city: 'Sutton', sector: 'CARPENTRY & JOINERY' };
+    await entryFormApp.buildCategoryList();
+
+    const names = Array.from(document.querySelectorAll('.award-name')).map((e) => e.textContent);
+    // SMALL_CATEGORIES merges Cabinet Maker/Carpentry/Joinery/Staircase into one
+    expect(names).toContain('Carpentry & Joinery Company');
+    expect(names).not.toContain('Cabinet Maker');
+  });
+
+  test('falls back to the hardcoded SMALL_COUNTIES list when the live fetch fails', async () => {
+    global.fetch.mockRejectedValueOnce(new Error('network error'));
+    entryFormApp.formData = { county_city: 'Rutland', sector: 'CARPENTRY & JOINERY' };
+    await entryFormApp.buildCategoryList();
+
+    const names = Array.from(document.querySelectorAll('.award-name')).map((e) => e.textContent);
+    expect(names).toContain('Carpentry & Joinery Company');
+    expect(names).not.toContain('Cabinet Maker');
+  });
+
+  test('treats a standard-area region as standard even when the live fetch returns an empty small_areas list', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ small_areas: [], custom_sectors: [], custom_categories: [] }),
+    });
+    entryFormApp.formData = { county_city: 'Rutland', sector: 'CARPENTRY & JOINERY' };
+    await entryFormApp.buildCategoryList();
+
+    // An empty live list is treated as "fetch gave us nothing useful" and
+    // falls back to the hardcoded list, not as "nothing is small".
+    const names = Array.from(document.querySelectorAll('.award-name')).map((e) => e.textContent);
+    expect(names).toContain('Carpentry & Joinery Company');
+    expect(names).not.toContain('Cabinet Maker');
+  });
+});
+
 // ============================================================
 // Additional — Utility functions, progress bar, review
 // ============================================================

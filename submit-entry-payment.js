@@ -149,7 +149,72 @@
     ],
   };
 
-  const SMALL_COUNTIES = ['Ceredigion', 'Herefordshire', 'Isle of Wight', 'Rutland'];
+  // Fallback only -- used when the live /api/entry-proxy small_areas fetch
+  // fails. Kept in sync with the full live areas.is_small list (BTA-131);
+  // the live fetch is the source of truth, so a newly-added small area
+  // doesn't need a code change here to take effect.
+  const SMALL_COUNTIES = [
+    'Herefordshire',
+    'Isle of Wight',
+    'Rutland',
+    'Argyll & Bute',
+    'Ayrshire',
+    'Central Scotland',
+    'Dumfries & Galloway',
+    'Dunbartonshire',
+    'Fife',
+    'Grampian',
+    'Highlands',
+    'Lanarkshire',
+    'Lothian',
+    'Renfrewshire',
+    'Scottish Borders',
+    'Scottish Islands',
+    'Tayside',
+    'Carmarthenshire',
+    'Ceredigion',
+    'Conwy & Denbighshire',
+    'Flintshire',
+    'Glamorgan',
+    'Gwent',
+    'Gwynedd & Anglesey',
+    'Pembrokeshire',
+    'Powys',
+    'Wrexham',
+    'Barking & Dagenham',
+    'Barnet',
+    'Bexley',
+    'Brent',
+    'Bromley',
+    'Camden',
+    'City of London',
+    'Croydon',
+    'Ealing',
+    'Enfield',
+    'Greenwich',
+    'Hackney',
+    'Hammersmith & Fulham',
+    'Haringey',
+    'Harrow',
+    'Havering',
+    'Hillingdon',
+    'Hounslow',
+    'Islington',
+    'Kensington & Chelsea',
+    'Kingston upon Thames',
+    'Lambeth',
+    'Lewisham',
+    'Merton',
+    'Newham',
+    'Redbridge',
+    'Richmond upon Thames',
+    'Southwark',
+    'Sutton',
+    'Tower Hamlets',
+    'Waltham Forest',
+    'Wandsworth',
+    'Westminster',
+  ];
 
   // =====================================================
   // Lightweight toast for public pages
@@ -382,8 +447,8 @@
     // --------------------------------------------------
     // Get categories for a given region
     // --------------------------------------------------
-    getCategoriesForRegion(region) {
-      const isSmall = SMALL_COUNTIES.some((c) => c.toLowerCase() === region.toLowerCase());
+    getCategoriesForRegion(region, smallAreas = SMALL_COUNTIES) {
+      const isSmall = smallAreas.some((c) => c.toLowerCase() === region.toLowerCase());
       return isSmall ? SMALL_CATEGORIES : STANDARD_CATEGORIES;
     },
 
@@ -400,8 +465,26 @@
         return;
       }
 
-      const isSmall = SMALL_COUNTIES.some((c) => c.toLowerCase() === countyCity.toLowerCase());
-      const baseCategories = this.getCategoriesForRegion(countyCity);
+      // Fetch live custom sectors/categories/small-area list together --
+      // awaited before computing isSmall/baseCategories below so the
+      // small-area decision uses the live list, not a stale hardcoded one.
+      let publicDataRes = {};
+      try {
+        publicDataRes = await fetch('/api/entry-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get_public_data' }),
+        }).then((r) => r.json());
+      } catch (_) {
+        /* fall back to hardcoded SMALL_COUNTIES below */
+      }
+      const smallAreas =
+        Array.isArray(publicDataRes?.small_areas) && publicDataRes.small_areas.length
+          ? publicDataRes.small_areas
+          : SMALL_COUNTIES;
+
+      const isSmall = smallAreas.some((c) => c.toLowerCase() === countyCity.toLowerCase());
+      const baseCategories = this.getCategoriesForRegion(countyCity, smallAreas);
 
       // Clone the base category map so we don't mutate the hardcoded constant
       const mergedCategories = {};
@@ -409,28 +492,19 @@
         mergedCategories[k] = [...baseCategories[k]];
       });
 
-      // Fetch and merge custom sectors & categories
-      try {
-        const publicDataRes = await fetch('/api/entry-proxy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'get_public_data' }),
-        }).then((r) => r.json());
-        const customSectors = publicDataRes?.custom_sectors || [];
-        const customCats = publicDataRes?.custom_categories || [];
-        // Merge custom sectors into the category map
-        customSectors.forEach((s) => {
-          if (!mergedCategories[s.name]) mergedCategories[s.name] = [];
-        });
-        // Merge custom categories
-        customCats.forEach((c) => {
-          if (isSmall && !c.available_for_small) return; // respect small-area filter
-          if (!mergedCategories[c.sector_name]) mergedCategories[c.sector_name] = [];
-          if (!mergedCategories[c.sector_name].includes(c.name)) mergedCategories[c.sector_name].push(c.name);
-        });
-      } catch (_) {
-        /* silently fall back to hardcoded only */
-      }
+      // Merge custom sectors & categories from the same fetch above
+      const customSectors = publicDataRes?.custom_sectors || [];
+      const customCats = publicDataRes?.custom_categories || [];
+      // Merge custom sectors into the category map
+      customSectors.forEach((s) => {
+        if (!mergedCategories[s.name]) mergedCategories[s.name] = [];
+      });
+      // Merge custom categories
+      customCats.forEach((c) => {
+        if (isSmall && !c.available_for_small) return; // respect small-area filter
+        if (!mergedCategories[c.sector_name]) mergedCategories[c.sector_name] = [];
+        if (!mergedCategories[c.sector_name].includes(c.name)) mergedCategories[c.sector_name].push(c.name);
+      });
 
       const sectorCategories = mergedCategories[sector] || [];
 

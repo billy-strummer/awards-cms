@@ -559,7 +559,7 @@ async function handleDataExport(req, res) {
 }
 
 async function handleGetPublicData(_req, res) {
-  const [sectorsResult, catsResult, configResult, seasonsResult, packagesResult] = await Promise.all([
+  const [sectorsResult, catsResult, configResult, seasonsResult, packagesResult, smallAreasResult] = await Promise.all([
     supabase.from('custom_sectors').select('id, name').eq('is_active', true).order('name'),
     supabase.from('custom_categories').select('id, name, sector_name').eq('is_active', true).order('name'),
     supabase
@@ -615,6 +615,12 @@ async function handleGetPublicData(_req, res) {
       )
       .eq('is_published', true)
       .order('display_order', { ascending: true }),
+    // BTA-131: live small-area list, so submit-entry.js/submit-entry-
+    // payment.js can decide SMALL_CATEGORIES vs STANDARD_CATEGORIES from the
+    // real areas.is_small column instead of a hardcoded county list. Same
+    // resilience pattern as every other field here -- never fails the whole
+    // response if this query errors.
+    supabase.from('areas').select('display_name').eq('is_small', true).eq('is_active', true).order('display_name'),
   ]);
   const config = {};
   for (const row of configResult.data || []) config[row.key] = row.value;
@@ -742,6 +748,7 @@ async function handleGetPublicData(_req, res) {
   return res.status(200).json({
     custom_sectors: sectorsResult.data || [],
     custom_categories: catsResult.data || [],
+    small_areas: (smallAreasResult.data || []).map((r) => r.display_name),
     sponsors_visible: config['sponsors_visible'] === 'true',
     sponsorship_packages: packagesResult.data || [],
     ...seasonDates,

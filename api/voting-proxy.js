@@ -499,7 +499,10 @@ async function sendVoteConfirmation({ voter_email, company_name, award_name, ent
 // for what home-data.js labels identically as "Counties & Areas".
 const PUBLIC_AREA_GROUP_LABELS = {
   England: { county: 'Counties', city: 'Cities', borough: 'London Boroughs' },
-  Scotland: { region: 'Counties & Areas', city: 'Cities' },
+  // Scotland's areas rows use area_type='county' (the table's own CHECK
+  // constraint only allows 'county'/'city'/'borough' -- 'region' was never a
+  // legal value), so this key must match that, not the geographic term.
+  Scotland: { county: 'Counties & Areas', city: 'Cities' },
   Wales: { county: 'Counties & Areas', city: 'Cities' },
 };
 const PUBLIC_AREA_COUNTRY_KEYS = { England: 'england', Scotland: 'scotland', Wales: 'wales' };

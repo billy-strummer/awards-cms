@@ -759,10 +759,15 @@ describe('Voting Proxy API - load_homepage_data()', () => {
     });
   });
 
-  test('groups Scotland (area_type "region") and Wales (area_type "county") both under "Counties & Areas"', async () => {
+  test('groups Scotland and Wales (both area_type "county") under "Counties & Areas" (BTA-131)', async () => {
+    // Scotland rows use area_type='county', same as Wales -- the areas
+    // table's own CHECK constraint only allows 'county'/'city'/'borough',
+    // so 'region' was never a legal value here (regression: Scotland's
+    // areas used to be silently dropped because the grouping map's key
+    // didn't match this real column value).
     mockTables({
       areas: [
-        { display_name: 'Highlands', country: 'Scotland', area_type: 'region' },
+        { display_name: 'Highlands', country: 'Scotland', area_type: 'county' },
         { display_name: 'Edinburgh', country: 'Scotland', area_type: 'city' },
         { display_name: 'Powys', country: 'Wales', area_type: 'county' },
         { display_name: 'Cardiff', country: 'Wales', area_type: 'city' },

@@ -265,6 +265,47 @@ describe('entryFormApp - saveStepData()', () => {
 });
 
 // -----------------------------------------------------------------------
+// buildCategoryList — live small_areas list (BTA-131)
+// -----------------------------------------------------------------------
+describe('entryFormApp - buildCategoryList() live small_areas list', () => {
+  test('treats an area as small when it is only in the live small_areas list, not the hardcoded fallback', async () => {
+    win.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ small_areas: ['Sutton'], custom_sectors: [], custom_categories: [] }),
+    });
+    app.formData = { county_city: 'Sutton', sector: 'BUILDING & CONSTRUCTION' };
+    await app.buildCategoryList();
+
+    const names = Array.from(win.document.querySelectorAll('.award-name')).map((e) => e.textContent);
+    // SMALL_CATEGORIES has fewer BUILDING & CONSTRUCTION entries than STANDARD
+    expect(names.length).toBeGreaterThan(0);
+    expect(names).not.toContain('Structural Engineering Company');
+  });
+
+  test('falls back to the hardcoded SMALL_COUNTIES list when the live fetch fails', async () => {
+    win.fetch.mockRejectedValueOnce(new Error('network error'));
+    app.formData = { county_city: 'Rutland', sector: 'BUILDING & CONSTRUCTION' };
+    await app.buildCategoryList();
+
+    const names = Array.from(win.document.querySelectorAll('.award-name')).map((e) => e.textContent);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names).not.toContain('Structural Engineering Company');
+  });
+
+  test('treats a standard-area region as standard when the live fetch succeeds with real data', async () => {
+    win.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ small_areas: ['Sutton'], custom_sectors: [], custom_categories: [] }),
+    });
+    app.formData = { county_city: 'Kent', sector: 'BUILDING & CONSTRUCTION' };
+    await app.buildCategoryList();
+
+    const names = Array.from(win.document.querySelectorAll('.award-name')).map((e) => e.textContent);
+    expect(names).toContain('Structural Engineering Company');
+  });
+});
+
+// -----------------------------------------------------------------------
 // Payment flow
 // -----------------------------------------------------------------------
 describe('entryFormApp - submitEntry() payment flow', () => {

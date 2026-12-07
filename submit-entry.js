@@ -332,6 +332,22 @@
           }
         }
 
+        // BTA-133: phone field label/helper text and the main declaration
+        // sentence (the trailing "I consent to... Terms & Conditions" link
+        // clause stays fixed in the HTML, never overridden here).
+        if (content.phoneLabel) {
+          const el = document.getElementById('contactPhoneLabelText');
+          if (el) el.textContent = content.phoneLabel;
+        }
+        if (content.phoneHelp) {
+          const el = document.getElementById('contactPhoneHelpText');
+          if (el) el.textContent = content.phoneHelp;
+        }
+        if (content.declarationText) {
+          const el = document.getElementById('declarationMainText');
+          if (el) el.textContent = content.declarationText;
+        }
+
         // BTA-073: this page has no <footer> and isn't covered by
         // public-site-settings.js's page_seo/og:title sync, so its own
         // title/description/social-preview metadata is applied here,

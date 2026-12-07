@@ -390,6 +390,27 @@ const websiteContentModule = {
       defaultConfirmationMessage:
         "Thank you for entering the British Trade Awards. We'll be in touch soon with next steps.",
       defaultPageTitle: 'Submit Your Entry - British Trade Awards',
+      extraFields: [
+        {
+          key: 'phoneLabel',
+          label: 'Business phone field label',
+          placeholder: 'Business Number (landline or mobile)',
+        },
+        {
+          key: 'phoneHelp',
+          label: 'Business phone field helper text',
+          placeholder:
+            'Please only provide your publicly available business phone number. Do not provide private personal numbers.',
+        },
+        {
+          key: 'declarationText',
+          label:
+            'Declaration checkbox wording (the Terms & Conditions link always stays fixed and appended after this text)',
+          placeholder:
+            'I certify that I am the individual submitting this entry and that, to the best of my knowledge, the information provided is accurate and complete. By submitting this entry, I consent to British Trade Awards securely processing my data and contacting me with updates regarding my entry. I understand that my provided business contact details may be published on the British Trade Awards website if my entry is successful.',
+          multiline: true,
+        },
+      ],
     },
     {
       key: 'industry_leader',
@@ -444,6 +465,65 @@ const websiteContentModule = {
       defaultConfirmationTitle: 'Nomination Received',
       defaultConfirmationMessage: "Thank you for your nomination. We'll review it and be in touch shortly.",
       defaultPageTitle: 'Nominate a Company or Trade Professional - British Trade Awards',
+      extraFields: [
+        {
+          key: 'nomineePhoneLabel',
+          label: 'Nominee phone field label',
+          placeholder: 'Business Number of Company or Tradesperson',
+        },
+        {
+          key: 'nomineePhoneHelp',
+          label: 'Nominee phone field helper text',
+          placeholder:
+            "Please only provide nominee's publicly available business phone number. Do not provide private personal numbers.",
+        },
+        {
+          key: 'nomineeEmailLabel',
+          label: 'Nominee email field label',
+          placeholder: "Nominee's Email Address",
+        },
+        {
+          key: 'nomineeEmailHelp',
+          label: 'Nominee email field helper text',
+          placeholder:
+            "If known, we'll notify the nominee so they can review the business phone number shown on their public profile before voting opens.",
+        },
+        {
+          key: 'manageHeading',
+          label: 'Manage-link screen: heading',
+          placeholder: 'Manage Your Public Contact Number',
+        },
+        {
+          key: 'manageIntro',
+          label: 'Manage-link screen: intro text (shown when the nominee’s company name is unavailable)',
+          placeholder: 'Review your public contact number below.',
+        },
+        {
+          key: 'managePhoneLabel',
+          label: 'Manage-link screen: phone field label',
+          placeholder: 'Public Business Phone Number',
+        },
+        {
+          key: 'managePhoneHelp',
+          label: 'Manage-link screen: phone field helper text',
+          placeholder: 'This is the number shown on your public voting profile.',
+        },
+        {
+          key: 'manageHideLabel',
+          label: 'Manage-link screen: "hide my number" checkbox label',
+          placeholder: 'Hide my phone number from my public profile',
+        },
+        {
+          key: 'manageSaveButtonText',
+          label: 'Manage-link screen: save button text',
+          placeholder: 'Save Changes',
+        },
+        {
+          key: 'manageSaveSuccessText',
+          label: 'Manage-link screen: save success message',
+          placeholder: 'Saved. Thank you for keeping your details up to date.',
+        },
+      ],
     },
   ],
 
@@ -3151,6 +3231,23 @@ const websiteContentModule = {
                 <input type="text" class="form-control form-control-sm" id="wsForm_${form.key}_metaDescription" value="${esc(formEntry.metaDescription)}" placeholder="Shown in search results and social previews" maxlength="160">
               </div>
             </div>
+            ${(form.extraFields || [])
+              .map((field) => {
+                const fieldValue = esc(formEntry[field.key]);
+                const fieldId = `wsForm_${form.key}_extra_${field.key}`;
+                return `
+            <div class="row g-2 align-items-start mt-2">
+              <div class="col-md-2 pt-2"><span class="small text-muted">${utils.escapeHtml(field.label)}</span></div>
+              <div class="col-md-10">
+                ${
+                  field.multiline
+                    ? `<textarea class="form-control form-control-sm" id="${fieldId}" rows="3" placeholder="${utils.escapeHtml(field.placeholder)}">${fieldValue}</textarea>`
+                    : `<input type="text" class="form-control form-control-sm" id="${fieldId}" value="${fieldValue}" placeholder="${utils.escapeHtml(field.placeholder)}">`
+                }
+              </div>
+            </div>`;
+              })
+              .join('')}
           </div>`;
           }).join('')}
           <button type="button" class="btn btn-primary btn-sm" data-action="websiteContentModule.saveFormContent">
@@ -3377,6 +3474,12 @@ const websiteContentModule = {
       const metaDescription = document.getElementById(`wsForm_${form.key}_metaDescription`).value.trim();
       if (pageTitle) entry.pageTitle = pageTitle;
       if (metaDescription) entry.metaDescription = metaDescription;
+
+      (form.extraFields || []).forEach((field) => {
+        const el = document.getElementById(`wsForm_${form.key}_extra_${field.key}`);
+        const value = el ? el.value.trim() : '';
+        if (value) entry[field.key] = value;
+      });
 
       if (Object.keys(entry).length > 0) formContent[form.key] = entry;
     });

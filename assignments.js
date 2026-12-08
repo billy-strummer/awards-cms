@@ -759,7 +759,7 @@ const assignmentsModule = {
   /**
    * Return the HTML badge for an assigned winner position. Mirrors the
    * Winner / Top 3 / Finalist result labels used elsewhere (winners.js,
-   * public-winners-app.js, setWinnerPosition()'s toast) since this badge
+   * winners-app.js, setWinnerPosition()'s toast) since this badge
    * displays the same already-confirmed winner_position, not a ranking.
    * @param {Object} assignment - Assignment record
    * @returns {string} HTML badge markup or empty string

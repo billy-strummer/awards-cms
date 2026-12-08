@@ -1,5 +1,5 @@
 /**
- * public-site-settings.js
+ * site-settings.js
  *
  * Applies centrally-managed website settings -- company details, social
  * media links, and the footer's Contact Us / Sitemap links -- to this
@@ -355,7 +355,7 @@
   try {
     applyCopyrightYear();
   } catch (e) {
-    console.warn('[BTA] public-site-settings: copyright year', e);
+    console.warn('[BTA] site-settings: copyright year', e);
   }
 
   if (!footerEl()) return;
@@ -373,47 +373,47 @@
       try {
         applyCompanyDetails(settings);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: company details', e);
+        console.warn('[BTA] site-settings: company details', e);
       }
       try {
         applySocialLinks(settings.social_links);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: social links', e);
+        console.warn('[BTA] site-settings: social links', e);
       }
       try {
         applyFooterLinks(settings);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: footer links', e);
+        console.warn('[BTA] site-settings: footer links', e);
       }
       try {
         applyNavLabels(settings.nav_labels);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: nav labels', e);
+        console.warn('[BTA] site-settings: nav labels', e);
       }
       try {
         applyPageSeo(settings.page_seo);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: page SEO', e);
+        console.warn('[BTA] site-settings: page SEO', e);
       }
       try {
         applyAboutPage(data && data.about_page);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: about page', e);
+        console.warn('[BTA] site-settings: about page', e);
       }
       try {
         applyBecomeASponsorHero(data && data.become_a_sponsor_hero);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: become-a-sponsor hero', e);
+        console.warn('[BTA] site-settings: become-a-sponsor hero', e);
       }
       try {
         applyOrganizationSchema(settings);
       } catch (e) {
-        console.warn('[BTA] public-site-settings: organization schema', e);
+        console.warn('[BTA] site-settings: organization schema', e);
       }
     })
     .catch(function (e) {
       // Network/API failure: leave the page's existing fallback markup
       // untouched rather than throwing.
-      console.warn('[BTA] public-site-settings: fetch failed', e);
+      console.warn('[BTA] site-settings: fetch failed', e);
     });
 })();

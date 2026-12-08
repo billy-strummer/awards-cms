@@ -3,10 +3,10 @@
  * CMS-managed `faqs_page` override to faqs.html's intro and 6 Q&A
  * accordion categories. This page has no <footer>, so (unlike
  * about.html/become-a-sponsor.html) it does not go through the shared
- * public-site-settings.js; it has no exports (a plain IIFE, like home.js),
+ * site-settings.js; it has no exports (a plain IIFE, like home.js),
  * so it is verified end-to-end via the real fetch -> DOM-update pipeline
  * it runs on load, following the same convention as
- * tests/public-site-settings.test.js.
+ * tests/site-settings.test.js.
  */
 
 const { JSDOM } = require('jsdom');

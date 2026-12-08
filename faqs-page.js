@@ -7,9 +7,9 @@
  * key, which only covers the homepage's own short FAQ teaser), edited in
  * the admin CMS under Website Content -> FAQs Page, read here via the
  * same public, unauthenticated get_public_data endpoint home.js and
- * public-site-settings.js already use.
+ * site-settings.js already use.
  *
- * This page has no <footer> and does not load public-site-settings.js
+ * This page has no <footer> and does not load site-settings.js
  * (that script's own fetch is gated on a <footer> existing), so it runs
  * its own small, dedicated fetch -- the same pattern already used by
  * submit-entry.js and nominate.js for the other footer-less public pages.

@@ -595,7 +595,7 @@ async function loadWinners() {
   // unauthenticated endpoint. winners also carries access_token (the
   // credential handleGetWinner in api/entry-proxy.js strips before
   // returning it) plus consent/tenant columns that must never leave
-  // this server. Only select what public-winners-app.js actually reads.
+  // this server. Only select what winners-app.js actually reads.
   const { data, error } = await supabase
     .from('winners')
     .select(

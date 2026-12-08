@@ -394,7 +394,7 @@
     }
 
     // BTA-073: this page has no <footer> and isn't covered by
-    // public-site-settings.js's page_seo/og:title sync, so its own
+    // site-settings.js's page_seo/og:title sync, so its own
     // title/description/social-preview metadata is applied here,
     // reusing the exact same admin-configured values as the confirmation copy.
     if (content.pageTitle) {

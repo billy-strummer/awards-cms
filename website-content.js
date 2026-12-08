@@ -314,7 +314,7 @@ const websiteContentModule = {
 
   // public pages with genuinely business-relevant SEO copy (marketing-style
   // descriptions, not placeholder text) -- keyed by the page's own HTML
-  // filename without the extension, matching how public-site-settings.js
+  // filename without the extension, matching how site-settings.js
   // identifies the current page.
   SEO_PAGES: [
     { slug: 'home', label: 'Homepage (home.html)' },

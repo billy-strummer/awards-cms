@@ -45,4 +45,26 @@ describe('home-data.js - window.REGION_DATA', () => {
       expect(Object.prototype.hasOwnProperty.call(flagMap, name)).toBe(false);
     });
   });
+
+  // BTA-134: the generic "no dedicated crest yet" placeholder used to be
+  // the full horizontal "BRITISH TRADE AWARDS" wordmark logo, which
+  // renders as an illegible cropped sliver of text once squeezed into a
+  // chip's small, much-more-square crop box via object-fit: cover. It was
+  // replaced with a standalone, near-square crown icon that crops cleanly
+  // instead. No place name should still point at the old wordmark file.
+  test('no location falls back to the wide wordmark logo as its chip flag', () => {
+    const flagMap = window.BTA_HOME_DATA.flagMap;
+    Object.values(flagMap).forEach((filename) => {
+      expect(filename).not.toBe('BTA_Corporate_Horizontal-gold-white.png');
+    });
+  });
+
+  test('London Boroughs without a dedicated crest fall back to the crown placeholder', () => {
+    const flagMap = window.BTA_HOME_DATA.flagMap;
+    ['Barking & Dagenham', 'Barnet', 'Bexley', 'Brent', 'City of London'].forEach((borough) => {
+      expect(flagMap[borough]).toBe('BTA-Crown-Placeholder.png');
+    });
+    // Boroughs with a real crest are untouched.
+    expect(flagMap['Bromley']).toBe('Bromley.png');
+  });
 });

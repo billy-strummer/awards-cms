@@ -367,8 +367,21 @@
     Suffolk: 'Suffolk.png',
     // London boroughs — individual flags where we have them; the rest
     // (added when the borough list was brought in line with the full
-    // 33-entry canonical areas list) fall back to the generic placeholder,
-    // same pattern as the Scotland areas below.
+    // 33-entry canonical areas list) fall back to the generic placeholder
+    // below -- the same placeholder is also used further down for some
+    // North East cities and most Welsh towns that likewise have no
+    // dedicated crest yet (Scotland's own unmapped areas fall back to
+    // Scotland.png instead, not this placeholder).
+    //
+    // The placeholder is a standalone, near-square gold crown icon
+    // (BTA-Crown-Placeholder.png, copied from images/icons/crown-gold.png
+    // -- not the full horizontal "BRITISH TRADE AWARDS" wordmark logo
+    // that used to sit here, which rendered as an illegible cropped
+    // sliver of text, e.g. "BRIT/TRA/AWA", once squeezed into these
+    // chips' small crop boxes via object-fit: cover). London Borough
+    // chips use a near-square crop box (.chip-flag-wrap.square, ~1.5:1);
+    // other groups use a wider one (.chip-flag-wrap, ~1.66:1) -- this
+    // ~1:1 crown crops cleanly into a recognisable small badge in both.
     London: 'London.png',
     Bromley: 'Bromley.png',
     Camden: 'Camden.png',
@@ -383,26 +396,26 @@
     Southwark: 'Southwark.png',
     Wandsworth: 'Wandsworth.png',
     Westminster: 'Westminster.png',
-    'Barking & Dagenham': 'BTA_Corporate_Horizontal-gold-white.png',
-    Barnet: 'BTA_Corporate_Horizontal-gold-white.png',
-    Bexley: 'BTA_Corporate_Horizontal-gold-white.png',
-    Brent: 'BTA_Corporate_Horizontal-gold-white.png',
-    'City of London': 'BTA_Corporate_Horizontal-gold-white.png',
-    Ealing: 'BTA_Corporate_Horizontal-gold-white.png',
-    Enfield: 'BTA_Corporate_Horizontal-gold-white.png',
-    Haringey: 'BTA_Corporate_Horizontal-gold-white.png',
-    Harrow: 'BTA_Corporate_Horizontal-gold-white.png',
-    Havering: 'BTA_Corporate_Horizontal-gold-white.png',
-    Hillingdon: 'BTA_Corporate_Horizontal-gold-white.png',
-    Hounslow: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Kingston upon Thames': 'BTA_Corporate_Horizontal-gold-white.png',
-    Merton: 'BTA_Corporate_Horizontal-gold-white.png',
-    Newham: 'BTA_Corporate_Horizontal-gold-white.png',
-    Redbridge: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Richmond upon Thames': 'BTA_Corporate_Horizontal-gold-white.png',
-    Sutton: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Tower Hamlets': 'BTA_Corporate_Horizontal-gold-white.png',
-    'Waltham Forest': 'BTA_Corporate_Horizontal-gold-white.png',
+    'Barking & Dagenham': 'BTA-Crown-Placeholder.png',
+    Barnet: 'BTA-Crown-Placeholder.png',
+    Bexley: 'BTA-Crown-Placeholder.png',
+    Brent: 'BTA-Crown-Placeholder.png',
+    'City of London': 'BTA-Crown-Placeholder.png',
+    Ealing: 'BTA-Crown-Placeholder.png',
+    Enfield: 'BTA-Crown-Placeholder.png',
+    Haringey: 'BTA-Crown-Placeholder.png',
+    Harrow: 'BTA-Crown-Placeholder.png',
+    Havering: 'BTA-Crown-Placeholder.png',
+    Hillingdon: 'BTA-Crown-Placeholder.png',
+    Hounslow: 'BTA-Crown-Placeholder.png',
+    'Kingston upon Thames': 'BTA-Crown-Placeholder.png',
+    Merton: 'BTA-Crown-Placeholder.png',
+    Newham: 'BTA-Crown-Placeholder.png',
+    Redbridge: 'BTA-Crown-Placeholder.png',
+    'Richmond upon Thames': 'BTA-Crown-Placeholder.png',
+    Sutton: 'BTA-Crown-Placeholder.png',
+    'Tower Hamlets': 'BTA-Crown-Placeholder.png',
+    'Waltham Forest': 'BTA-Crown-Placeholder.png',
     // South East
     Berkshire: 'Berkshire.png',
     Buckinghamshire: 'Buckinghamshire.png',
@@ -502,36 +515,36 @@
     Lewis: 'Scotland.png',
     Arran: 'Scotland.png',
     // English cities without individual flags → England.png placeholder
-    Gateshead: 'BTA_Corporate_Horizontal-gold-white.png',
-    Sunderland: 'BTA_Corporate_Horizontal-gold-white.png',
-    Bradford: 'BTA_Corporate_Horizontal-gold-white.png',
-    York: 'BTA_Corporate_Horizontal-gold-white.png',
-    Hull: 'BTA_Corporate_Horizontal-gold-white.png',
+    Gateshead: 'BTA-Crown-Placeholder.png',
+    Sunderland: 'BTA-Crown-Placeholder.png',
+    Bradford: 'BTA-Crown-Placeholder.png',
+    York: 'BTA-Crown-Placeholder.png',
+    Hull: 'BTA-Crown-Placeholder.png',
     Reading: 'Berkshire.png',
     // Welsh towns/cities without individual flags → Wales.png placeholder
-    Bangor: 'BTA_Corporate_Horizontal-gold-white.png',
-    Llandudno: 'BTA_Corporate_Horizontal-gold-white.png',
-    Rhyl: 'BTA_Corporate_Horizontal-gold-white.png',
-    Holyhead: 'BTA_Corporate_Horizontal-gold-white.png',
-    Aberystwyth: 'BTA_Corporate_Horizontal-gold-white.png',
-    Welshpool: 'BTA_Corporate_Horizontal-gold-white.png',
-    Newtown: 'BTA_Corporate_Horizontal-gold-white.png',
-    Brecon: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Llandrindod Wells': 'BTA_Corporate_Horizontal-gold-white.png',
-    Neath: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Port Talbot': 'BTA_Corporate_Horizontal-gold-white.png',
-    Pembroke: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Milford Haven': 'BTA_Corporate_Horizontal-gold-white.png',
-    Newport: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Merthyr Tydfil': 'BTA_Corporate_Horizontal-gold-white.png',
-    Tredegar: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Ebbw Vale': 'BTA_Corporate_Horizontal-gold-white.png',
-    Pontypool: 'BTA_Corporate_Horizontal-gold-white.png',
-    'Vale of Glamorgan': 'BTA_Corporate_Horizontal-gold-white.png',
-    Rhondda: 'BTA_Corporate_Horizontal-gold-white.png',
-    Pontypridd: 'BTA_Corporate_Horizontal-gold-white.png',
-    Caerphilly: 'BTA_Corporate_Horizontal-gold-white.png',
-    Bridgend: 'BTA_Corporate_Horizontal-gold-white.png',
+    Bangor: 'BTA-Crown-Placeholder.png',
+    Llandudno: 'BTA-Crown-Placeholder.png',
+    Rhyl: 'BTA-Crown-Placeholder.png',
+    Holyhead: 'BTA-Crown-Placeholder.png',
+    Aberystwyth: 'BTA-Crown-Placeholder.png',
+    Welshpool: 'BTA-Crown-Placeholder.png',
+    Newtown: 'BTA-Crown-Placeholder.png',
+    Brecon: 'BTA-Crown-Placeholder.png',
+    'Llandrindod Wells': 'BTA-Crown-Placeholder.png',
+    Neath: 'BTA-Crown-Placeholder.png',
+    'Port Talbot': 'BTA-Crown-Placeholder.png',
+    Pembroke: 'BTA-Crown-Placeholder.png',
+    'Milford Haven': 'BTA-Crown-Placeholder.png',
+    Newport: 'BTA-Crown-Placeholder.png',
+    'Merthyr Tydfil': 'BTA-Crown-Placeholder.png',
+    Tredegar: 'BTA-Crown-Placeholder.png',
+    'Ebbw Vale': 'BTA-Crown-Placeholder.png',
+    Pontypool: 'BTA-Crown-Placeholder.png',
+    'Vale of Glamorgan': 'BTA-Crown-Placeholder.png',
+    Rhondda: 'BTA-Crown-Placeholder.png',
+    Pontypridd: 'BTA-Crown-Placeholder.png',
+    Caerphilly: 'BTA-Crown-Placeholder.png',
+    Bridgend: 'BTA-Crown-Placeholder.png',
   };
 
   /* ─────────────────────────────────────────────
